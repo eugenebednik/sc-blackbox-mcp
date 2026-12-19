@@ -20,6 +20,20 @@ Two things go another way than this page describes:
   issue and say what you plan, so that you do not build something that cannot be taken in.
   A small fix needs no issue.
 
+## A first change
+
+If you look for something small to start with, any of these is a good first change:
+
+- An issue with the label `good first issue`, at
+  <https://github.com/eugenebednik/sc-blackbox-mcp/labels/good%20first%20issue>. Each one
+  says what to change and how to tell that it worked. The list may be empty: then take one
+  of the two below.
+- A step that a page marks as not tried, on a system that you have. Many steps were not
+  tried on Windows or Linux yet. Try it, and send what it printed: in an issue of the kind
+  "Problem in a document", or in a pull request that corrects the page. Leave out every
+  passphrase.
+- A sentence in a document that is no longer true, or that is hard to follow.
+
 ## Set up, build and test
 
 You need Git, Rust and the Protocol Buffers compiler, `protoc`, which the build uses to
@@ -156,10 +170,54 @@ the move.
   what comes back, copied from a real run, and says how to tell that it worked.
 
 What you send becomes part of the project under its licence, the MIT License in
-[LICENSE](LICENSE). So send only what you wrote yourself or have the right to give.
+[LICENSE](LICENSE). So send only what you wrote yourself or have the right to give. By
+sending a pull request, you confirm what the
+[Developer Certificate of Origin 1.1](https://developercertificate.org/) says, in short:
+you wrote the change, or have the right to send it under the project's licence, and you
+know that it and your account name stay public. You do not need to add a `Signed-off-by`
+line to your commits.
 
 You answer for what you send, whatever you wrote it with. You do not have to say which
 tools you used, and commits, code and documents here carry no line that credits a tool.
+
+## Coding standards
+
+Code here keeps to the usual style of its language. CI checks what a tool can check, on
+every pull request, and a pull request that fails a check is not merged.
+
+| Code | The standard | What checks it |
+|---|---|---|
+| Rust: `src/`, `tests/`, `build.rs` | The [Rust Style Guide](https://doc.rust-lang.org/style-guide/), as `rustfmt` writes it, with no settings of its own. clippy's default lints, with every warning an error. A doc comment on every public item (`#![warn(missing_docs)]` in `src/lib.rs`). | `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`, in the job `rust`. |
+| Rust: `fuzz/` | The same as above. It is a crate of its own, so the two commands above do not reach it. | The workflow `fuzz` builds it. Run `cargo fmt` in `fuzz/` yourself. |
+| TypeScript: the two examples | TypeScript's strict mode, with `noUncheckedIndexedAccess`, and only the syntax that Node.js runs without a build step (`erasableSyntaxOnly`). Each example's `tsconfig.json` has the settings. | `npm run typecheck`, in the job `examples`. |
+| JavaScript and Python: `scripts/` and `site/` | Plain scripts for Node.js 22.18 or newer and Python 3.8 or newer, with no package beyond what the language brings. Each says at its top what it does and how to run it. | The job `documents` runs them. No tool checks their style: the review does. |
+
+Three rules hold for all of it:
+
+- `unsafe` Rust only where there is no safe way, with a `// SAFETY:` comment that says why
+  it is sound, like the one in `src/confirm.rs`.
+- An exception to a lint stands where it applies, as `#[allow(...)]` on that one item, and
+  stays rare. Say why in the pull request.
+- The program starts another program only by its full path, with each piece of text as
+  an argument of its own, never through a shell. That is how it starts the confirmation
+  window on macOS and Linux.
+
+## The test policy
+
+Tests go into the automated suite: `cargo test` for the program, `npm test` for an
+example. CI runs both on every pull request that can change them.
+
+- **New functionality comes with tests.** A new tool, a new argument, a new command, a new
+  API module, and every change in what a tool answers or refuses, comes with tests in the
+  same pull request. A pull request that adds such functionality without tests is not
+  merged.
+- **A bug fix comes with a regression test** that fails before the fix and passes after
+  it, where that is practical. Where it is not, for example when only a real game shows the
+  bug, the pull request says why.
+- **A rule built into the code keeps its test.** `tests/live_rules.rs` tests the limits on a
+  real game and on the passphrase. A change near one of them keeps those tests passing, and
+  adds one for what it changes.
+- **Tests use stand-ins and made-up data**, as rules 4 and 5 below say.
 
 ## Rules that may not be broken
 
@@ -244,7 +302,7 @@ release**.
 Two jobs can fail for a reason that is not in your change. `dependencies` fails when a
 vulnerability was published yesterday in a crate that the project already uses. `rust`
 fails when a new release of Rust brings a new clippy warning. In both cases say so in the
-pull request. The maintainer corrects it on `main`, and you update your branch.
+pull request. A maintainer corrects it on `main`, and you update your branch.
 
 If your change adds a crate or an npm package, its licence must be one that `deny.toml`
 lists (for npm: `scripts/ci/check-npm-licences.mjs`). The server makes no web requests, so
@@ -390,21 +448,57 @@ If this is your first change here, add your GitHub account name to
    goes into the branch `main` of `eugenebednik/sc-blackbox-mcp`.
 2. Fill in the form that opens. It asks what changes, how you tested it, and has a short
    list to tick.
-3. CI runs. On your first pull request here, GitHub waits until the maintainer has allowed
+3. CI runs. On your first pull request here, GitHub waits until a maintainer has allowed
    it to run.
-4. The maintainer reads your change and approves it or asks for changes. If you push again
+4. A maintainer reads your change and approves it or asks for changes. If you push again
    after an approval, the change needs a new approval.
 5. If `main` has moved on in the meantime, the pull request shows the button
    **Update branch**. Press it. CI runs again.
-6. When `ci` has passed and the change is approved, the maintainer merges it. The merge is
+6. When `ci` has passed and the change is approved, a maintainer merges it. The merge is
    a squash: your commits become one commit on `main`, and the pull request's title is its
    first line. So write the title as a sentence that says what changes.
 
-These steps were not tried from a fork yet: the maintainer's own pull requests come from
+These steps were not tried from a fork yet: the maintainers' own pull requests come from
 branches of this repository.
 
-This project has one maintainer, who works on it in their own time. If you hear nothing for
+The maintainers work on this project in their own time. If you hear nothing for
 two weeks, write a comment on the pull request.
+
+## How a pull request is reviewed
+
+Every pull request is reviewed on GitHub before it is merged. The reviewer is a code owner
+who did not write the change: one of the two maintainers. The reviewer reads the whole change, and runs it where
+reading is not enough. Each point the reviewer raises is a comment on the line it is about.
+You answer each one, with a change or with a reason.
+
+The reviewer checks all of this:
+
+1. **One change, said plainly.** The description says what changes and why, and how it was
+   tested, including what could not be tried.
+2. **CI passed.** The check `ci` is green. If the workflow `fuzz` ran and failed, the
+   pull request says why, and a crash in this project's code is fixed before the merge.
+3. **The rules that may not be broken hold.** Above all the limits on a real game and on
+   the passphrase, CIG's files unchanged, and no secret and no player data.
+4. **Security.** Input from the agent, a file or the game is checked before it is used. The
+   change opens no network connection, writes no file and starts no program that the
+   documents do not describe. The passphrase cannot reach an answer, a log line, an error
+   or a file. No new `unsafe` without its `// SAFETY:` comment, and no shell.
+5. **Tests**, as the test policy above asks.
+6. **Dependencies.** A new crate or npm package is needed, kept up by its authors, and under
+   a licence that `deny.toml` or `scripts/ci/check-npm-licences.mjs` allows.
+7. **The documents are true and in step.** Every sentence about the program matches the
+   code. A new or changed tool has its section in `docs/tools.md`. The copies in the skill
+   and the site are written again where their source changed.
+8. **The coding standards** above.
+
+A change is accepted when every point holds and the reviewer approves it on GitHub. The
+rules on `main` then let it be merged. A new push removes the approval, and the reviewer
+looks again.
+
+The maintainers' own pull requests are held to the same list. GitHub does not let the
+author of a pull request approve it, so a pull request by one maintainer is reviewed by the
+other. Nobody may merge past the rules, as [How main is protected](#how-main-is-protected)
+says.
 
 ## Who decides
 
@@ -413,9 +507,13 @@ The maintainers, [enigm4ticcode](https://github.com/enigm4ticcode) and
 `.github/CODEOWNERS` names both for every file. enigm4ticcode leads the project, and
 eugenebednik develops it with them.
 
-If you disagree with a decision, say why in the issue or the pull request. The maintainer
-reads it and decides. What the maintainer cannot decide is rules 1 to 4 above: they are
+If you disagree with a decision, say why in the issue or the pull request. The maintainers
+read it and decide. What the maintainers cannot decide is rules 1 to 4 above: they are
 CIG's terms for everybody who builds on the SDK.
+
+[GOVERNANCE.md](GOVERNANCE.md) has the whole of it: how decisions are made, who has which
+role, how somebody becomes a maintainer, and how the project goes on if a maintainer is
+gone.
 
 ## How main is protected
 

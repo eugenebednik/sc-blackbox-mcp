@@ -5,7 +5,9 @@ its documents, and add to it. If you want to build an app with it, read
 [usage.md](usage.md) instead.
 
 How a change gets in, what CI checks, and how a release is made is in
-[CONTRIBUTING.md](../CONTRIBUTING.md).
+[CONTRIBUTING.md](../CONTRIBUTING.md). How the program is put together is in
+[architecture.md](architecture.md), and what it promises about security in
+[security-model.md](security-model.md).
 
 The commands on this page were run on macOS on 2026-12-18, in a clone of the repository.
 Nothing was run on Windows or Linux.
