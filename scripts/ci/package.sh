@@ -2,6 +2,7 @@
 # Makes one release archive: the program, and the texts that must go along with it.
 #
 #   scripts/ci/package.sh <system> <built program> <folder for the archive>
+#   scripts/ci/package.sh skill <folder for the archive>
 #
 # <system> is the system as the download is named: windows-x86_64, macos-arm64,
 # macos-x86_64 or linux-x86_64. The archive is sc-blackbox-mcp-<system>.zip for Windows
@@ -17,19 +18,42 @@
 #   sdk/<release>/PROVENANCE.md   asks that both go along with every copy
 #   THIRD-PARTY-NOTICES.txt       the licences of the other crates built into the program
 #
+# The second form makes sc-blackbox-skill.zip: the folder skills/sc-blackbox, with the
+# files that git tracks there.
+#
+# The same files give the same archive, byte for byte. Every file and folder in it has
+# the time of the newest commit (or SOURCE_DATE_EPOCH, when it is set), the owner 0, the
+# permissions 755 for folders and programs and 644 for the rest, and the archive lists
+# them in one fixed order. gzip leaves out the name and the time of its input. zip runs
+# with the time zone UTC, because a zip archive holds local times.
+#
+# Every archive is made on Linux, whatever system its program is for, with GNU tar, GNU
+# gzip and Info-ZIP zip: other tools write other bytes. The script stops when one of
+# them is another.
+#
 # Used by .github/workflows/release.yml. It prints the path of the archive it made.
 
 set -euo pipefail
 
-if [ "$#" -ne 3 ]; then
+usage() {
   echo "Usage: scripts/ci/package.sh <system> <built program> <folder for the archive>" >&2
+  echo "       scripts/ci/package.sh skill <folder for the archive>" >&2
   exit 2
-fi
+}
 
-system="$1"
-program="$2"
-out="$3"
-name="sc-blackbox-mcp-$system"
+if [ "${1:-}" = skill ]; then
+  [ "$#" -eq 2 ] || usage
+  system=skill
+  program=""
+  out="$2"
+  name="sc-blackbox-skill"
+else
+  [ "$#" -eq 3 ] || usage
+  system="$1"
+  program="$2"
+  out="$3"
+  name="sc-blackbox-mcp-$system"
+fi
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -38,60 +62,77 @@ missing() {
   exit 1
 }
 
-[ -f "$program" ] || missing "$program" "Build the program first: cargo build --release --locked"
+# The tools that write the same bytes for the same files.
+tar --version 2>/dev/null | head -n 1 | grep -q 'GNU tar' ||
+  missing "GNU tar" "The archives are made on Linux, where tar is GNU tar."
+gzip --version 2>/dev/null | head -n 1 | grep -q '^gzip ' ||
+  missing "GNU gzip" "The archives are made on Linux, where gzip is GNU gzip."
+zip -v 2>/dev/null | grep -q 'Info-ZIP' ||
+  missing "zip (Info-ZIP)" "Install it with your system's packages, for example: sudo apt install zip"
+
+epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 stage="$out/$name.unpacked"
 rm -rf "$stage"
 mkdir -p "$stage"
-cp "$program" "$stage/"
 
-for file in README.md LICENSE LICENSING.md; do
-  [ -f "$file" ] || missing "$file" "Every archive carries it: a release without it would be wrong."
-  cp "$file" "$stage/"
-done
+if [ "$system" = skill ]; then
+  [ -f skills/sc-blackbox/SKILL.md ] || missing "skills/sc-blackbox/SKILL.md" "Without it there is no skill to attach."
+  git ls-files -z -- skills/sc-blackbox | tar --null -T - -cf - | tar -xf - -C "$stage" --strip-components=1
+else
+  [ -f "$program" ] || missing "$program" "Build the program first: bash scripts/ci/build-release.sh $system"
+  cp "$program" "$stage/"
+  chmod 0755 "$stage/$(basename "$program")"
 
-releases=0
-for folder in sdk/*/; do
-  folder="${folder%/}"
-  [ -d "$folder" ] || continue
-  mkdir -p "$stage/$folder"
-  for file in LICENSE NOTICE PROVENANCE.md; do
-    [ -f "$folder/$file" ] || missing "$folder/$file" "CIG's licence and notice go along with every copy of CIG's files."
-    cp "$folder/$file" "$stage/$folder/$file"
+  for file in README.md LICENSE LICENSING.md; do
+    [ -f "$file" ] || missing "$file" "Every archive carries it: a release without it would be wrong."
+    cp "$file" "$stage/"
   done
-  releases=$((releases + 1))
-done
-[ "$releases" -gt 0 ] || missing "sdk/<release>/" "The copies of CIG's SDK files, with CIG's licence, belong there."
 
-node scripts/ci/third-party-notices.mjs "$stage/THIRD-PARTY-NOTICES.txt" >&2
+  releases=0
+  for folder in sdk/*/; do
+    folder="${folder%/}"
+    [ -d "$folder" ] || continue
+    mkdir -p "$stage/$folder"
+    for file in LICENSE NOTICE PROVENANCE.md; do
+      [ -f "$folder/$file" ] || missing "$folder/$file" "CIG's licence and notice go along with every copy of CIG's files."
+      cp "$folder/$file" "$stage/$folder/$file"
+    done
+    releases=$((releases + 1))
+  done
+  [ "$releases" -gt 0 ] || missing "sdk/<release>/" "The copies of CIG's SDK files, with CIG's licence, belong there."
 
-# Everything at the top of the folder goes to the top of the archive, by name, so that
-# "tar -xzf <archive> sc-blackbox-mcp" finds the program.
+  node scripts/ci/third-party-notices.mjs "$stage/THIRD-PARTY-NOTICES.txt" >&2
+fi
+
+# The same permissions and the same time for every entry, whatever the copies got here.
+find "$stage" -type d -exec chmod 0755 {} +
+find "$stage" -type f ! -perm -u+x -exec chmod 0644 {} +
+find "$stage" -type f -perm -u+x -exec chmod 0755 {} +
+find "$stage" -exec touch -h -d "@$epoch" {} +
+
+# Every entry by its path inside the archive, in one fixed order. Everything at the top
+# of the folder goes to the top of the archive, so that "tar -xzf <archive>
+# sc-blackbox-mcp" finds the program.
 cd "$stage"
-contents=(*)
+entries="$out/$name.entries"
+find . -mindepth 1 | sed 's#^\./##' | LC_ALL=C sort > "$entries"
 
 case "$system" in
-  windows-*)
+  windows-* | skill)
     archive="$name.zip"
     rm -f "$out/$archive"
-    if command -v 7z >/dev/null 2>&1; then
-      7z a -tzip -bso0 -bsp0 "$out/$archive" "${contents[@]}"
-    elif command -v zip >/dev/null 2>&1; then
-      zip -r -q -X "$out/$archive" "${contents[@]}"
-    else
-      echo "package: neither 7z nor zip is here to make $archive." >&2
-      exit 1
-    fi
+    TZ=UTC zip -X -q "$out/$archive" -@ < "$entries"
     ;;
   *)
     archive="$name.tar.gz"
-    # COPYFILE_DISABLE keeps macOS from adding its own hidden files to the archive.
-    COPYFILE_DISABLE=1 tar -czf "$out/$archive" "${contents[@]}"
+    tar --create --format=gnu --no-recursion --owner=0 --group=0 --numeric-owner \
+      --mtime="@$epoch" --files-from="$entries" | gzip -n > "$out/$archive"
     ;;
 esac
 
 cd "$out"
-rm -rf "$stage"
+rm -rf "$stage" "$entries"
 echo "$out/$archive"
