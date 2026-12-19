@@ -239,6 +239,8 @@ of its own, and its server sends a Content Security Policy.
   every pull request.
 - The OpenSSF Scorecard checks how the repository is kept, each week:
   <https://scorecard.dev/viewer/?uri=github.com/eugenebednik/sc-blackbox-mcp>.
+- [security-review.md](security-review.md) is a review of the code against these promises,
+  of 19 December 2026: for each promise, whether it holds, the evidence, and what was found.
 
 What this case does not cover: no outside review of the code, no test with a real game, and
 no test of the confirmation window on a screen. The window on Windows was never run where it

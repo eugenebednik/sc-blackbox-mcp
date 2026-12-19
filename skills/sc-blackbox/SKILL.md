@@ -4,7 +4,7 @@ description: Build, test or fix an app or tool that reads Star Citizen's game te
 license: MIT (LICENSE in this folder). CIG's files in references/sdk are under CIG's own licence, references/sdk/LICENSE.
 compatibility: Needs the program sc-blackbox-mcp on this computer, connected to your agent as a local MCP server (stdio). references/install.md says how to get it. Building and testing an app also needs a shell on that same computer; without one, see "When you cannot run programs on the person's computer".
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
   sdk-release: "sc-5.0.4"
 ---
 # SC Blackbox

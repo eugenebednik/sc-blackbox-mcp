@@ -8,6 +8,16 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- A written security review of 0.2.0, in
+  [docs/security-review.md](docs/security-review.md): which promises hold, what was found
+  and its state. This release fixes the findings F-1 to F-5 below.
+- CI measures branch coverage too, with a nightly Rust of a fixed day:
+  [docs/development.md](docs/development.md#coverage) says how.
+
 ### Changed
 
 - Each source file of the project starts with two SPDX lines: its copyright holder and
@@ -103,6 +113,7 @@ The first release.
   the list of the Rust crates the program is built from (an SBOM), and the coverage of
   the tests.
 
-[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/eugenebednik/sc-blackbox-mcp/releases/tag/v0.1.0
