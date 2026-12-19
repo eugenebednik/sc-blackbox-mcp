@@ -1673,6 +1673,19 @@ pub fn skill(terminal: &mut dyn Terminal, folder: &Path, replace: bool) -> bool 
             terminal.say("  Next: give the full path, or write $HOME in place of ~.");
             false
         }
+        Err(SkillError::Link { path }) => {
+            terminal.say(&format!(
+                "Nothing was written. {} is a link to another place (a symbolic link or a \
+                 junction). The skill command writes through no link, so that it cannot change \
+                 a file outside the skill's folder.",
+                path.display()
+            ));
+            terminal.say(
+                "  Next: remove the link, or name a folder with no link in it, and run the \
+                 command again.",
+            );
+            false
+        }
         Err(SkillError::Differs {
             folder: place,
             files,

@@ -13,6 +13,36 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Each source file of the project starts with two SPDX lines: its copyright holder and
   its licence, the MIT License. A test fails for a file without them.
 
+### Security
+
+- Capture files stay on your computer. Your agent could name a capture path in a folder
+  that another computer shares, and the program would read or write there; on Windows,
+  looking at such a path also makes the system sign in to that computer. Now every capture
+  tool refuses a path that starts with two slashes or backslashes before anything looks at
+  it, and a path on a network drive or on a file system mounted from the network before
+  any file there is opened.
+- Captures are written only as `.bin` files. Your agent could have a capture written to
+  any new file name, with lines in it that it chose through the fake game, such as a
+  script or a settings file that another program reads. Now the tools that write a
+  capture refuse a name that does not end in `.bin`, that starts with a dot or that holds
+  a colon.
+- The passphrase goes only to `127.0.0.1:2942` or the address you named, as the security
+  model promises. Your agent could send it to another address of your computer at the
+  game's port, such as `localhost`, `[::1]` or `127.0.0.2`. Now those are refused unless you
+  named them with `--game-address`.
+- Writing a capture follows no link. Another account of your computer could put a link at
+  a capture's path while a recording with `overwrite` ran, and have the capture replace a
+  file of yours. Now a new capture is made at once where nothing is, a capture that
+  replaces another is a new file renamed over it, and a recording that got no frame
+  removes only the file it made.
+- The skill command follows no link. A skills folder from somewhere else, such as a
+  cloned project, could hold links that made `sc-blackbox-mcp skill` write outside it.
+  Now it refuses a link in the skill's folder, makes new files only where nothing is, and
+  with `--replace` puts a new file in place of the old one.
+- Size limits hold while a file is read. The game's profile is refused once more than
+  8 MiB come in, also when the file grew after its size was asked, and `update` sets
+  aside no more memory for the program in an archive than it reads.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

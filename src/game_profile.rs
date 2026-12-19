@@ -558,14 +558,36 @@ fn game_folders(places: &Places) -> Vec<(PathBuf, Via)> {
 }
 
 /// The text of a profile file. It is wiped from memory when dropped.
+///
+/// No more than [`LARGEST_PROFILE`] bytes are read, whatever size the file is said to have:
+/// the size is asked first, and the read through the open file stops one byte past the
+/// limit, so a file that grows in between is refused too.
 fn read_profile(file: &Path) -> io::Result<Zeroizing<String>> {
-    if fs::metadata(file)?.len() > LARGEST_PROFILE {
-        return Err(io::Error::new(
+    read_at_most(file, LARGEST_PROFILE)
+}
+
+fn read_at_most(file: &Path, most: u64) -> io::Result<Zeroizing<String>> {
+    let too_large = || {
+        io::Error::new(
             io::ErrorKind::InvalidData,
             "the file is too large to be the game's profile",
-        ));
+        )
+    };
+    let size = fs::metadata(file)?.len();
+    if size > most {
+        return Err(too_large());
     }
-    let bytes = Zeroizing::new(fs::read(file)?);
+    // Room for the whole file and the one byte that shows it grew, so that the text is
+    // not moved in memory, where a copy would be left behind unwiped.
+    let room = usize::try_from(size.saturating_add(1)).unwrap_or(usize::MAX);
+    let mut bytes = Zeroizing::new(Vec::with_capacity(room));
+    io::Read::read_to_end(
+        &mut io::Read::take(fs::File::open(file)?, most + 1),
+        &mut bytes,
+    )?;
+    if bytes.len() as u64 > most {
+        return Err(too_large());
+    }
     Ok(Zeroizing::new(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
@@ -892,5 +914,52 @@ mod tests {
         }
         let kinds: std::collections::BTreeSet<&str> = misses.iter().map(Miss::kind).collect();
         assert_eq!(kinds.len(), 4, "four ways of not finding it");
+    }
+
+    #[test]
+    fn no_more_than_the_limit_is_read_from_a_profile() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("attributes.xml");
+        fs::write(&file, row(MADE_UP)).expect("written");
+        let size = fs::metadata(&file).expect("there").len();
+        assert_eq!(
+            read_at_most(&file, size).expect("it fits").as_str(),
+            row(MADE_UP)
+        );
+        let refused = read_at_most(&file, size - 1).expect_err("one byte too many");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+    }
+
+    /// A file whose size is asked first and that brings more when it is read, as one that
+    /// grows in between does: the read stops past the limit, and the file is refused.
+    #[cfg(unix)]
+    #[test]
+    fn a_profile_that_brings_more_than_its_size_said_is_refused() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let pipe = folder.path().join("attributes.xml");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        assert_eq!(fs::metadata(&pipe).expect("there").len(), 0);
+        let writer = {
+            let pipe = pipe.clone();
+            std::thread::spawn(move || {
+                let mut end = fs::OpenOptions::new()
+                    .write(true)
+                    .open(&pipe)
+                    .expect("the pipe opens");
+                // The reader stops after 17 bytes, so the rest may not get through.
+                let _ = io::Write::write_all(&mut end, &[b'a'; 64]);
+            })
+        };
+        let refused = read_at_most(&pipe, 16).expect_err("more than 16 bytes came");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            refused.to_string(),
+            "the file is too large to be the game's profile"
+        );
+        writer.join().expect("the writer ends");
     }
 }

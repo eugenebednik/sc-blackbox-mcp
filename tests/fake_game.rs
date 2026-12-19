@@ -819,6 +819,119 @@ async fn a_capture_is_written_inspected_read_back_and_replayed() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn captures_stay_on_this_computer_and_are_written_only_as_bin_files() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let at = |name: &str| path_text(&folder.path().join(name));
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_mock_start", json!({"interval_ms": 5}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+
+    // A capture is written only to a file whose name ends in .bin, in any case, and does
+    // not start with a dot. Nothing else is made, by either tool that writes.
+    for name in ["notes.txt", "run.sh", "Makefile", ".hidden.bin", ".bashrc"] {
+        for (tool, arguments) in [
+            ("telemetry_capture_write_sample", json!({"path": at(name)})),
+            (
+                "telemetry_capture_record",
+                json!({"path": at(name), "frames": 1}),
+            ),
+        ] {
+            let refused = client.err(tool, arguments).await;
+            assert_eq!(
+                refused["error"],
+                format!("`{name}` is not a name this server writes a capture to: the name of a capture file ends in .bin, does not start with a dot and holds no colon. Nothing was written."),
+                "{tool}"
+            );
+            assert!(refused["next"]
+                .as_str()
+                .unwrap()
+                .contains("<project>/captures/flight.bin"));
+            assert!(!folder.path().join(name).exists(), "{tool} made {name}");
+        }
+    }
+    // Also with overwrite: a file of another kind stays as it was.
+    std::fs::write(folder.path().join("notes.txt"), "my own notes").expect("written");
+    let refused = client
+        .err(
+            "telemetry_capture_write_sample",
+            json!({"path": at("notes.txt"), "overwrite": true}),
+        )
+        .await;
+    assert!(refused["error"]
+        .as_str()
+        .unwrap()
+        .contains("is not a name this server writes a capture to"));
+    assert_eq!(
+        std::fs::read_to_string(folder.path().join("notes.txt")).expect("kept"),
+        "my own notes"
+    );
+    client
+        .ok(
+            "telemetry_capture_write_sample",
+            json!({"path": at("FLIGHT.BIN")}),
+        )
+        .await;
+    client
+        .ok(
+            "telemetry_capture_record",
+            json!({"path": at("recorded.Bin"), "frames": 2}),
+        )
+        .await;
+
+    // A path that starts with two slashes or backslashes names another computer, or a
+    // Windows device path. It is refused by every tool that reads or writes a capture,
+    // before anything looks at it. Here it names this computer's own folder, where a
+    // capture is: had anything looked, the file would have been read or written.
+    #[cfg(windows)]
+    let elsewhere = |name: &str| format!(r"\\?\{}", at(name));
+    #[cfg(not(windows))]
+    let elsewhere = |name: &str| format!("/{}", at(name));
+    for (tool, arguments) in [
+        (
+            "telemetry_capture_inspect",
+            json!({"path": elsewhere("FLIGHT.BIN")}),
+        ),
+        (
+            "telemetry_capture_frame",
+            json!({"path": elsewhere("FLIGHT.BIN")}),
+        ),
+        (
+            "telemetry_mock_reconfigure",
+            json!({"frames": "capture", "capture_path": elsewhere("FLIGHT.BIN")}),
+        ),
+        (
+            "telemetry_capture_write_sample",
+            json!({"path": elsewhere("written.bin")}),
+        ),
+        (
+            "telemetry_capture_record",
+            json!({"path": elsewhere("recorded-again.bin"), "frames": 1}),
+        ),
+        (
+            "telemetry_capture_write_sample",
+            json!({"path": r"\\host\share\captures\flight.bin"}),
+        ),
+    ] {
+        let refused = client.err(tool, arguments).await;
+        let error = refused["error"].as_str().unwrap();
+        assert!(
+            error.contains("starts with two slashes or backslashes, so it names a folder on another computer or a Windows device path. This server reads and writes captures only on this computer, so it did not look at that path."),
+            "{tool}: {error}"
+        );
+        assert!(refused["next"]
+            .as_str()
+            .unwrap()
+            .starts_with("Give the full path of a file in a folder on this computer"));
+    }
+    assert!(!folder.path().join("written.bin").exists());
+    assert!(!folder.path().join("recorded-again.bin").exists());
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_recording_says_why_it_stopped_and_one_that_gets_nothing_writes_nothing() {
     let folder = tempfile::tempdir().expect("a temporary folder");
     let at = |name: &str| path_text(&folder.path().join(name));

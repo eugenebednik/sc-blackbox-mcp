@@ -10,8 +10,9 @@ For how to use them in practice, read [usage.md](usage.md).
 ## How to read this page
 
 Each tool has its arguments and one call with its answer. The calls were made against the
-fake game on macOS on 2026-12-18, with version 0.1.0. Nothing here was run against a real
-game.
+fake game on macOS on 2026-12-18, with version 0.1.0. The refusals of a capture's path and
+name in [Capture files](#capture-files) were made on 2026-12-19, with the change that
+brought them. Nothing here was run against a real game.
 
 - The server sends each answer as one line of JSON. Here it is laid out so that you can read
   it.
@@ -287,7 +288,7 @@ fail can be switched on here.
 | `frames` | text | What each stream sends. `flight` (when left out): a ship takes off, leaves the atmosphere, spools its quantum drive and travels. `on_foot`: no vehicle; vitals fall, then the events downed, dead and respawn. `sdk_sample`: the SDK's own sample frames, which carry only a heart rate. `capture`: a capture file. `json`: frames of your own. `none`: no frames, so every stream ends at once. |
 | `loops` | whole number | For `flight` and `on_foot`: how many times in a row it plays, from 1 to 200. Left out, 20, which is one minute of the flight. |
 | `sample_count` | whole number | For `sdk_sample`: how many frames, from 1 to 5000. Left out, 10. |
-| `capture_path` | text | For `capture`: the full path of the capture file to replay. |
+| `capture_path` | text | For `capture`: the full path of the capture file to replay, in a folder on this computer. |
 | `frames_json` | text | For `json`: a JSON array of frames, written as text, each in the shape `telemetry_frame` returns. At most 2000 frames. |
 | `interval_ms` | whole number | Milliseconds between two frames, from 1 to 60000. Left out, 50, which is the game's own pace. |
 | `after_frames` | text | What a stream does after its last frame. `freeze` (when left out): sends the last frame again and again. `end_stream`: ends normally. `abort`: ends with an error. `hang`: stays open and sends nothing. |
@@ -497,7 +498,7 @@ needs this first.
 | Argument | Type | What it does |
 |---|---|---|
 | `target` | text | `mock` (when left out): the fake game. `game`: your game, which works only when you started the server with `--live`. |
-| `address` | text | Leave it out. The server fills in the fake game's address, or the game's. For a game, any address but the game's own is refused. |
+| `address` | text | Leave it out. The server fills in the fake game's address, or the game's. For a game, any address but `127.0.0.1:2942` and the one the person named with `--game-address` is refused, `localhost` and `[::1]` too. |
 | `passphrase` | text | For the fake game only: a made-up passphrase to send. Left out, the fake game's own is sent. An empty text sends none. With `game` this argument is refused: your game's passphrase never passes through the agent. |
 | `fast_retry_seconds` | whole number | For this many seconds, failed tries are repeated at most 2 seconds apart. Useful while a game is starting. From 0 to 600. Left out, 0. |
 | `wait_ms` | whole number | How long to wait for the first result before answering, from 0 to 10000 milliseconds. Left out, 3000. |
@@ -950,12 +951,58 @@ A capture file holds recorded frames. The fake game can replay it, so a test run
 way every time. Paths must be full paths. A capture of your own game holds your own data:
 it is written where you say and nowhere else.
 
-The two tools that write a capture refuse two things, and then write nothing:
+Captures are read and written only on this computer. Every capture tool, and
+`telemetry_mock_start` with `capture_path`, refuses a path on another computer, and then
+reads and writes nothing:
 
+- A path that starts with two slashes or backslashes, such as `\\nas\share\flight.bin` or
+  `//nas/share/flight.bin`. It names a folder that another computer shares, or it is a
+  Windows device path, which can lead there too. It is refused on its text, before
+  anything looks at it.
+- A path on a network drive (Windows), or on a file system mounted from the network, such
+  as NFS or SMB (macOS, Linux). The system is asked which kind of drive or file system
+  holds the folder, and no file there is opened.
+
+To use a capture from another computer, copy it to this one first. A path of the first
+kind, given to `telemetry_capture_inspect`:
+
+```json
+{"path": "\\\\nas\\share\\captures\\flight.bin"}
+```
+
+```json
+{
+  "error": "The path `\\\\nas\\share\\captures\\flight.bin` starts with two slashes or backslashes, so it names a folder on another computer or a Windows device path. This server reads and writes captures only on this computer, so it did not look at that path.",
+  "next": "Give the full path of a file in a folder on this computer, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin. To use a capture from another computer, copy it to this computer first."
+}
+```
+
+The two tools that write a capture refuse three more things, and then write nothing:
+
+- A name that does not end in `.bin`, in capitals or not, or that starts with a dot or
+  holds a colon. A capture is written only as a `.bin` file, never as a file of another
+  kind, such as a script or a settings file, that another program might read.
 - A path inside the game's folder, which is any folder that holds `Bin64` or `Data.p4k`.
   Keep captures in your app's own folder.
 - A file that is already there. With `overwrite` set to true, a file is replaced only when
   it is empty or an earlier capture; any other file is still refused.
+
+No write follows a link. A new capture is made only where nothing is, not even a link.
+With `overwrite`, the capture is written into a new file beside the old one, which then
+takes the old one's place.
+
+A name that does not end in `.bin`, given to `telemetry_capture_write_sample`:
+
+```json
+{"path": "/home/me/app/captures/notes.txt"}
+```
+
+```json
+{
+  "error": "`notes.txt` is not a name this server writes a capture to: the name of a capture file ends in .bin, does not start with a dot and holds no colon. Nothing was written.",
+  "next": "Name the file like <project>/captures/flight.bin, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin."
+}
+```
 
 A path in the game's folder, given to `telemetry_capture_write_sample`:
 
@@ -970,15 +1017,15 @@ A path in the game's folder, given to `telemetry_capture_write_sample`:
 }
 ```
 
-A file of your own, with `overwrite` set to true:
+A file of your own that is no capture, with `overwrite` set to true:
 
 ```json
-{"path": "/home/me/app/captures/notes.txt", "overwrite": true}
+{"path": "/home/me/app/captures/notes.bin", "overwrite": true}
 ```
 
 ```json
 {
-  "error": "/home/me/app/captures/notes.txt exists and is not a capture, so it was not replaced. Nothing was written.",
+  "error": "/home/me/app/captures/notes.bin exists and is not a capture, so it was not replaced. Nothing was written.",
   "next": "overwrite replaces only an earlier capture. Choose a new path for this one."
 }
 ```
@@ -990,7 +1037,7 @@ the time you give, whichever comes first. Needs `telemetry_connect` first.
 
 | Argument | Type | What it does |
 |---|---|---|
-| `path` | text, required | The full path of the file to write. |
+| `path` | text, required | The full path of the file to write, in a folder on this computer. Its name ends in `.bin` and does not start with a dot. |
 | `frames` | whole number | Stop after this many frames, from 1 to 20000. Left out, only the time stops it. |
 | `duration_ms` | whole number | Stop after this many milliseconds, from 100 to 30000. Left out, 5000. |
 | `overwrite` | true or false | true: replace an existing file, if it is empty or an earlier capture. Any other file is refused. Left out, an existing file is refused. |
@@ -1021,7 +1068,7 @@ revisions. It also says when a file is not a readable capture, and where it brea
 
 | Argument | Type | What it does |
 |---|---|---|
-| `path` | text, required | The full path of the capture file. |
+| `path` | text, required | The full path of the capture file, in a folder on this computer. |
 
 ```json
 {"path": "/home/me/app/captures/flight.bin"}
@@ -1065,7 +1112,7 @@ Shows one frame of a capture file as JSON, in the same shape as `telemetry_frame
 
 | Argument | Type | What it does |
 |---|---|---|
-| `path` | text, required | The full path of the capture file. |
+| `path` | text, required | The full path of the capture file, in a folder on this computer. |
 | `index` | whole number | Which frame, counted from 0. Left out, 0. |
 | `sections` | list of texts | The parts to return, as for `telemetry_frame`. Left out, the whole frame. |
 
@@ -1106,7 +1153,7 @@ safe to keep in a project as a fixture for its tests.
 
 | Argument | Type | What it does |
 |---|---|---|
-| `path` | text, required | The full path of the file to write. |
+| `path` | text, required | The full path of the file to write, in a folder on this computer. Its name ends in `.bin` and does not start with a dot. |
 | `frames` | whole number | How many frames. For `flight` and `on_foot`: at most the scenario's length; left out, all of it. For `sdk_sample`: from 1 to 5000; left out, 10. |
 | `source` | text | Which frames: `flight` (when left out), `on_foot`, or `sdk_sample`, the SDK's sample frames that carry only a heart rate. |
 | `overwrite` | true or false | true: replace an existing file, if it is empty or an earlier capture. Any other file is refused. Left out, an existing file is refused. |

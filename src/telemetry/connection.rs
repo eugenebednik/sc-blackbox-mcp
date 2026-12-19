@@ -73,7 +73,7 @@ use super::{
     Telemetry,
 };
 use crate::{
-    env::{parse_address, plain_text_warning, GameAddress},
+    env::{parse_address, plain_text_warning, GameAddress, DEFAULT_GAME_ADDRESS},
     game_profile::{Found, ProfileLookup, Stamp},
     redact::Redactor,
     secrets::{game_passphrase, PassphraseProblem, PassphraseSource, PASSPHRASE_ENV},
@@ -652,15 +652,22 @@ impl Telemetry {
         if self.env.allows_game_address(&parsed) {
             return Ok(parsed);
         }
+        let allowed = match self.env.other_named_game_address() {
+            Some(named) => format!(
+                "{DEFAULT_GAME_ADDRESS}, or {named}, the address the person named with --game-address"
+            ),
+            None => DEFAULT_GAME_ADDRESS.to_owned(),
+        };
         Err(ToolError::new(
             format!(
-                "The game's passphrase is sent only to the game's own address, which is {}. {} is another address, so nothing was sent.",
-                self.env.default_game_address(),
+                "The game's passphrase is sent only to the game's own address, {allowed}. {} is another address, so nothing was sent.",
                 clip(address, 80)
             ),
-            "Leave `address` out with target \"game\". If the game listens somewhere else \
-             (another port, or another computer), the person must start this server with \
-             --game-address <host:port>; you cannot set it.",
+            "Leave `address` out with target \"game\". Write this computer as 127.0.0.1: \
+             localhost, [::1] and its other addresses are refused unless the person named \
+             them. If the game listens somewhere else (another port, or another computer), \
+             the person must start this server with --game-address <host:port>; you cannot \
+             set it.",
         ))
     }
 

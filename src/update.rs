@@ -318,7 +318,11 @@ pub fn zip_entry(zip: &[u8], name: &str) -> Result<Vec<u8>, String> {
             let bytes = match method {
                 0 => data.to_vec(),
                 8 => {
-                    let mut out = Vec::with_capacity(size);
+                    // Room for the size the archive names, but never more than the program
+                    // reads: the archive's own word is not trusted for how much memory to
+                    // take.
+                    let room = size.min(usize::try_from(PROGRAM_LIMIT).unwrap_or(usize::MAX));
+                    let mut out = Vec::with_capacity(room);
                     flate2::read::DeflateDecoder::new(data)
                         .take(PROGRAM_LIMIT)
                         .read_to_end(&mut out)
@@ -1022,6 +1026,24 @@ mod tests {
         cut.truncate(zip.len() / 2);
         assert!(take_out("sc-blackbox-mcp-windows-x86_64.zip", &cut).is_err());
         assert!(take_out("sc-blackbox-mcp.cdx.json", b"{}").is_err());
+    }
+
+    #[test]
+    fn an_archive_that_names_a_huge_size_is_refused() {
+        // The unpacked size of the deflated program says almost 4 GiB. No more memory than
+        // the program's own limit is set aside for it, and the archive is refused.
+        let mut zip = zip_of(&[
+            ("README.md", b"read me"),
+            ("sc-blackbox-mcp.exe", b"program"),
+        ]);
+        let end = zip.len() - 22;
+        let start = u32::from_le_bytes(zip[end + 16..end + 20].try_into().expect("4 bytes"));
+        let second = start as usize + 46 + "README.md".len();
+        zip[second + 24..second + 28].copy_from_slice(&0xffff_fffe_u32.to_le_bytes());
+        assert_eq!(
+            zip_entry(&zip, "sc-blackbox-mcp.exe"),
+            Err("the archive is not a whole zip archive".to_owned())
+        );
     }
 
     #[test]

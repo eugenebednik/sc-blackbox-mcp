@@ -33,17 +33,20 @@ no game and no player data at all, and it is enough to build and test an app.
 
 These hold in live mode, and you can check each one.
 
-It connects to one address only: the game's own, `127.0.0.1:2942` on this PC, unless you
-named another with `--game-address` when you started it. The agent cannot change that:
+It sends your passphrase to the game's own address only: `127.0.0.1:2942` on this PC, or
+the address you named with `--game-address` when you started it. Other ways of writing an
+address of this PC, such as `localhost` or `[::1]`, count only if you named them. The agent
+cannot change that:
 
 ```json
 {
-  "error": "The game's passphrase is sent only to the game's own address, which is 127.0.0.1:50591. 127.0.0.1:5555 is another address, so nothing was sent.",
-  "next": "Leave `address` out with target \"game\". If the game listens somewhere else (another port, or another computer), the person must start this server with --game-address <host:port>; you cannot set it."
+  "error": "The game's passphrase is sent only to the game's own address, 127.0.0.1:2942, or 127.0.0.1:56430, the address the person named with --game-address. 127.0.0.1:5555 is another address, so nothing was sent.",
+  "next": "Leave `address` out with target \"game\". Write this computer as 127.0.0.1: localhost, [::1] and its other addresses are refused unless the person named them. If the game listens somewhere else (another port, or another computer), the person must start this server with --game-address <host:port>; you cannot set it."
 }
 ```
 
-In the run shown, a fake game at `127.0.0.1:50591` stood in for the game.
+In the run shown, the server was started with `--live --game-address 127.0.0.1:56430`, and
+a fake game at that address stood in for the game.
 
 Your game's passphrase never passes through the agent. The passphrase is the secret
 text a program must send to read your telemetry. It is no argument of any tool, and no
@@ -66,8 +69,8 @@ Every answer that holds data from your game says so, to the agent too:
 "privacy": "This is the player's own data from their game. It stays on this computer: do not send it anywhere."
 ```
 
-A capture, which is a file of recorded frames, is written only where you ask for it, and
-its answer says:
+A capture, which is a file of recorded frames, is written only where you ask for it, only
+on this PC and only as a file whose name ends in `.bin`, and its answer says:
 
 ```json
 "privacy": "This file holds the player's own telemetry from their game. It stays on this PC: do not upload it, send it or commit it to a repository."
@@ -93,7 +96,8 @@ Started by a program, such as your agent, `doctor --game` prints this and sends 
 ```
 
 If you name another address with `doctor --game --game-address HOST:PORT`, it asks you
-first, and only the word yes sends the passphrase there:
+first, and only `yes` or `y` sends the passphrase there, in capitals or not. Anything else,
+or Enter alone, sends nothing:
 
 ```
        Send the passphrase from the environment variable to 127.0.0.1:57578? Type yes to send it, or press Enter to send nothing: [y/N]

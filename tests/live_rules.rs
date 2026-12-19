@@ -134,21 +134,46 @@ async fn with_live_the_passphrase_goes_from_the_key_store_to_the_games_address_o
     assert!(!as_argument.text.contains(PASSPHRASE));
 
     // Another address is refused, also one on this computer: a caller that could choose
-    // the port could point the passphrase at a listener of its own.
+    // the port could point the passphrase at a listener of its own. So could one that
+    // names this computer in another way than the person did: `localhost` with the game's
+    // own port reaches the game here, and is refused all the same, and so are the other
+    // addresses of this computer at the game's default port.
     let elsewhere = MockServer::builder().start().await;
-    for other in [elsewhere.addr().to_string(), "192.168.1.20:2942".to_owned()] {
+    let port = game.addr().port();
+    for other in [
+        elsewhere.addr().to_string(),
+        "192.168.1.20:2942".to_owned(),
+        format!("localhost:{port}"),
+        "localhost:2942".to_owned(),
+        "[::1]:2942".to_owned(),
+        "127.0.0.2:2942".to_owned(),
+    ] {
         let refused = client
             .err(
                 "telemetry_connect",
                 json!({"target": "game", "address": other}),
             )
             .await;
-        assert!(text(&refused, "error").contains("sent only to the game's own address"));
+        assert_eq!(
+            text(&refused, "error"),
+            format!(
+                "The game's passphrase is sent only to the game's own address, 127.0.0.1:2942, \
+                 or {address}, the address the person named with --game-address. {other} is \
+                 another address, so nothing was sent."
+            )
+        );
         assert!(text(&refused, "next").contains("--game-address"));
+        assert!(text(&refused, "next").contains(
+            "Write this computer as 127.0.0.1: localhost, [::1] and its other addresses are refused unless the person named them."
+        ));
     }
     assert!(
         untouched(&elsewhere),
         "nothing was sent to the other listener"
+    );
+    assert!(
+        untouched(&game),
+        "nothing was sent to the game by another name"
     );
 
     // An https:// address is refused, also the game's own: the service does not use
