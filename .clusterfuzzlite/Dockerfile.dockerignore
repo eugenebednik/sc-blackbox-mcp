@@ -1,0 +1,8 @@
+# What a build of .clusterfuzzlite/Dockerfile leaves out of its copy of the repository:
+# what cargo built on your own computer, which can be gigabytes, and what the fuzzer left.
+target
+fuzz/target
+fuzz/corpus
+fuzz/artifacts
+fuzz/coverage
+fuzz/Cargo.lock

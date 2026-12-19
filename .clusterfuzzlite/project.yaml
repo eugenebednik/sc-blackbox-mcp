@@ -1,0 +1,3 @@
+# ClusterFuzzLite builds and runs the fuzz targets in fuzz/ as a Rust project. For Rust,
+# address is the only sanitizer it offers.
+language: rust

@@ -1,0 +1,6 @@
+target
+corpus
+artifacts
+coverage
+# A copy of the project's Cargo.lock, made before each build (.clusterfuzzlite/build.sh).
+Cargo.lock
