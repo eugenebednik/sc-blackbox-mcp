@@ -8,6 +8,8 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Added
 
 - A daily version check, on as it comes. Once a day at most, when your agent starts the
@@ -20,6 +22,7 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its checksum is the one in the release's `SHA256SUMS`, puts the new program in place
   (on Windows too, while the old one runs) and brings the skill up to date. It runs only
   when you type it.
+- The Claude Code plugin has an icon, for the list of plugins in Claude Code.
 
 ### Changed
 
@@ -35,6 +38,12 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Their entries have the time of the commit and the owner 0.
 - The pages that said the program sends nothing anywhere by itself now name the version
   check, and say how to switch it off.
+
+### Fixed
+
+- `telemetry_status` could say in one answer that the game's profile holds the same
+  passphrase and, in `next`, to call again in a few seconds. It now reads the profile's
+  second look once and gives both fields from it.
 
 ## [0.1.0] - 2026-12-19
 
@@ -59,5 +68,6 @@ The first release.
   the list of the Rust crates the program is built from (an SBOM), and the coverage of
   the tests.
 
-[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/eugenebednik/sc-blackbox-mcp/releases/tag/v0.1.0
