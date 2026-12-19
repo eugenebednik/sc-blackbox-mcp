@@ -163,6 +163,13 @@ built, for example "Build me an app that shows my ship's speed and fuel on my ph
   an agent how to work with the server.
 - [docs/development.md](docs/development.md) and [CONTRIBUTING.md](CONTRIBUTING.md):
   building, testing and changing this project.
+- [docs/architecture.md](docs/architecture.md): how the program is put together.
+- [docs/security-model.md](docs/security-model.md): what the program promises about
+  security, what it does not, and why the promises hold.
+- [GOVERNANCE.md](GOVERNANCE.md): who decides, who does what, and how the project goes on
+  without its maintainer.
+- [ROADMAP.md](ROADMAP.md): what the project plans for the next year, and what it will not
+  do.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each version.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how everyone who takes part here behaves.
 - [LICENSING.md](LICENSING.md): which files are this project's, under the MIT License, and

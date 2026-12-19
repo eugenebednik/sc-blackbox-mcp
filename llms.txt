@@ -42,11 +42,15 @@ One page for each agent: how the server and the skill are added, how to see that
 - [The tools](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/tools.md): Every tool of the server, with its arguments and an example.
 - [Live mode](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/live-mode.md): How the person lets the server reach their real game, and what that means.
 - [Development](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/development.md): How to build, test and change the project.
+- [Architecture](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/architecture.md): How the program is put together: its parts, how a tool call reaches the fake game or the game, where the passphrase is kept, the site and the releases.
+- [Security model](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/security-model.md): What the program promises about security and what it does not, and the case for why the promises hold.
 - [AGENTS.md](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/AGENTS.md): Instructions for agents in three parts: installing, building an app, working on this repository.
 - [Contributing](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/CONTRIBUTING.md): How a change gets in.
 - [Changelog](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/CHANGELOG.md): What changed in each version.
 - [Code of Conduct](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/CODE_OF_CONDUCT.md): How everyone who takes part behaves, and where a report goes.
-- [Security](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/SECURITY.md): Where a report goes.
+- [Security](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/SECURITY.md): Where a report goes, and what happens with it.
+- [Governance](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/GOVERNANCE.md): How decisions are made, who does what, and how the project goes on without its maintainer.
+- [Roadmap](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/ROADMAP.md): What the project plans for the next year, and what it will not do.
 - [Which licence covers what](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/LICENSING.md): The MIT License for this project's own files, and CIG's licence for CIG's files.
 
 ## Guides
