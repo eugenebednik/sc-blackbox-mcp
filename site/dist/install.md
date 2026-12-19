@@ -73,7 +73,9 @@ You install two things:
 1. **The program `sc-blackbox-mcp`**, one file. It is an MCP server: a helper program that
    an agent starts and talks to. Your agent starts it by itself, over the program's standard
    input and output ("stdio"). It opens no port that another computer can reach, and sends
-   nothing anywhere by itself.
+   nothing about the person or their game anywhere. Once a day at most it asks the
+   project's site which version is newest; `sc-blackbox-mcp setup --version-check off`
+   switches that off.
 2. **The skill `sc-blackbox`**, a folder of instructions that tells you how to build an app
    with the server. The program carries it and writes it out.
 
@@ -155,7 +157,9 @@ When it is there, it prints its name and version:
 sc-blackbox-mcp 0.1.0
 ```
 
-Then skip step 3.
+Then skip step 3. If it prints a second line, `SC Blackbox ... is out (you have ...)`, a
+newer version is out: tell the person, and with their yes run `sc-blackbox-mcp update`,
+which replaces the program after checking its checksum.
 
 When the shell does not find it, it says so, for example
 `zsh:1: command not found: sc-blackbox-mcp`. Then look where these steps put it: the same
@@ -415,7 +419,9 @@ Say these four things, in plain words:
    `cargo uninstall --root "$HOME/.local" sc-blackbox-mcp`, which answers `Removing` and the
    program's path, and then the clone is deleted. cargo's two files stay, as empty lists:
    they may be deleted too when nothing else was installed into `.local` with cargo.
-3. **What it can reach.** Only the fake game. To use their real game, they run
+3. **What it can reach.** Only the fake game, and once a day at most the project's own
+   site, to see whether a new version is out; that request sends nothing about them, and
+   `PROGRAM setup --version-check off` switches it off. To use their real game, they run
    `PROGRAM setup` once themselves, in a terminal of their own, and add `--live` to the
    entry. `docs/live-mode.md` in the repository says how, and what it means:
    <https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/live-mode.md>.
@@ -445,9 +451,20 @@ anybody who wants to see how their agent will work, reads it at
 SC Blackbox is one program, `sc-blackbox-mcp`. Your agent starts it and talks to it
 through the program's input and output, not over the network.
 
-**What it connects to.** It sends nothing anywhere by itself: it has no account, no
-statistics, no telemetry of its own and no check for updates. As it comes, the server
-reaches only its fake game, which runs inside the program at `127.0.0.1`, an address that
+**What it connects to.** It connects to your game, and once a day to the project's own
+site to see whether a new version is out. It has no account, no statistics and no
+telemetry of its own, and it sends nothing about you or your game anywhere.
+
+- The version check: once a day at most, when your agent starts the server, the program
+  asks `https://blackbox.development.sc/latest.json` which version is newest. The request
+  names the program and its version, and nothing else: no ID, no cookie. Like any visit,
+  it shows the site's host your IP address. When a newer version is out, your agent tells
+  you. `sc-blackbox-mcp setup --version-check off`, or the environment variable
+  `SC_BLACKBOX_VERSION_CHECK=off`, switches the check off.
+- `sc-blackbox-mcp update`, which runs only when you type it or your agent does with your
+  yes, downloads the newest release from GitHub.
+
+As it comes, the server reaches only its fake game, which runs inside the program at `127.0.0.1`, an address that
 only programs on your computer can reach. It reaches your real game only when you start it
 with `--live`: then it connects to the game's telemetry service at `127.0.0.1:2942` on your
 computer, and to the address you named with `--game-address`, if you named one. It sends
@@ -473,9 +490,15 @@ part of it. No tool takes it, and no answer, log line or error shows it.
 - with `sc-blackbox-mcp setup`: the passphrase you type, in your system's key store (the
   Keychain on macOS, Credential Manager on Windows, the Secret Service on Linux), and a
   small settings file without the passphrase. `sc-blackbox-mcp setup --forget` removes
-  both.
+  both;
+- with `sc-blackbox-mcp update`: the new program in the place of the old one, and the new
+  skill over an unchanged copy of the old one in your agent's skills folder.
 
-It writes no log file and no cache. It reads your game's files only in `setup`, and later
+One more small file comes by itself: `version-check.json`, beside the settings file, where
+the version check notes when it last asked and the newest version it heard of. Switching
+the check off removes it, and so does `sc-blackbox-mcp setup --forget`.
+
+It writes no log file, and no other cache. It reads your game's files only in `setup`, and later
 only if you said yes there: then it reads the passphrase from your game's profile, and on
 Windows it looks at the list of running programs to find the game's folder. It never
 changes a file of the game.
