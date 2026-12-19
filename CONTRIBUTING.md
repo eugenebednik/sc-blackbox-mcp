@@ -302,8 +302,10 @@ These are the rules for the branch `main`:
 - A change reaches `main` only through a pull request. Nobody pushes to `main` directly.
 - The check `ci` must have passed on the pull request, and the pull request's branch must
   contain the newest `main`.
-- One approval is needed, from somebody who may write to the repository. A new push to the
-  pull request removes the approval, and a new one is needed.
+- One approval is needed, from a code owner: `.github/CODEOWNERS` names the maintainer
+  for every file. It must come after the newest push, and from somebody other than the
+  person who pushed it. A new push to the pull request removes the approval, and a new one
+  is needed.
 - A pull request is merged as a squash only: one commit on `main` for each pull request.
 - Nobody force-pushes to `main`, and nobody deletes it.
 - Administrators may merge a pull request without the approval or the check: GitHub's
@@ -312,8 +314,9 @@ These are the rules for the branch `main`:
 The file [.github/rulesets/main.json](.github/rulesets/main.json) holds exactly these
 rules, in the form that GitHub imports.
 
-The rules are in force since 18 December 2026. GitHub does not let the author of a pull
-request approve it, and the maintainer is the only person who may write to the
+The rules are in force since 18 December 2026, and the approval must come from a code
+owner, after the newest push, since 19 December 2026. GitHub does not let the author of a
+pull request approve it, and the maintainer is the only person who may write to the
 repository: the maintainer's own pull requests are merged with the administrators'
 bypass, once the check `ci` has passed.
 
