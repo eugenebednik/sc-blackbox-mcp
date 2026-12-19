@@ -127,7 +127,7 @@ examples' tests and the site. [CONTRIBUTING.md](CONTRIBUTING.md) says how a chan
 | `docs/` | The documents for people, and under `docs/agents/` one page for each agent. |
 | `examples/` | Two example apps, with their own tests. |
 | `site/` | The site at <https://blackbox.development.sc>. |
-| `.claude-plugin/`, `plugin.json`, `mcp.json`, `gemini-extension.json`, `gemini-extension.md` | The packaging for agents that install plugins. |
+| `.claude-plugin/`, `plugin.json`, `mcp.json`, `gemini-extension.json`, `gemini-extension.md` | The packaging for agents that install plugins. `.claude-plugin/icon.png` is the icon of development.sc (its `site/shared/icons/favicon.svg`) drawn at 1024 pixels with `rsvg-convert -w 1024 -h 1024`. |
 
 ### The rules for a change
 
