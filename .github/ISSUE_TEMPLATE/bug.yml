@@ -1,0 +1,76 @@
+name: Bug report
+description: The program, the skill or an example does not do what the documents say.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Never paste a passphrase here, and never paste or attach a capture or a log of a real game. Show the problem with the fake game where you can.
+
+        A security problem does not belong here. [SECURITY.md](https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/SECURITY.md) says how to report it privately.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Run `sc-blackbox-mcp --version` in a terminal and paste the line.
+      placeholder: sc-blackbox-mcp 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows
+        - macOS, Apple silicon
+        - macOS, Intel
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent
+      description: The AI coding assistant that uses the server, with its version. Write "none" if you ran the program yourself in a terminal.
+      placeholder: Cursor 3.2
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which game
+      description: The server uses the fake game unless it was started with --live.
+      options:
+        - The fake game
+        - A real game, with --live
+    validations:
+      required: true
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did
+      description: The steps, so that somebody else can do the same. If a tool was called, give its name and its arguments.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What the program or the agent answered, word for word where you can, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What doctor prints
+      description: If you can, run `sc-blackbox-mcp doctor` in a terminal and paste its lines. They never show a passphrase. They can show the path of your game folder, so change any part of it that you do not want to be public.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: nothing-private
+    attributes:
+      label: Before you send
+      options:
+        - label: This report has no passphrase in it, and no capture or log of a real game.
+          required: true

@@ -1,0 +1,25 @@
+{
+  "name": "sc-blackbox",
+  "version": "0.1.0",
+  "description": "For developers who build apps and tools for Star Citizen on CIG's SDK: a skill, and the entry for the SC Blackbox MCP server with the API reference, a fake game to test against and tools to inspect telemetry. Unofficial. Not for playing the game. The program sc-blackbox-mcp is installed separately.",
+  "author": {
+    "name": "eugenebednik"
+  },
+  "homepage": "https://blackbox.development.sc",
+  "repository": "https://github.com/eugenebednik/sc-blackbox-mcp",
+  "keywords": ["mcp", "telemetry", "sdk", "game-development"],
+  "userConfig": {
+    "program": {
+      "type": "string",
+      "title": "Path of the program sc-blackbox-mcp",
+      "description": "Leave it as it is when the program is on your PATH. Otherwise give its full path, for example /Users/you/.local/bin/sc-blackbox-mcp. This plugin does not bring the program: docs/install.md in the repository says how to get it.",
+      "default": "sc-blackbox-mcp"
+    }
+  },
+  "mcpServers": {
+    "sc-blackbox": {
+      "command": "${user_config.program}",
+      "args": []
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "sc-blackbox",
+  "description": "The SC Blackbox plugin: a skill and an MCP server for developers who build apps and tools for Star Citizen on CIG's SDK. Unofficial and independent of CIG.",
+  "owner": {
+    "name": "eugenebednik"
+  },
+  "plugins": [
+    {
+      "name": "sc-blackbox",
+      "source": "./",
+      "description": "A skill, and the entry for the SC Blackbox MCP server: the SDK's API reference, a fake game to test against and tools to inspect telemetry. The program sc-blackbox-mcp is installed separately."
+    }
+  ]
+}

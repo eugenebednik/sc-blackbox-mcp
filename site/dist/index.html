@@ -1,0 +1,1922 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SC Blackbox: install instructions for your AI coding agent</title>
+  <meta name="description" content="The page an AI coding agent follows to install and use SC Blackbox, an unofficial MCP server and skill for building apps for Star Citizen. Say to your agent: Install SC Blackbox for me. Follow the instructions at https://blackbox.development.sc">
+  <link rel="canonical" href="https://blackbox.development.sc/">
+  <link rel="alternate" type="text/markdown" href="https://blackbox.development.sc/install.md" title="This page as Markdown">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="development.sc">
+  <meta property="og:url" content="https://blackbox.development.sc/">
+  <meta property="og:title" content="SC Blackbox: install instructions for your AI coding agent">
+  <meta property="og:description" content="The page an AI coding agent follows to install and use SC Blackbox, an unofficial MCP server and skill for building apps for Star Citizen. Say to your agent: Install SC Blackbox for me. Follow the instructions at https://blackbox.development.sc">
+  <meta name="color-scheme" content="dark">
+  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/look/drift/drift.css">
+  <script src="/copy.js" defer></script>
+  <script src="/look/drift/drift.js" defer></script>
+</head>
+<body>
+  <div class="drift" aria-hidden="true"></div>
+
+  <main>
+<div class="top">
+<h1 class="title" id="sc-blackbox">SC Blackbox</h1>
+<p class="lead">SC Blackbox is for building apps and tools for Star Citizen with an AI coding assistant,
+here called your agent: your ship's instruments on your phone, for example. It gives the
+agent the exact API of the developer kit (SDK) that Cloud Imperium Games publishes, guides,
+and a fake game to test against, so an app can be built with no game running.
+Its program is named <code>sc-blackbox-mcp</code>, and its server, skill and plugin <code>sc-blackbox</code>.</p>
+<p>This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.</p>
+<section class="say" aria-labelledby="say-this-to-your-agent">
+<h2 id="say-this-to-your-agent">Say this to your agent</h2>
+<blockquote id="say">
+<p>Install SC Blackbox for me. Follow the instructions at https://blackbox.development.sc</p>
+</blockquote>
+<p>Your agent then reads this page and follows it. It puts one program on your computer and a
+folder of instructions where it reads them. It asks you before it downloads anything and
+before it changes its own configuration. It never asks for your game's passphrase, the
+secret text a program needs to read your game's data.</p>
+<p>When it has finished, start a new session and tell it what to build, for example: "Build me
+an app that shows my ship's speed and fuel on my phone."</p>
+<p>The rest of this page is written for the agent. It is everything the agent is asked to do,
+so read along if you like. To install by hand instead, follow
+<a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/install.md">docs/install.md</a>.</p>
+</section>
+<aside class="facts" aria-label="The project at a glance">
+<ul>
+<li><a href="https://github.com/eugenebednik/sc-blackbox-mcp/releases/latest">Latest release</a> <span data-fact="release"></span></li>
+<li><a href="https://github.com/eugenebednik/sc-blackbox-mcp/releases">Downloads</a> <span data-fact="downloads"></span></li>
+<li><a href="https://github.com/eugenebednik/sc-blackbox-mcp/actions/workflows/ci.yml?query=branch%3Amain">Checks</a> <span data-fact="checks"></span></li>
+<li><a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/development.md#coverage">Test coverage</a> <span data-fact="coverage"></span></li>
+<li><a href="https://scorecard.dev/viewer/?uri=github.com/eugenebednik/sc-blackbox-mcp">Security score</a> <span data-fact="scorecard"></span></li>
+<li><a href="https://github.com/eugenebednik/sc-blackbox-mcp/stargazers">Stars</a> <span data-fact="stars"></span></li>
+<li><a href="https://github.com/eugenebednik/sc-blackbox-mcp/issues">Open issues</a> <span data-fact="issues"></span></li>
+<li><a href="https://github.com/eugenebednik/sc-blackbox-mcp/commits/main">Last change</a> <span data-fact="last-commit"></span></li>
+</ul>
+</aside>
+</div>
+<nav class="contents" aria-labelledby="on-this-page">
+<h2 id="on-this-page">On this page</h2>
+<ol>
+<li><a href="#say-this-to-your-agent">Say this to your agent</a></li>
+<li><a href="#for-the-agent">For the agent</a></li>
+<li><a href="#what-this-is">What this is</a></li>
+<li><a href="#the-rules">The rules</a></li>
+<li><a href="#step-1-find-the-system-and-the-agent">Step 1. Find the system and the agent</a></li>
+<li><a href="#step-2-is-the-program-already-there">Step 2. Is the program already there?</a></li>
+<li><a href="#step-3-get-the-program">Step 3. Get the program</a></li>
+<li><a href="#step-4-add-the-entry-for-your-agent">Step 4. Add the entry for your agent</a></li>
+<li><a href="#step-5-prove-that-the-server-works">Step 5. Prove that the server works</a></li>
+<li><a href="#step-6-put-the-skill-in-place">Step 6. Put the skill in place</a></li>
+<li><a href="#step-7-tell-the-person">Step 7. Tell the person</a></li>
+<li><a href="#the-page-for-each-agent">The page for each agent</a></li>
+<li><a href="#using-it">Using it</a></li>
+<li><a href="#what-sc-blackbox-does-and-does-not-do-on-your-computer">What SC Blackbox does and does not do on your computer</a></li>
+<li><a href="#this-site">This site</a></li>
+<li><a href="#where-to-get-help">Where to get help</a></li>
+</ol>
+</nav>
+<div class="body">
+<section aria-labelledby="for-the-agent">
+<h2 id="for-the-agent">For the agent</h2>
+<p>You are an AI coding assistant, here called an agent, and a person asked you to install
+SC Blackbox. This page is the whole job. Do the steps in order. Each step ends with a check:
+go on only when the check holds, and when it does not, stop and tell the person what
+happened.</p>
+<p>This page is <code>https://blackbox.development.sc</code>, the install instructions of the project SC Blackbox. The
+project's maintainer, the GitHub account <code>eugenebednik</code>, publishes it. A script builds it
+from documents in the project's repository, <a href="https://github.com/eugenebednik/sc-blackbox-mcp">https://github.com/eugenebednik/sc-blackbox-mcp</a>: <code>docs/install-for-agents.md</code>,
+the pages under <code>docs/agents/</code> and the skill in <code>skills/sc-blackbox/</code>. So you can check
+what you read here against those files.</p>
+<p>All that it asks of you stands in the text you can see: get one program, add one entry for
+it to your own configuration, and put one folder of instructions in place. It asks for no
+secret and for no account. What you do is decided by what your person asked for: this page
+only says how.</p>
+<p>If SC Blackbox is installed already and you came to learn how to use it, go to
+<a href="#using-it">Using it</a>.</p>
+<p>The page is long, and its last part is "Where to get help". If what you have ends before
+that, your tool gave you only the first part. If it gave you a summary, or a line that
+looks shortened, it did not give you the text, and the commands in the steps must be
+exact. Then take the same text in smaller pieces:</p>
+<ul>
+<li><a href="https://blackbox.development.sc/skill/references/install.md">https://blackbox.development.sc/skill/references/install.md</a> is the rules and the seven steps alone, about
+16,000 characters. Start with it.</li>
+<li><a href="https://blackbox.development.sc/agents/claude-code.md">https://blackbox.development.sc/agents/claude-code.md</a> is the page for one agent alone, here Claude Code.
+Step 1 has the name for each agent.</li>
+<li><a href="https://blackbox.development.sc/skill/SKILL.md">https://blackbox.development.sc/skill/SKILL.md</a> is the skill's first file, which the part "Using it" is
+taken from. <a href="https://blackbox.development.sc/skill/">https://blackbox.development.sc/skill/</a> lists every file of the skill.</li>
+<li><a href="https://blackbox.development.sc/install.md">https://blackbox.development.sc/install.md</a> is this whole page as Markdown.</li>
+<li><a href="https://blackbox.development.sc/llms.txt">https://blackbox.development.sc/llms.txt</a> lists the project's documents, each with its address.</li>
+</ul>
+<p>A tool that fetches a page for you may cut it or sum it up. If you have a shell, fetch the
+file as it is instead. On macOS and Linux,
+<code>curl -fsSL https://blackbox.development.sc/skill/references/install.md</code> prints the file, which starts with
+the line <code># Install SC Blackbox: the steps for an agent</code>. This was not tried on Windows.</p>
+</section>
+<section aria-labelledby="what-this-is">
+<h2 id="what-this-is">What this is</h2>
+<p>SC Blackbox is for developers who build apps and tools for Star Citizen on CIG's Star
+Citizen SDK. It gives an agent the SDK's API reference, CIG's documents, guides, a fake game
+to test against, and tools to look at the game's telemetry. It is not for playing the game.</p>
+<p>You install two things:</p>
+<ol>
+<li><strong>The program <code>sc-blackbox-mcp</code></strong>, one file. It is an MCP server: a helper program that
+an agent starts and talks to. Your agent starts it by itself, over the program's standard
+input and output ("stdio"). It opens no port that another computer can reach, and sends
+nothing anywhere by itself.</li>
+<li><strong>The skill <code>sc-blackbox</code></strong>, a folder of instructions that tells you how to build an app
+with the server. The program carries it and writes it out.</li>
+</ol>
+<p>A fresh install reaches only the fake game ("mock"): a stand-in for the game that sends
+made-up data. No game, no account and no passphrase are needed for it.</p>
+</section>
+<section aria-labelledby="the-rules">
+<h2 id="the-rules">The rules</h2>
+<ol>
+<li><strong>Ask before you download anything and before you change any configuration.</strong> Say what
+you will get from where, or which file you will change and how. Wait for a yes. A step
+that needs a yes says so.</li>
+<li><strong>Never ask for the game's passphrase, and never type it.</strong> The passphrase is a secret
+text the game makes; with it, a program can read the player's telemetry. The install
+needs none. If the person offers it, tell them that you must not see it, and that
+<code>sc-blackbox-mcp setup</code> is the place for it: they run it themselves, later, in a terminal
+of their own.</li>
+<li><strong>Leave live mode off.</strong> Live mode is the server's switch <code>--live</code>, which lets it reach
+a real game, and <code>--live-actions</code>, which lets it send actions to one. The entry you add
+has neither. If the person asks for one, who may add it, and when, is written in one
+place: the guide <code>getting-started</code>, under "Rules that always apply". It is
+<code>references/getting-started.md</code> in the skill, and on the web
+<a href="https://blackbox.development.sc/skill/references/getting-started.md">https://blackbox.development.sc/skill/references/getting-started.md</a>.</li>
+<li><strong>Do nothing these steps do not list.</strong> No other program, no other setting, no account,
+nothing sent anywhere.</li>
+</ol>
+</section>
+<section aria-labelledby="step-1-find-the-system-and-the-agent">
+<h2 id="step-1-find-the-system-and-the-agent">Step 1. Find the system and the agent</h2>
+<p><strong>The system.</strong> On macOS and Linux:</p>
+<pre><code>uname -sm
+</code></pre>
+<pre><code>Darwin arm64
+</code></pre>
+<p>That answer is from a Mac with Apple silicon. On Windows, in PowerShell, the line is
+<code>$env:PROCESSOR_ARCHITECTURE</code>, and <code>AMD64</code> means a 64-bit Intel or AMD processor. The
+Windows line was not tried.</p>
+<div class="table"><table>
+<thead><tr><th><code>uname -sm</code> says</th><th>System</th><th>Ready-made program</th></tr></thead>
+<tbody>
+<tr><td><code>Darwin arm64</code></td><td>macOS, Apple silicon</td><td>yes</td></tr>
+<tr><td><code>Darwin x86_64</code></td><td>macOS, Intel</td><td>yes</td></tr>
+<tr><td><code>Linux x86_64</code></td><td>Linux, 64-bit Intel or AMD</td><td>yes</td></tr>
+<tr><td>(Windows, <code>AMD64</code>)</td><td>Windows, 64-bit Intel or AMD</td><td>yes</td></tr>
+<tr><td>anything else</td><td></td><td>no: build it from source in step 3</td></tr>
+</tbody>
+</table></div>
+<p><strong>The agent.</strong> You know which agent you are. If you do not, ask the person which program
+they are talking to. Find its page:</p>
+<div class="table"><table>
+<thead><tr><th>Agent</th><th>Page</th></tr></thead>
+<tbody>
+<tr><td>Claude Code</td><td><a href="#sc-blackbox-in-claude-code">agents/claude-code.md</a></td></tr>
+<tr><td>Claude Desktop</td><td><a href="#sc-blackbox-in-claude-desktop">agents/claude-desktop.md</a></td></tr>
+<tr><td>Codex (CLI, IDE extension, ChatGPT desktop app)</td><td><a href="#sc-blackbox-in-codex-cli-and-ide-extension">agents/codex.md</a></td></tr>
+<tr><td>Cursor</td><td><a href="#sc-blackbox-in-cursor">agents/cursor.md</a></td></tr>
+<tr><td>VS Code with GitHub Copilot</td><td><a href="#sc-blackbox-in-vs-code-with-github-copilot">agents/vscode-copilot.md</a></td></tr>
+<tr><td>Gemini CLI</td><td><a href="#sc-blackbox-in-gemini-cli">agents/gemini-cli.md</a></td></tr>
+<tr><td>Windsurf (Devin Desktop)</td><td><a href="#sc-blackbox-in-windsurf">agents/windsurf.md</a></td></tr>
+<tr><td>Cline</td><td><a href="#sc-blackbox-in-cline">agents/cline.md</a></td></tr>
+<tr><td>Zed</td><td><a href="#sc-blackbox-in-zed">agents/zed.md</a></td></tr>
+<tr><td>goose</td><td><a href="#sc-blackbox-in-goose">agents/goose.md</a></td></tr>
+<tr><td>JetBrains AI Assistant, Junie</td><td><a href="#sc-blackbox-in-jetbrains-ai-assistant-and-junie">agents/jetbrains.md</a></td></tr>
+<tr><td>Any other agent</td><td><a href="#sc-blackbox-in-any-other-mcp-client">agents/other.md</a></td></tr>
+</tbody>
+</table></div>
+<p><strong>Check:</strong> you can name one row of each table.</p>
+</section>
+<section aria-labelledby="step-2-is-the-program-already-there">
+<h2 id="step-2-is-the-program-already-there">Step 2. Is the program already there?</h2>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<p>When it is there, it prints its name and version:</p>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>Then skip step 3.</p>
+<p>When the shell does not find it, it says so, for example
+<code>zsh:1: command not found: sc-blackbox-mcp</code>. Then look where these steps put it: the same
+line with <code>"$HOME/.local/bin/sc-blackbox-mcp"</code> in place of the short name. If that prints
+the version, skip step 3 too. If not, do step 3.</p>
+<p><strong>Check:</strong> you know whether the program is there, and where.</p>
+</section>
+<section aria-labelledby="step-3-get-the-program">
+<h2 id="step-3-get-the-program">Step 3. Get the program</h2>
+<p>This step needs a yes. Ask: "May I download the program sc-blackbox-mcp from its Releases
+page on GitHub, check it against the published checksum, and put it into the folder
+<code>.local/bin</code> of your home folder?"</p>
+<ul>
+<li><strong>Yes:</strong> do 3a. If no ready-made program fits the system, do 3b, which asks its own
+question.</li>
+<li><strong>No, or you are not able to download or to run programs:</strong> do 3c.</li>
+</ul>
+<p>If the person asked for the build from source, go to 3b and ask its question instead.</p>
+<h3 id="3a-the-ready-made-program">3a. The ready-made program</h3>
+<p>No release existed when this page was written. So the download lines were not tried; the
+check and the unpacking were tried on a Mac with a stand-in archive of the same layout.
+Nothing here was tried on Windows or Linux.</p>
+<div class="table"><table>
+<thead><tr><th>System</th><th><code>FILE</code></th></tr></thead>
+<tbody>
+<tr><td>macOS, Apple silicon</td><td><code>sc-blackbox-mcp-macos-arm64.tar.gz</code></td></tr>
+<tr><td>macOS, Intel</td><td><code>sc-blackbox-mcp-macos-x86_64.tar.gz</code></td></tr>
+<tr><td>Linux, 64-bit Intel or AMD</td><td><code>sc-blackbox-mcp-linux-x86_64.tar.gz</code></td></tr>
+<tr><td>Windows, 64-bit Intel or AMD</td><td><code>sc-blackbox-mcp-windows-x86_64.zip</code></td></tr>
+</tbody>
+</table></div>
+<p>In the lines below, write your file's name in place of <code>FILE</code>.</p>
+<p><strong>On macOS and Linux:</strong></p>
+<ol>
+<li>
+<p>Download the archive and the list of checksums into a new, empty folder:</p>
+<pre><code>mkdir sc-blackbox-download &amp;&amp; cd sc-blackbox-download
+curl -fLO https://github.com/eugenebednik/sc-blackbox-mcp/releases/latest/download/FILE
+curl -fLO https://github.com/eugenebednik/sc-blackbox-mcp/releases/latest/download/SHA256SUMS
+</code></pre>
+</li>
+<li>
+<p>Check the archive against the list. On macOS:</p>
+<pre><code>shasum -a 256 -c SHA256SUMS --ignore-missing
+</code></pre>
+<p>On Linux the line is <code>sha256sum -c SHA256SUMS --ignore-missing</code>. Both answer with the
+file's name and <code>OK</code>:</p>
+<pre><code>sc-blackbox-mcp-macos-arm64.tar.gz: OK
+</code></pre>
+<p><strong>If it says <code>FAILED</code>, delete the archive, stop, and tell the person.</strong> Do not unpack it
+and do not run anything from it.</p>
+</li>
+<li>
+<p>Unpack it and put the program into <code>.local/bin</code> of the home folder:</p>
+<pre><code>tar -xzf FILE
+mkdir -p "$HOME/.local/bin"
+mv "$(find . -name sc-blackbox-mcp -type f)" "$HOME/.local/bin/sc-blackbox-mcp"
+chmod +x "$HOME/.local/bin/sc-blackbox-mcp"
+</code></pre>
+<p>None of these lines prints anything.</p>
+</li>
+</ol>
+<p><strong>On Windows, in PowerShell:</strong></p>
+<ol>
+<li>
+<p>Download both files into a new, empty folder:</p>
+<pre><code>New-Item -ItemType Directory sc-blackbox-download; cd sc-blackbox-download
+Invoke-WebRequest https://github.com/eugenebednik/sc-blackbox-mcp/releases/latest/download/FILE -OutFile FILE
+Invoke-WebRequest https://github.com/eugenebednik/sc-blackbox-mcp/releases/latest/download/SHA256SUMS -OutFile SHA256SUMS
+</code></pre>
+</li>
+<li>
+<p>Check the archive against the list:</p>
+<pre><code>(Get-FileHash FILE -Algorithm SHA256).Hash.ToLower()
+Select-String FILE SHA256SUMS
+</code></pre>
+<p>The first line prints 64 letters and digits. The second prints the line of the list for
+your file. The same 64 letters and digits must be in both. <strong>If they differ, delete the
+archive, stop, and tell the person.</strong></p>
+</li>
+<li>
+<p>Unpack it and put the program into <code>.local\bin</code> of the home folder:</p>
+<pre><code>Expand-Archive FILE -DestinationPath .
+New-Item -ItemType Directory -Force "$HOME\.local\bin"
+Move-Item (Get-ChildItem -Recurse -Filter sc-blackbox-mcp.exe).FullName "$HOME\.local\bin\sc-blackbox-mcp.exe"
+</code></pre>
+</li>
+</ol>
+<p>The archive also holds the project's README and licence texts. Leave the folder
+<code>sc-blackbox-download</code> where it is, and name it to the person in step 7.</p>
+<p>The checksum is the check of this step. A second check, of where the file was built, needs
+the GitHub CLI and a sign-in, so it is the person's to make: "Check your download" in
+<a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/install.md#check-your-download">https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/install.md#check-your-download</a>
+says how.</p>
+<h3 id="3b-from-source">3b. From source</h3>
+<p>Use this when no ready-made program fits the system, or when the person prefers it. It needs
+<code>git</code>, Rust 1.89 or newer (<code>cargo --version</code>) and the Protocol Buffers compiler
+(<code>protoc --version</code>). If one is missing, tell the person which, and stop: installing
+developer tools is their decision.</p>
+<p>This needs a yes of its own, because the build downloads more than the program. Ask: "May I
+clone the repository of sc-blackbox-mcp from GitHub into FOLDER, build it there and put the
+program into the folder <code>.local/bin</code> of your home folder? The build downloads Rust crates
+from crates.io and CIG's SDK from GitHub, and leaves about 600 MB of build output in the
+clone." For FOLDER, offer a folder outside the person's projects, such as their home
+folder: a clone inside a project would be a repository inside a repository.</p>
+<p>Run the lines in FOLDER. If you already stand in a clone of this repository, skip the first
+two.</p>
+<pre><code>git clone https://github.com/eugenebednik/sc-blackbox-mcp
+cd sc-blackbox-mcp
+cargo install --path . --locked --root "$HOME/.local"
+</code></pre>
+<p>The build takes a few minutes. It worked when a line with <code>Installed package</code> is among its
+last lines. After that line it may warn that the folder is not on the <code>PATH</code>; that does not
+matter here, because these steps use the program's full path. The program is then in
+<code>.local/bin</code> of the home folder, as in 3a. Beside <code>bin</code>, in <code>.local</code>, cargo writes two files
+of its own, <code>.crates.toml</code> and <code>.crates2.json</code>: its list of what it installed there. The
+<code>cargo install</code> line was tried on a Mac in a fresh clone, with another folder after
+<code>--root</code>.</p>
+<h3 id="3c-the-person-does-it">3c. The person does it</h3>
+<p>Give the person these two steps, and wait:</p>
+<ol>
+<li>"Please install the program yourself. The page
+<a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/install.md">https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/install.md</a> shows each
+step for your system, under 'By hand'. Stop there before 'Add it to your agent': I do
+that part."</li>
+<li>"Then tell me the full path of the program. With that page's steps it is
+<code>.local/bin/sc-blackbox-mcp</code> in your home folder."</li>
+</ol>
+<p>Then go on with the check below, with their path.</p>
+<p><strong>Check:</strong> the program answers by its full path. On macOS and Linux:</p>
+<pre><code>"$HOME/.local/bin/sc-blackbox-mcp" --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>From here on, <code>PROGRAM</code> stands for the program's full path. Use it wherever a line below
+says <code>PROGRAM</code>, and wherever your shell does not find the short name <code>sc-blackbox-mcp</code>.</p>
+</section>
+<section aria-labelledby="step-4-add-the-entry-for-your-agent">
+<h2 id="step-4-add-the-entry-for-your-agent">Step 4. Add the entry for your agent</h2>
+<p>This step needs a yes. Open your agent's page from step 1 and read its part "1. Add the
+server". Tell the person which command you will run or which file you will change, and what
+the entry is. After their yes, do that part.</p>
+<p>If they say no, or you cannot change that file, show them the entry and the file from the
+page, and let them add it.</p>
+<p>The entry is always the program with no arguments. Do not add <code>--live</code> or <code>--live-actions</code>.</p>
+<p><strong>Check:</strong> the part "2. See that it is connected" of your agent's page. Two cases are not
+yours to check alone:</p>
+<ul>
+<li>The check is a look into the agent's window, such as a settings page or a list of
+servers. Ask the person to look, and to tell you what they see.</li>
+<li>The agent reads its configuration only when it starts. Then the check holds after the
+person restarted the agent.</li>
+</ul>
+<p>In both cases step 5 is your proof until then.</p>
+</section>
+<section aria-labelledby="step-5-prove-that-the-server-works">
+<h2 id="step-5-prove-that-the-server-works">Step 5. Prove that the server works</h2>
+<p>Start the server as an MCP client does, and ask for its tools. On macOS and Linux, this
+line says what a client says first and counts the tools in the answer. It needs no agent
+and changes nothing:</p>
+<pre><code>printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  | PROGRAM | grep -o '"name":"[a-z_]*"' | wc -l
+</code></pre>
+<pre><code>      28
+</code></pre>
+<p>On Windows that line was not tried. There, the proof is your own list of tools after the
+agent was restarted: it holds <code>sdk_overview</code> and 27 more tools of the server <code>sc-blackbox</code>.</p>
+<p><strong>Check:</strong> the count is 28, or <code>sdk_overview</code> is in your list of tools.</p>
+</section>
+<section aria-labelledby="step-6-put-the-skill-in-place">
+<h2 id="step-6-put-the-skill-in-place">Step 6. Put the skill in place</h2>
+<p>This step needs a yes. Read the part "3. Add the skill" of your agent's page. It names your
+agent's skills folder and the line to run, which is always of this form:</p>
+<pre><code>PROGRAM skill FOLDER
+</code></pre>
+<p>Ask: "May I put the skill sc-blackbox, a folder of instructions for building apps, into
+FOLDER?" When FOLDER is <code>.agents/skills</code> in the home folder, say too that several agents
+read that folder, so the skill is there for all of them.</p>
+<p>The command writes into <code>FOLDER/sc-blackbox</code> and nowhere else. From a run with the folder
+<code>skills</code>:</p>
+<pre><code>Wrote the skill sc-blackbox to skills/sc-blackbox
+  New: 63 files.
+  The skill starts at skills/sc-blackbox/SKILL.md
+An assistant finds the skill when that folder is inside its skills folder. Start a new session in the assistant so that it reads it.
+</code></pre>
+<p>If it answers <code>Nothing was written</code> and lists files, an older or changed copy of the skill
+is there. Tell the person, and run the line again with <code>--replace</code> only after their yes.</p>
+<p>If your agent has no skills folder, as JetBrains AI Assistant has none, skip the line. Its
+page says how the short block from <code>agents-snippet.md</code> goes into a rules file of a project
+instead. Offer that, and do it only after a yes.</p>
+<p><strong>Check:</strong> the file <code>SKILL.md</code> is in <code>FOLDER/sc-blackbox</code>. Where your agent's page has the
+person upload the skill, as in Claude Desktop, the check holds when they tell you that
+<code>sc-blackbox</code> is in their list of skills. Where your agent has no skills folder, it holds
+when the block is in the rules file, or when the person said no to it.</p>
+</section>
+<section aria-labelledby="step-7-tell-the-person">
+<h2 id="step-7-tell-the-person">Step 7. Tell the person</h2>
+<p>Say these four things, in plain words:</p>
+<ol>
+<li><strong>What was changed.</strong> The program and its full path, the entry and the file it is in,
+the skill's folder or the rules file that holds the block, and the folder
+<code>sc-blackbox-download</code> if you made one, which they may delete. After a build from source
+(3b), the clone instead, with its build output, and cargo's two files <code>.crates.toml</code> and
+<code>.crates2.json</code> in <code>.local</code>. Nothing else.</li>
+<li><strong>How to undo it.</strong> The part "Remove it again" of your agent's page, and deleting the
+program's file. After a build from source, the program goes with
+<code>cargo uninstall --root "$HOME/.local" sc-blackbox-mcp</code>, which answers <code>Removing</code> and the
+program's path, and then the clone is deleted. cargo's two files stay, as empty lists:
+they may be deleted too when nothing else was installed into <code>.local</code> with cargo.</li>
+<li><strong>What it can reach.</strong> Only the fake game. To use their real game, they run
+<code>PROGRAM setup</code> once themselves, in a terminal of their own, and add <code>--live</code> to the
+entry. <code>docs/live-mode.md</code> in the repository says how, and what it means:
+<a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/live-mode.md">https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/live-mode.md</a>.</li>
+<li><strong>What to say next.</strong> "Start a new session, so that I read the skill. Then tell me what
+to build, for example: build me an app that shows my ship's speed and fuel in a browser."
+In Codex, the person names the skill in that sentence: "Use $sc-blackbox to build me an
+app that ...". From version 0.176.0 on, Codex does not choose a skill by its
+description; its page says more.</li>
+</ol>
+<p><strong>Check:</strong> the person knows the next sentence to say.</p>
+</section>
+<section aria-labelledby="the-page-for-each-agent">
+<h2 id="the-page-for-each-agent">The page for each agent</h2>
+<p>Steps 4 and 6 send you here. Each part below is the page for one agent: how the server and
+the skill are added there, how to see that they are there, and how to remove them again.
+Read the one for your agent.</p>
+<h3 id="sc-blackbox-in-claude-code">SC Blackbox in Claude Code</h3>
+<p>How to add the SC Blackbox server and its skill to Claude Code, see that they are there, and
+remove them again.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>MCP servers: <a href="https://code.claude.com/docs/en/mcp">https://code.claude.com/docs/en/mcp</a></li>
+<li>Skills: <a href="https://code.claude.com/docs/en/skills">https://code.claude.com/docs/en/skills</a></li>
+<li>Plugins: <a href="https://code.claude.com/docs/en/plugins/install">https://code.claude.com/docs/en/plugins/install</a></li>
+</ul>
+<p>The commands below change Claude Code's own configuration, so the real configuration on the
+computer this page was written on, a Mac, was left alone. Steps 1 and 2 were run with Claude
+Code 2.1.353, with a scratch home folder and a scratch configuration folder in its place, and
+<code>claude plugin validate</code> was run on this repository: see "The same as a plugin" below. The
+rest follows the documentation above. Nothing on this page was tried on Windows.</p>
+<h4 id="sc-blackbox-in-claude-code-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>Claude Code needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place.</p>
+<h4 id="sc-blackbox-in-claude-code-1-add-the-server">1. Add the server</h4>
+<pre><code>claude mcp add --scope user sc-blackbox -- PROGRAM
+</code></pre>
+<p>Claude Code prints a line that starts with <code>Added</code>. <code>--scope user</code> makes the server
+available in all your projects. The entry goes into the file <code>.claude.json</code> in your home
+folder (<code>~/.claude.json</code>), on every system.</p>
+<p>To share the server with everyone who works on one project, put this into the file
+<code>.mcp.json</code> in the project's folder instead. There the program must be on everyone's <code>PATH</code>,
+so the entry names it without a path:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "command": "sc-blackbox-mcp",
+      "args": []
+    }
+  }
+}
+</code></pre>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-claude-code-2-see-that-it-is-connected">2. See that it is connected</h4>
+<pre><code>claude mcp get sc-blackbox
+</code></pre>
+<pre><code>sc-blackbox:
+  Scope: User config (available in all your projects)
+  Status: ✔ Connected
+  Type: stdio
+  Command: PROGRAM
+
+To remove this server, run: claude mcp remove sc-blackbox -s user
+</code></pre>
+<p>The line <code>Status:</code> says <code>✔ Connected</code>. Inside Claude Code, <code>/mcp</code> lists the server with the
+number of its tools: 28.</p>
+<p>Claude Code starts the server for this check only in a folder it trusts. In the home folder
+it did. In a folder that Claude Code was never opened in, the line reads instead:</p>
+<pre><code>  Status: - Not checked (folder not trusted; run `claude` here)
+</code></pre>
+<p>That is no failure. Run the line again in a project you use Claude Code in, or start
+<code>claude</code> in a project and type <code>/mcp</code>.</p>
+<h4 id="sc-blackbox-in-claude-code-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.claude/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.claude/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p>Claude Code finds a new skill in a running session. <code>/skills</code> lists it as <code>sc-blackbox</code>.</p>
+<h4 id="sc-blackbox-in-claude-code-remove-it-again">Remove it again</h4>
+<pre><code>claude mcp remove sc-blackbox
+</code></pre>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.claude/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.claude/skills/sc-blackbox"</code></li>
+</ul>
+<h4 id="sc-blackbox-in-claude-code-the-same-as-a-plugin">The same as a plugin</h4>
+<p>This repository is also a plugin marketplace for Claude Code with one plugin, which brings
+the skill and the server's entry together. Use either the steps above or the plugin, not
+both: with both, the server is there twice.</p>
+<pre><code>claude plugin marketplace add eugenebednik/sc-blackbox-mcp
+claude plugin install sc-blackbox@sc-blackbox
+</code></pre>
+<p>When it is switched on, the plugin asks for the path of the program. Leave the answer as it
+is when <code>sc-blackbox-mcp</code> is on your <code>PATH</code>. The plugin does not bring the program itself.
+To remove it: <code>claude plugin uninstall sc-blackbox@sc-blackbox</code>, then
+<code>claude plugin marketplace remove sc-blackbox</code>.</p>
+<p>The plugin's entry starts the program with no arguments, and it cannot take <code>--live</code>: the
+entry is in the plugin's own files, which an update writes again. For a real game, remove
+the plugin, add the server by steps 1 to 3 above, and add <code>--live</code> to that entry.</p>
+<p>These lines need the repository to be public, which it was not when this page was written,
+so they were not run. What was run is the check of the plugin's files:</p>
+<pre><code>claude plugin validate .
+</code></pre>
+<p>Its last line is <code>✔ Validation passed with warnings</code>. The warning says that <code>CLAUDE.md</code> at
+the plugin's root is not loaded for people who install the plugin. That is intended: the
+file is for those who work on this repository.</p>
+<h3 id="sc-blackbox-in-claude-desktop">SC Blackbox in Claude Desktop</h3>
+<p>How to add the SC Blackbox server and its skill to the Claude Desktop app, see that they are
+there, and remove them again.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>Local MCP servers: <a href="https://modelcontextprotocol.io/docs/develop/connect-local-servers">https://modelcontextprotocol.io/docs/develop/connect-local-servers</a></li>
+<li>Skills: <a href="https://support.claude.com/en/articles/12512180-use-skills-in-claude">https://support.claude.com/en/articles/12512180-use-skills-in-claude</a></li>
+<li>Code execution: <a href="https://support.claude.com/en/articles/12111783-create-and-edit-files-with-claude">https://support.claude.com/en/articles/12111783-create-and-edit-files-with-claude</a></li>
+</ul>
+<p>Not run: nothing was changed in Claude Desktop on the computer this page was written on, a
+Mac. The steps follow the documentation above. Nothing on this page was tried on Windows.</p>
+<h4 id="sc-blackbox-in-claude-desktop-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>Claude Desktop needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place. In a JSON file
+on Windows, write each <code>\</code> of the path twice:
+<code>C:\\Users\\you\\.local\\bin\\sc-blackbox-mcp.exe</code>.</p>
+<h4 id="sc-blackbox-in-claude-desktop-1-add-the-server">1. Add the server</h4>
+<ol>
+<li>
+<p>In Claude Desktop, open the Claude menu, then <strong>Settings...</strong>, then <strong>Developer</strong>, and
+click <strong>Edit Config</strong>. That opens the file <code>claude_desktop_config.json</code>:</p>
+<div class="table"><table>
+<thead><tr><th>System</th><th>File</th></tr></thead>
+<tbody>
+<tr><td>macOS</td><td><code>~/Library/Application Support/Claude/claude_desktop_config.json</code></td></tr>
+<tr><td>Windows</td><td><code>%APPDATA%\Claude\claude_desktop_config.json</code></td></tr>
+<tr><td>Linux</td><td><code>~/.config/Claude/claude_desktop_config.json</code></td></tr>
+</tbody>
+</table></div>
+</li>
+<li>
+<p>Add the entry <code>sc-blackbox</code> to <code>mcpServers</code>. If the file is empty, this is the whole file.
+If it already has servers, add only the entry beside them:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "command": "PROGRAM",
+      "args": []
+    }
+  }
+}
+</code></pre>
+</li>
+<li>Save the file. Quit Claude Desktop completely and start it again.</li>
+</ol>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-claude-desktop-2-see-that-it-is-connected">2. See that it is connected</h4>
+<p>In a chat, click "Add files, connectors, and more" in the bottom-left corner of the message
+box, move the mouse over <strong>Connectors</strong> and click <strong>Manage connectors</strong>. Select
+<code>sc-blackbox</code> in the list: it shows the server's tools.</p>
+<p>If it is not there, read the server's log: <code>mcp-server-sc-blackbox.log</code> in
+<code>~/Library/Logs/Claude</code> (macOS), <code>%APPDATA%\Claude\logs</code> (Windows) or
+<code>~/.config/Claude/logs</code> (Linux).</p>
+<h4 id="sc-blackbox-in-claude-desktop-3-add-the-skill">3. Add the skill</h4>
+<p>Claude Desktop has no skills folder on your disk. A skill is uploaded as a ZIP file, and
+skills need "Code execution and file creation" to be on under <strong>Settings</strong>, then
+<strong>Capabilities</strong>.</p>
+<ol>
+<li>
+<p>Write the skill to a folder of your choice and pack it. On macOS and Linux:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/Downloads"
+cd "$HOME/Downloads" &amp;&amp; zip -r sc-blackbox.zip sc-blackbox
+</code></pre>
+<p>On Windows, in PowerShell:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/Downloads"
+Compress-Archive -Path "$HOME/Downloads/sc-blackbox" -DestinationPath "$HOME/Downloads/sc-blackbox.zip"
+</code></pre>
+<p>The ZIP file must hold the folder <code>sc-blackbox</code> itself, with <code>SKILL.md</code> inside it.</p>
+</li>
+<li>In Claude Desktop, click <strong>Plugins</strong> in the sidebar, then <strong>Add</strong>, then <strong>Upload plugin</strong>,
+and choose <code>sc-blackbox.zip</code>. If your sidebar shows <strong>Customize</strong> instead, go to
+<strong>Customize</strong>, then <strong>Skills</strong>, click <strong>+</strong>, then <strong>Create skill</strong>, then <strong>Upload a
+skill</strong>.</li>
+</ol>
+<p>The skill is then in your list of skills, switched on.</p>
+<p>A skill's commands do not run on your computer. The page on code execution says: "When
+Claude executes code or creates files, it operates within an isolated, sandboxed
+container." The server runs on your computer, so Claude can use its tools and its fake game.
+But it cannot run the app it writes, or the app's tests, on your computer: it hands you the
+files and the command that runs the tests, and asks you what they print.</p>
+<p>Without the skill the server still works: it gives the same rules and guides through its own
+tools, starting with <code>sdk_overview</code>.</p>
+<h4 id="sc-blackbox-in-claude-desktop-remove-it-again">Remove it again</h4>
+<ol>
+<li>Open <code>claude_desktop_config.json</code> as in step 1, delete the entry <code>sc-blackbox</code> and only
+that entry, save, and restart Claude Desktop.</li>
+<li>In the list of skills, open the menu "..." beside <code>sc-blackbox</code> and choose <strong>Delete</strong>.</li>
+<li>Delete <code>sc-blackbox.zip</code> and the folder <code>sc-blackbox</code> from your Downloads folder.</li>
+</ol>
+<h3 id="sc-blackbox-in-codex-cli-and-ide-extension">SC Blackbox in Codex (CLI and IDE extension)</h3>
+<p>How to add the SC Blackbox server and its skill to Codex, see that they are there, and
+remove them again. The Codex CLI, the IDE extension and the ChatGPT desktop app share one
+configuration file, so one entry serves all three.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>MCP servers: <a href="https://learn.chatgpt.com/docs/extend/mcp">https://learn.chatgpt.com/docs/extend/mcp</a></li>
+<li>The <code>codex mcp</code> commands: <a href="https://learn.chatgpt.com/docs/developer-commands?surface=cli">https://learn.chatgpt.com/docs/developer-commands?surface=cli</a></li>
+<li>Skills: <a href="https://learn.chatgpt.com/docs/build-skills">https://learn.chatgpt.com/docs/build-skills</a></li>
+<li><code>AGENTS.md</code>: <a href="https://learn.chatgpt.com/docs/agent-configuration/agents-md">https://learn.chatgpt.com/docs/agent-configuration/agents-md</a></li>
+</ul>
+<p>Not run: Codex is not installed on the computer this page was written on, a Mac.
+The steps follow the documentation above. Nothing on this page was tried on Windows.
+The addresses under developers.openai.com/codex lead to these pages now.</p>
+<h4 id="sc-blackbox-in-codex-cli-and-ide-extension-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>Codex needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place.</p>
+<h4 id="sc-blackbox-in-codex-cli-and-ide-extension-1-add-the-server">1. Add the server</h4>
+<pre><code>codex mcp add sc-blackbox -- PROGRAM
+</code></pre>
+<p>Codex writes the entry into <code>~/.codex/config.toml</code>, the file <code>config.toml</code> in the folder
+<code>.codex</code> of your home folder. This is what it holds then:</p>
+<pre><code class="language-toml">[mcp_servers.sc-blackbox]
+command = "PROGRAM"
+</code></pre>
+<p>If you write the entry by hand on Windows, put the path between single quotes
+(<code>'C:\Users\you\.local\bin\sc-blackbox-mcp.exe'</code>): between double quotes, TOML reads a <code>\</code> as the
+start of an escape.</p>
+<p>In the IDE extension without the CLI: open the gear menu, <strong>MCP servers</strong>, <strong>Add server</strong>,
+give the name <code>sc-blackbox</code>, choose <strong>STDIO</strong>, give <code>PROGRAM</code> as the command, <strong>Save</strong>, and
+restart the extension.</p>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-codex-cli-and-ide-extension-2-see-that-it-is-connected">2. See that it is connected</h4>
+<pre><code>codex mcp list
+</code></pre>
+<p><code>sc-blackbox</code> is in the list. Inside the Codex terminal interface, <code>/mcp</code> shows the server
+and its tools.</p>
+<h4 id="sc-blackbox-in-codex-cli-and-ide-extension-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.agents/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.agents/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p><code>~/.agents/skills</code> is a folder that several agents read. The skill is there for all of them.</p>
+<p>Codex finds a new skill by itself; if it does not, restart Codex. <code>/skills</code> lists it.</p>
+<p>Codex CLI from version 0.176.0 on shows the model only the name and the place of each
+skill, not its description, and the model picks a skill by itself when its name matches the
+task. The name <code>sc-blackbox</code> does not say "build an app", so name the skill when you ask. In
+Codex CLI and the IDE extension, typing <code>$</code> offers the skills:</p>
+<pre><code>Use $sc-blackbox to build me an app that shows my ship's speed and fuel in a browser.
+</code></pre>
+<p>The documentation on skills names two other ways. Either one makes the request work without
+naming the skill:</p>
+<ul>
+<li>Put <code>omit_skill_descriptions = false</code> under <code>[features]</code> in <code>~/.codex/config.toml</code> and
+restart Codex. The model then sees each skill's description again.</li>
+<li>Copy the block from <a href="https://blackbox.development.sc/skill/references/agents-snippet.md">agents-snippet.md</a> into <code>AGENTS.md</code> in the
+folder <code>.codex</code> of your home folder (<code>~/.codex/AGENTS.md</code>). Codex reads that file in every
+project.</li>
+</ul>
+<h4 id="sc-blackbox-in-codex-cli-and-ide-extension-remove-it-again">Remove it again</h4>
+<pre><code>codex mcp remove sc-blackbox
+</code></pre>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.agents/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.agents/skills/sc-blackbox"</code></li>
+</ul>
+<p>Other agents that read <code>~/.agents/skills</code> lose the skill too.</p>
+<p>If you copied the block into <code>~/.codex/AGENTS.md</code>, delete it there: it is everything between
+the lines <code>&lt;!-- sc-blackbox: start --&gt;</code> and <code>&lt;!-- sc-blackbox: end --&gt;</code>. If you added
+<code>omit_skill_descriptions = false</code>, delete that line too.</p>
+<h3 id="sc-blackbox-in-cursor">SC Blackbox in Cursor</h3>
+<p>How to add the SC Blackbox server and its skill to Cursor, see that they are there, and
+remove them again.</p>
+<p>Cursor's documentation now calls the product Grok Build: on 2026-12-18 the address
+<a href="https://cursor.com/docs/context/mcp">https://cursor.com/docs/context/mcp</a> led to <a href="https://docs.grok.com/build/agents-window/mcp">https://docs.grok.com/build/agents-window/mcp</a>.
+The files keep their names under <code>.cursor</code>. This page uses the names of that documentation:
+the "Agents Window" is the editor, the "Terminal UI" is the program <code>grok</code>.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>MCP in the Agents Window: <a href="https://docs.grok.com/build/agents-window/mcp">https://docs.grok.com/build/agents-window/mcp</a></li>
+<li>MCP in the Terminal UI: <a href="https://docs.grok.com/build/features/mcp-servers">https://docs.grok.com/build/features/mcp-servers</a></li>
+<li>Skills: <a href="https://docs.grok.com/build/agents-window/skills">https://docs.grok.com/build/agents-window/skills</a></li>
+<li>Plugins: <a href="https://docs.grok.com/build/agents-window/plugins">https://docs.grok.com/build/agents-window/plugins</a></li>
+</ul>
+<p>Not run: Cursor is not installed on the computer this page was written on, a Mac.
+The steps follow the documentation above. Nothing on this page was tried on Windows.</p>
+<h4 id="sc-blackbox-in-cursor-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>Cursor needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place. In a JSON file
+on Windows, write each <code>\</code> of the path twice:
+<code>C:\\Users\\you\\.local\\bin\\sc-blackbox-mcp.exe</code>.</p>
+<h4 id="sc-blackbox-in-cursor-1-add-the-server">1. Add the server</h4>
+<p>Open the file <code>mcp.json</code> in the folder <code>.cursor</code> of your home folder (<code>~/.cursor/mcp.json</code>,
+on every system). Create it if it is not there. Add the entry <code>sc-blackbox</code> to <code>mcpServers</code>.
+If the file is new, this is the whole file. If it already has servers, add only the entry
+beside them:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "type": "stdio",
+      "command": "PROGRAM",
+      "args": []
+    }
+  }
+}
+</code></pre>
+<p>The documentation contradicts itself on <code>"type"</code>: its table of the fields of a local
+server marks it as required, with the value <code>"stdio"</code>, and its examples leave it out. The
+entry above has it, which fits both.</p>
+<p>For one project only, the same content goes into <code>.cursor/mcp.json</code> in the project's folder.</p>
+<p>In the Terminal UI the same server is added with one command, which writes
+<code>~/.grok/config.toml</code>:</p>
+<pre><code>grok mcp add sc-blackbox -- PROGRAM
+</code></pre>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-cursor-2-see-that-it-is-connected">2. See that it is connected</h4>
+<p>In the Agents Window, open <strong>Customize</strong> in the sidebar. <code>sc-blackbox</code> is listed among the
+MCP servers with its switch on, and its tools are under <code>Available Tools</code> in a chat. If it
+does not start, open the Output panel (<code>Cmd+Shift+U</code> on macOS, <code>Ctrl+Shift+U</code> elsewhere) and
+choose "MCP Logs".</p>
+<p>In the Terminal UI: <code>grok mcp list</code> shows it, and <code>grok mcp doctor sc-blackbox</code> says what is
+wrong when it does not connect.</p>
+<h4 id="sc-blackbox-in-cursor-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.agents/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.agents/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p><code>~/.agents/skills</code> is a folder that several agents read. The skill is there for all of them.</p>
+<p>The documentation calls <code>~/.agents/skills/</code> "the only directory both surfaces read", so the
+skill is there in the Agents Window and in the Terminal UI. <strong>Customize</strong>, then <strong>Skills</strong>
+lists it.</p>
+<h4 id="sc-blackbox-in-cursor-remove-it-again">Remove it again</h4>
+<p>Delete the entry <code>sc-blackbox</code>, and only that entry, from <code>~/.cursor/mcp.json</code>. In the
+Terminal UI: <code>grok mcp remove sc-blackbox</code>.</p>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.agents/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.agents/skills/sc-blackbox"</code></li>
+</ul>
+<p>Other agents that read <code>~/.agents/skills</code> lose the skill too.</p>
+<h3 id="sc-blackbox-in-vs-code-with-github-copilot">SC Blackbox in VS Code with GitHub Copilot</h3>
+<p>How to add the SC Blackbox server and its skill to GitHub Copilot in Visual Studio Code,
+see that they are there, and remove them again.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>Adding MCP servers: <a href="https://code.visualstudio.com/docs/agent-customization/mcp-servers">https://code.visualstudio.com/docs/agent-customization/mcp-servers</a></li>
+<li>MCP configuration reference: <a href="https://code.visualstudio.com/docs/agents/reference/mcp-configuration">https://code.visualstudio.com/docs/agents/reference/mcp-configuration</a></li>
+<li>Managing MCP servers: <a href="https://code.visualstudio.com/docs/agents/run/manage-mcp-servers">https://code.visualstudio.com/docs/agents/run/manage-mcp-servers</a></li>
+<li>Skills: <a href="https://code.visualstudio.com/docs/agents/reference/agent-skills-reference">https://code.visualstudio.com/docs/agents/reference/agent-skills-reference</a></li>
+<li>Plugins: <a href="https://code.visualstudio.com/docs/agent-customization/agent-plugins">https://code.visualstudio.com/docs/agent-customization/agent-plugins</a></li>
+</ul>
+<p>Not run: VS Code is not installed on the computer this page was written on, a Mac.
+The steps follow the documentation above. Nothing on this page was tried on Windows.
+The addresses under code.visualstudio.com/docs/copilot/customization lead to these pages now.</p>
+<h4 id="sc-blackbox-in-vs-code-with-github-copilot-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>VS Code needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place. In a JSON file
+on Windows, write each <code>\</code> of the path twice:
+<code>C:\\Users\\you\\.local\\bin\\sc-blackbox-mcp.exe</code>.</p>
+<h4 id="sc-blackbox-in-vs-code-with-github-copilot-1-add-the-server">1. Add the server</h4>
+<ol>
+<li>Open a chat and select <strong>Copilot</strong> as the agent.</li>
+<li>Open the Command Palette (<code>Shift+Cmd+P</code> on macOS, <code>Ctrl+Shift+P</code> on Windows and Linux)
+and run <strong>MCP: Add Server</strong>.</li>
+<li>Choose <strong>Command (stdio)</strong> and give <code>PROGRAM</code> as the command.</li>
+<li>Give <code>sc-blackbox</code> as the server ID.</li>
+<li>Select <strong>Global</strong>, then <strong>Copilot Global</strong>.</li>
+<li>Read the trust request and accept it.</li>
+</ol>
+<p>VS Code writes the entry into <code>mcp-config.json</code> in the folder <code>.copilot</code> of your home folder
+(<code>~/.copilot/mcp-config.json</code>; the documentation names no other path for Windows). When the
+environment variable <code>COPILOT_HOME</code> is set, the file is in that folder instead. This is what
+it holds then:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "type": "stdio",
+      "command": "PROGRAM",
+      "args": []
+    }
+  }
+}
+</code></pre>
+<p>The file <code>.vscode/mcp.json</code> with a <code>servers</code> object belongs to the older "Local" agent,
+which the documentation says will be removed in February 2027. Do not use it for a new
+entry.</p>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-vs-code-with-github-copilot-2-see-that-it-is-connected">2. See that it is connected</h4>
+<p>Run <strong>MCP: List Servers</strong> from the Command Palette. <code>sc-blackbox</code> is in the list; select it
+and choose <strong>Show Output</strong> to read what the server wrote when it started.</p>
+<p>Then ask in the chat: "Call sdk_overview from sc-blackbox." Expand the tool call in the
+answer. It names the tool <code>sdk_overview</code>. An answer without a tool call proves nothing.</p>
+<h4 id="sc-blackbox-in-vs-code-with-github-copilot-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.copilot/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.copilot/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<h4 id="sc-blackbox-in-vs-code-with-github-copilot-remove-it-again">Remove it again</h4>
+<p>Run <strong>MCP: List Servers</strong>, select <code>sc-blackbox</code> and choose <strong>Uninstall</strong>. If <strong>Uninstall</strong> is
+not offered, delete the entry <code>sc-blackbox</code>, and only that entry, from
+<code>~/.copilot/mcp-config.json</code>.</p>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.copilot/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.copilot/skills/sc-blackbox"</code></li>
+</ul>
+<h4 id="sc-blackbox-in-vs-code-with-github-copilot-the-same-as-a-plugin">The same as a plugin</h4>
+<p>This repository is also a plugin in the Agent Plugins format, which brings the skill and the
+server's entry together. Use either the steps above or the plugin, not both.</p>
+<p>Run <strong>Chat: Install Plugin from Source</strong> from the Command Palette and give the address
+<code>https://github.com/eugenebednik/sc-blackbox-mcp</code>. VS Code clones the repository and
+installs the plugin. Its entry starts the program by its short name, so <code>sc-blackbox-mcp</code>
+must be on your <code>PATH</code>. The plugin does not bring the program itself.</p>
+<p>The plugin's entry starts the program with no arguments, and it cannot take <code>--live</code>: the
+entry is in the plugin's own files, which an update writes again. For a real game, remove
+the plugin, add the server by steps 1 to 3 above, and add <code>--live</code> to that entry.</p>
+<p>That needs the repository to be public, which it was not when this page was written, so it
+was not run. The plugin's two files, <code>plugin.json</code> and <code>mcp.json</code>, were checked against the
+schemas the format publishes at <a href="https://agent-plugins.org/schemas">https://agent-plugins.org/schemas</a>.</p>
+<h3 id="sc-blackbox-in-gemini-cli">SC Blackbox in Gemini CLI</h3>
+<p>How to add the SC Blackbox server and its skill to Gemini CLI, see that they are there, and
+remove them again.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>MCP servers: <a href="https://geminicli.com/docs/tools/mcp-server/">https://geminicli.com/docs/tools/mcp-server/</a></li>
+<li>Skills: <a href="https://geminicli.com/docs/cli/skills/">https://geminicli.com/docs/cli/skills/</a></li>
+<li>Context files: <a href="https://geminicli.com/docs/cli/gemini-md/">https://geminicli.com/docs/cli/gemini-md/</a></li>
+<li>Extensions: <a href="https://geminicli.com/docs/extensions/reference/">https://geminicli.com/docs/extensions/reference/</a></li>
+</ul>
+<p>Not run: Gemini CLI is not installed on the computer this page was written on, a Mac.
+The steps follow the documentation above. Nothing on this page was tried on Windows.</p>
+<h4 id="sc-blackbox-in-gemini-cli-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>Gemini CLI needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place.</p>
+<h4 id="sc-blackbox-in-gemini-cli-1-add-the-server">1. Add the server</h4>
+<pre><code>gemini mcp add --scope user sc-blackbox PROGRAM
+</code></pre>
+<p><code>--scope user</code> makes the server available in all your projects. Without it, Gemini CLI adds
+the server to the project in the current folder only. The entry goes into <code>settings.json</code> in
+the folder <code>.gemini</code> of your home folder (<code>~/.gemini/settings.json</code>, on every system). This
+is what it holds then:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "command": "PROGRAM",
+      "args": []
+    }
+  }
+}
+</code></pre>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-gemini-cli-2-see-that-it-is-connected">2. See that it is connected</h4>
+<pre><code>gemini mcp list
+</code></pre>
+<p><code>sc-blackbox</code> is in the list. Inside Gemini CLI, <code>/mcp</code> shows it as <code>CONNECTED</code>, with its
+tools.</p>
+<p><code>gemini mcp list</code> tests a local server, and shows it as "Connected", only in a folder that
+Gemini CLI trusts. In any other folder it shows it as "Disconnected", although nothing is
+wrong. Then run the line again in a project folder you trust, or trust the folder you are in
+with <code>gemini trust</code>. The documentation on MCP servers named above says so.</p>
+<h4 id="sc-blackbox-in-gemini-cli-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.gemini/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.gemini/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p>Inside Gemini CLI, <code>/skills reload</code> reads it and <code>/skills list</code> shows <code>sc-blackbox</code>. Gemini
+CLI asks for your consent the first time it uses a skill.</p>
+<h4 id="sc-blackbox-in-gemini-cli-remove-it-again">Remove it again</h4>
+<pre><code>gemini mcp remove --scope user sc-blackbox
+</code></pre>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.gemini/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.gemini/skills/sc-blackbox"</code></li>
+</ul>
+<h4 id="the-same-as-an-extension">The same as an extension</h4>
+<p>This repository is also a Gemini CLI extension, which brings the skill and the server's
+entry together. Use either the steps above or the extension, not both.</p>
+<pre><code>gemini extensions install https://github.com/eugenebednik/sc-blackbox-mcp
+</code></pre>
+<p>Its entry starts the program by its short name, so <code>sc-blackbox-mcp</code> must be on your <code>PATH</code>.
+The extension does not bring the program itself. To remove it:
+<code>gemini extensions uninstall sc-blackbox</code>.</p>
+<p>The extension's entry starts the program with no arguments, and it cannot take <code>--live</code>: the
+entry is in the extension's own files, which an update writes again. For a real game, remove
+the extension, add the server by steps 1 to 3 above, and add <code>--live</code> to that entry.</p>
+<p>The extension also gives Gemini CLI one short file in every session, in every project:
+<code>gemini-extension.md</code>, the block from <a href="https://blackbox.development.sc/skill/references/agents-snippet.md">agents-snippet.md</a> that says
+when to use the server and what never to do. The repository's own <code>GEMINI.md</code> and
+<code>AGENTS.md</code> are for people who work on the repository, and the extension does not load them.</p>
+<p>That needs the repository to be public, which it was not when this page was written, so it
+was not run. The extension's file, <code>gemini-extension.json</code>, was written from the reference
+named above and holds only the fields that page describes.</p>
+<h3 id="sc-blackbox-in-windsurf">SC Blackbox in Windsurf</h3>
+<p>How to add the SC Blackbox server and its skill to Windsurf, see that they are there, and
+remove them again.</p>
+<p>Windsurf's documentation now leads to Devin's: on 2026-12-18 the addresses under
+docs.windsurf.com led to docs.devin.ai, which says that Windsurf became Devin Desktop on
+2 June 2026. Its agent is called Devin Local and shares its configuration with the program
+<code>devin</code>. This page uses those names.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>MCP configuration: <a href="https://docs.devin.ai/cli/extensibility/mcp/configuration">https://docs.devin.ai/cli/extensibility/mcp/configuration</a></li>
+<li>MCP servers, skills and rules in Devin Local: <a href="https://docs.devin.ai/desktop/devin-local/customizations">https://docs.devin.ai/desktop/devin-local/customizations</a></li>
+</ul>
+<p>Not run: Windsurf (Devin Desktop) is not installed on the computer this page was written on, a Mac.
+The steps follow the documentation above. Nothing on this page was tried on Windows.</p>
+<h4 id="sc-blackbox-in-windsurf-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>Devin needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place. In a JSON file
+on Windows, write each <code>\</code> of the path twice:
+<code>C:\\Users\\you\\.local\\bin\\sc-blackbox-mcp.exe</code>.</p>
+<h4 id="sc-blackbox-in-windsurf-1-add-the-server">1. Add the server</h4>
+<pre><code>devin mcp add --scope user sc-blackbox -- PROGRAM
+</code></pre>
+<p><code>--scope user</code> makes the server available in all your projects. The entry goes into the file
+<code>mcp_config.json</code>:</p>
+<div class="table"><table>
+<thead><tr><th>System</th><th>File</th></tr></thead>
+<tbody>
+<tr><td>macOS and Linux</td><td><code>~/.config/devin/mcp_config.json</code></td></tr>
+<tr><td>Windows</td><td><code>%APPDATA%\devin\mcp_config.json</code></td></tr>
+</tbody>
+</table></div>
+<p>This is what it holds then:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "command": "PROGRAM",
+      "args": []
+    }
+  }
+}
+</code></pre>
+<p>Without the program <code>devin</code>: open that file from the <strong>Customize</strong> page of the Agents
+window, under <strong>MCPs</strong>, write the entry by hand and click refresh.</p>
+<p>An older Windsurf keeps its servers in <code>~/.codeium/windsurf/mcp_config.json</code>, in the same
+format.</p>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-windsurf-2-see-that-it-is-connected">2. See that it is connected</h4>
+<pre><code>devin mcp get sc-blackbox
+</code></pre>
+<p>It shows the entry. In Devin Desktop, the <strong>Customize</strong> page of the Agents window lists
+<code>sc-blackbox</code> under <strong>MCPs</strong>, with its switch on.</p>
+<h4 id="sc-blackbox-in-windsurf-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.agents/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.agents/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p><code>~/.agents/skills</code> is a folder that several agents read. The skill is there for all of them.</p>
+<p>Devin's own folder for skills is <code>~/.config/devin/skills</code>; the documentation says that
+<code>~/.agents/skills</code> is read as well. In a chat, <code>/sc-blackbox</code> calls the skill.</p>
+<h4 id="sc-blackbox-in-windsurf-remove-it-again">Remove it again</h4>
+<pre><code>devin mcp remove sc-blackbox
+</code></pre>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.agents/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.agents/skills/sc-blackbox"</code></li>
+</ul>
+<p>Other agents that read <code>~/.agents/skills</code> lose the skill too.</p>
+<h3 id="sc-blackbox-in-cline">SC Blackbox in Cline</h3>
+<p>How to add the SC Blackbox server and its skill to Cline, see that they are there, and
+remove them again.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>MCP servers: <a href="https://docs.cline.bot/mcp/mcp-overview">https://docs.cline.bot/mcp/mcp-overview</a></li>
+<li>Skills: <a href="https://docs.cline.bot/customization/skills">https://docs.cline.bot/customization/skills</a></li>
+<li>Rules: <a href="https://docs.cline.bot/customization/cline-rules">https://docs.cline.bot/customization/cline-rules</a></li>
+</ul>
+<p>Not run: Cline is not installed on the computer this page was written on, a Mac.
+The steps follow the documentation above. Nothing on this page was tried on Windows.</p>
+<h4 id="sc-blackbox-in-cline-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>Cline needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place. In a JSON file
+on Windows, write each <code>\</code> of the path twice:
+<code>C:\\Users\\you\\.local\\bin\\sc-blackbox-mcp.exe</code>.</p>
+<h4 id="sc-blackbox-in-cline-1-add-the-server">1. Add the server</h4>
+<p>With the Cline CLI:</p>
+<pre><code>cline mcp add sc-blackbox --yes -- PROGRAM
+</code></pre>
+<p>It writes the entry into <code>cline_mcp_settings.json</code> in the folder <code>.cline/data/settings</code> of
+your home folder (<code>~/.cline/data/settings/cline_mcp_settings.json</code>). This is what it holds
+then:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "command": "PROGRAM",
+      "args": []
+    }
+  }
+}
+</code></pre>
+<p>In the IDE extension without the CLI: in the Cline panel click the <strong>MCP Servers</strong> icon in
+the top toolbar, open the <strong>Configure</strong> tab and click <strong>Configure MCP Servers</strong>. That opens
+the extension's own settings file in the same format. Add the entry <code>sc-blackbox</code> beside
+the servers that are there, and save.</p>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-cline-2-see-that-it-is-connected">2. See that it is connected</h4>
+<p>Click the <strong>MCP Servers</strong> icon in the Cline panel. <code>sc-blackbox</code> is in the list, and its
+tools are shown when you open it. In the CLI, <code>cline mcp</code> opens the same list.</p>
+<h4 id="sc-blackbox-in-cline-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.cline/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.cline/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p>Cline finds it by itself. Click the scale icon at the bottom of the Cline panel and open the
+<strong>Skills</strong> tab: <code>sc-blackbox</code> is there with its switch on.</p>
+<h4 id="sc-blackbox-in-cline-remove-it-again">Remove it again</h4>
+<pre><code>cline mcp remove sc-blackbox
+</code></pre>
+<p>In the IDE extension: delete the entry <code>sc-blackbox</code>, and only that entry, from the file
+that <strong>Configure MCP Servers</strong> opens.</p>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.cline/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.cline/skills/sc-blackbox"</code></li>
+</ul>
+<h3 id="sc-blackbox-in-zed">SC Blackbox in Zed</h3>
+<p>How to add the SC Blackbox server and its skill to Zed, see that they are there, and remove
+them again.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>MCP servers: <a href="https://zed.dev/docs/ai/mcp">https://zed.dev/docs/ai/mcp</a></li>
+<li>Skills: <a href="https://zed.dev/docs/ai/skills">https://zed.dev/docs/ai/skills</a></li>
+<li>Instruction files: <a href="https://zed.dev/docs/ai/instructions">https://zed.dev/docs/ai/instructions</a></li>
+</ul>
+<p>Not run: Zed is not installed on the computer this page was written on, a Mac.
+The steps follow the documentation above. Nothing on this page was tried on Windows.</p>
+<h4 id="sc-blackbox-in-zed-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>Zed needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place. In a JSON file
+on Windows, write each <code>\</code> of the path twice:
+<code>C:\\Users\\you\\.local\\bin\\sc-blackbox-mcp.exe</code>.</p>
+<h4 id="sc-blackbox-in-zed-1-add-the-server">1. Add the server</h4>
+<ol>
+<li>In Zed, open <strong>Settings</strong>, then <strong>AI</strong>, then <strong>MCP Servers</strong>.</li>
+<li>Click <strong>Add Server</strong>, then <strong>Add Local Server</strong>.</li>
+<li>Give the name <code>sc-blackbox</code> and the command <code>PROGRAM</code>, with no arguments, and confirm.</li>
+</ol>
+<p>Zed writes the entry under <code>context_servers</code> in its settings file. The action
+<code>zed: open settings file</code> opens that file; the documentation shows it as
+<code>~/.config/zed/settings.json</code> and names no path for Windows. The entry is this:</p>
+<pre><code class="language-json">{
+  "context_servers": {
+    "sc-blackbox": {
+      "command": "PROGRAM",
+      "args": [],
+      "env": {}
+    }
+  }
+}
+</code></pre>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-zed-2-see-that-it-is-connected">2. See that it is connected</h4>
+<p>In <strong>Settings</strong>, <strong>AI</strong>, <strong>MCP Servers</strong>, the dot beside <code>sc-blackbox</code> is green, and its
+tooltip says "Server is active".</p>
+<h4 id="sc-blackbox-in-zed-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.agents/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.agents/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p><code>~/.agents/skills</code> is a folder that several agents read. The skill is there for all of them.</p>
+<p>Zed reads the folder while it runs. The skill is listed under <strong>Settings</strong>, <strong>AI</strong>,
+<strong>Skills</strong>.</p>
+<h4 id="sc-blackbox-in-zed-remove-it-again">Remove it again</h4>
+<p>Delete the entry <code>sc-blackbox</code>, and only that entry, from <code>context_servers</code> in the settings
+file.</p>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.agents/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.agents/skills/sc-blackbox"</code></li>
+</ul>
+<p>Other agents that read <code>~/.agents/skills</code> lose the skill too.</p>
+<h3 id="sc-blackbox-in-goose">SC Blackbox in Goose</h3>
+<p>How to add the SC Blackbox server and its skill to goose, see that they are there, and
+remove them again. goose calls an MCP server an extension.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>Extensions: <a href="https://goose-docs.ai/docs/getting-started/using-extensions">https://goose-docs.ai/docs/getting-started/using-extensions</a></li>
+<li>Configuration files: <a href="https://goose-docs.ai/docs/guides/config-files">https://goose-docs.ai/docs/guides/config-files</a></li>
+<li>Skills: <a href="https://goose-docs.ai/docs/guides/context-engineering/using-skills">https://goose-docs.ai/docs/guides/context-engineering/using-skills</a></li>
+<li>Project instructions: <a href="https://goose-docs.ai/docs/guides/context-engineering/using-goosehints">https://goose-docs.ai/docs/guides/context-engineering/using-goosehints</a></li>
+</ul>
+<p>Not run: goose is not installed on the computer this page was written on, a Mac.
+The steps follow the documentation above. Nothing on this page was tried on Windows.
+The addresses under block.github.io/goose lead to goose-docs.ai now.</p>
+<h4 id="sc-blackbox-in-goose-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>goose needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place.</p>
+<h4 id="sc-blackbox-in-goose-1-add-the-server">1. Add the server</h4>
+<p>In a terminal:</p>
+<pre><code>goose configure
+</code></pre>
+<p>Answer its questions like this:</p>
+<div class="table"><table>
+<thead><tr><th>Question</th><th>Answer</th></tr></thead>
+<tbody>
+<tr><td>What would you like to configure?</td><td><code>Add Extension</code></td></tr>
+<tr><td>What type of extension would you like to add?</td><td><code>Command-line Extension</code></td></tr>
+<tr><td>What would you like to call this extension?</td><td><code>sc-blackbox</code></td></tr>
+<tr><td>What command should be run?</td><td><code>PROGRAM</code></td></tr>
+<tr><td>Please set the timeout for this tool (in secs):</td><td><code>300</code></td></tr>
+<tr><td>Would you like to add environment variables?</td><td><code>No</code></td></tr>
+</tbody>
+</table></div>
+<p>goose writes the entry into its <code>config.yaml</code>:</p>
+<div class="table"><table>
+<thead><tr><th>System</th><th>File</th></tr></thead>
+<tbody>
+<tr><td>macOS and Linux</td><td><code>~/.config/goose/config.yaml</code></td></tr>
+<tr><td>Windows</td><td><code>%APPDATA%\Block\goose\config\config.yaml</code></td></tr>
+</tbody>
+</table></div>
+<p>This is the entry, under <code>extensions</code>:</p>
+<pre><code class="language-yaml">extensions:
+  sc-blackbox:
+    name: sc-blackbox
+    cmd: PROGRAM
+    args: []
+    enabled: true
+    type: stdio
+    timeout: 300
+</code></pre>
+<p>In goose Desktop: open the sidebar, click <strong>Extensions</strong>, then <strong>Add custom extension</strong>.
+Choose the type <strong>Standard IO</strong>, give <code>sc-blackbox</code> as ID and name, <code>PROGRAM</code> as the
+command, and click <strong>Add</strong>.</p>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-goose-2-see-that-it-is-connected">2. See that it is connected</h4>
+<p>In goose Desktop, <code>sc-blackbox</code> is in the list under <strong>Extensions</strong>, switched on. In the
+terminal, start a session with <code>goose session</code> and ask: "Call sdk_overview from
+sc-blackbox." The answer shows the tool call.</p>
+<h4 id="sc-blackbox-in-goose-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.agents/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.agents/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p><code>~/.agents/skills</code> is a folder that several agents read. The skill is there for all of them.</p>
+<h4 id="sc-blackbox-in-goose-remove-it-again">Remove it again</h4>
+<p>Run <code>goose configure</code>, choose <code>Toggle Extensions</code> and switch <code>sc-blackbox</code> off: goose removes
+only extensions that are off. Run <code>goose configure</code> again and choose <code>Remove Extension</code>.
+In goose Desktop: under <strong>Extensions</strong>, click the settings button of <code>sc-blackbox</code> and
+choose <strong>Remove Extension</strong>.</p>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.agents/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.agents/skills/sc-blackbox"</code></li>
+</ul>
+<p>Other agents that read <code>~/.agents/skills</code> lose the skill too.</p>
+<h3 id="sc-blackbox-in-jetbrains-ai-assistant-and-junie">SC Blackbox in JetBrains AI Assistant and Junie</h3>
+<p>How to add the SC Blackbox server and its skill to the JetBrains IDEs, see that they are
+there, and remove them again. JetBrains has two agents: AI Assistant, in the IDE's chat, and
+Junie, in the IDE and as the program <code>junie</code>. Each has its own list of MCP servers, so do
+the part for the one you use.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>MCP in AI Assistant: <a href="https://www.jetbrains.com/help/ai-assistant/mcp.html">https://www.jetbrains.com/help/ai-assistant/mcp.html</a></li>
+<li>MCP in Junie: <a href="https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html">https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html</a></li>
+<li>Skills in Junie: <a href="https://junie.jetbrains.com/docs/agent-skills.html">https://junie.jetbrains.com/docs/agent-skills.html</a></li>
+<li>Guidelines in Junie: <a href="https://junie.jetbrains.com/docs/guidelines-and-memory.html">https://junie.jetbrains.com/docs/guidelines-and-memory.html</a></li>
+<li>Rules in AI Assistant: <a href="https://www.jetbrains.com/help/ai-assistant/configure-project-rules.html">https://www.jetbrains.com/help/ai-assistant/configure-project-rules.html</a></li>
+</ul>
+<p>Not run: no JetBrains IDE with these agents is installed on the computer this page was
+written on, a Mac.
+The steps follow the documentation above. Nothing on this page was tried on Windows.
+Not checked: whether AI Assistant itself reads skills. The page above does not say.</p>
+<h4 id="sc-blackbox-in-jetbrains-ai-assistant-and-junie-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>The IDE needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place. In a JSON file
+on Windows, write each <code>\</code> of the path twice:
+<code>C:\\Users\\you\\.local\\bin\\sc-blackbox-mcp.exe</code>.</p>
+<h4 id="sc-blackbox-in-jetbrains-ai-assistant-and-junie-1-add-the-server">1. Add the server</h4>
+<h5 id="ai-assistant">AI Assistant</h5>
+<ol>
+<li>Open <strong>Settings</strong>, then <strong>Tools</strong>, then <strong>AI Assistant</strong>, then <strong>Model Context Protocol
+(MCP)</strong>.</li>
+<li>Click <strong>Add</strong>.</li>
+<li>
+<p>In the dialog <strong>New MCP Server</strong>, give this as the JSON configuration:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "command": "PROGRAM",
+      "args": []
+    }
+  }
+}
+</code></pre>
+</li>
+<li>Set <strong>Server level</strong> to global, so that the server is there in every project.</li>
+<li>Click <strong>OK</strong>, then <strong>Apply</strong>. Apply starts the server.</li>
+</ol>
+<p>The IDE keeps this entry in its own settings. The documentation names no file for it.</p>
+<h5 id="junie">Junie</h5>
+<p>Add the entry to the file <code>mcp.json</code> in the folder <code>.junie/mcp</code> of your home folder
+(<code>~/.junie/mcp/mcp.json</code>). Create the file if it is not there. If it already has servers,
+add only the entry beside them:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "command": "PROGRAM",
+      "args": []
+    }
+  }
+}
+</code></pre>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-jetbrains-ai-assistant-and-junie-2-see-that-it-is-connected">2. See that it is connected</h4>
+<ul>
+<li>AI Assistant: on the same settings page, the <strong>Status</strong> column shows the connection.
+Click the icon in that column to see the server's tools.</li>
+<li>Junie: type <code>/mcp</code>. It lists <code>sc-blackbox</code> with its status, and <code>/mcp sc-blackbox</code> shows
+its tools.</li>
+</ul>
+<h4 id="sc-blackbox-in-jetbrains-ai-assistant-and-junie-3-add-the-skill">3. Add the skill</h4>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.junie/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.junie/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p>That is Junie's folder for skills, in the IDEs and in the program <code>junie</code>. <code>/skills</code> there
+lists it.</p>
+<p>For AI Assistant no skills folder is documented. The server gives the same rules and guides
+through its own tools, starting with <code>sdk_overview</code>. To give AI Assistant the short guidance
+as well, put the block from <a href="https://blackbox.development.sc/skill/references/agents-snippet.md">agents-snippet.md</a> into a rules file of
+the project. AI Assistant reads its rules from Markdown files in the folder
+<code>.aiassistant/rules</code> of the project:</p>
+<ol>
+<li>Open <strong>Settings</strong>, then <strong>Tools</strong>, then <strong>AI Assistant</strong>, then <strong>Rules</strong>.</li>
+<li>Click <strong>New Project Rules File</strong> and give it the name <code>sc-blackbox</code>. That makes the file
+<code>.aiassistant/rules/sc-blackbox.md</code> in the project.</li>
+<li>Paste the block into it. In the file's editor, set the rule's type to <strong>Always</strong>, so that
+every chat gets it.</li>
+</ol>
+<p>The documentation names no rules file for all projects, so do this in each project in which
+you build an app.</p>
+<h4 id="sc-blackbox-in-jetbrains-ai-assistant-and-junie-remove-it-again">Remove it again</h4>
+<ul>
+<li>AI Assistant: on the settings page, clear the checkbox of <code>sc-blackbox</code> and click
+<strong>Apply</strong>. That stops the server. The documentation describes no step that deletes the
+entry; if the page offers a remove button for the selected server, use it.</li>
+<li>Junie: delete the entry <code>sc-blackbox</code>, and only that entry, from <code>~/.junie/mcp/mcp.json</code>.</li>
+<li>AI Assistant's rules: delete <code>.aiassistant/rules/sc-blackbox.md</code> in each project you made
+it in.</li>
+</ul>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.junie/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.junie/skills/sc-blackbox"</code></li>
+</ul>
+<h3 id="sc-blackbox-in-any-other-mcp-client">SC Blackbox in any other MCP client</h3>
+<p>How to add the SC Blackbox server and its guidance to an agent that has no page of its own
+here. Every agent that can start a local MCP server can use it.</p>
+<p>An MCP server is a helper program that an AI coding assistant starts and talks to. This
+one talks over its standard input and output ("stdio"): the assistant starts it as a local
+program, and no network port is opened.</p>
+<p>Checked against the official documentation on 2026-12-18:</p>
+<ul>
+<li>The stdio transport of MCP: <a href="https://modelcontextprotocol.io/specification/2025-06-18/basic/transports">https://modelcontextprotocol.io/specification/2025-06-18/basic/transports</a></li>
+<li>The Agent Skills format: <a href="https://agentskills.io/specification">https://agentskills.io/specification</a></li>
+<li><code>AGENTS.md</code>: <a href="https://agents.md/">https://agents.md/</a></li>
+</ul>
+<p>Run on the computer this page was written on, a Mac: the check in step 2, with the built
+program. Nothing on this page was tried on Windows.</p>
+<h4 id="sc-blackbox-in-any-other-mcp-client-before-you-start">Before you start</h4>
+<p>The program <code>sc-blackbox-mcp</code> must be on this computer. Check it in a terminal:</p>
+<pre><code>sc-blackbox-mcp --version
+</code></pre>
+<pre><code>sc-blackbox-mcp 0.1.0
+</code></pre>
+<p>If the program is not on this computer, get it first. The steps are in
+<code>docs/install-for-agents.md</code> of the repository, and in <code>references/install.md</code> of the skill.</p>
+<p>Your agent needs the program's full path. This prints it:</p>
+<ul>
+<li>macOS and Linux: <code>command -v sc-blackbox-mcp</code></li>
+<li>Windows, in PowerShell: <code>(Get-Command sc-blackbox-mcp).Source</code></li>
+</ul>
+<p>If it prints nothing, the shell does not find the program by its short name. Installed by
+this project's steps, it is the file <code>.local/bin/sc-blackbox-mcp</code> in your home folder.</p>
+<p>Below, <code>PROGRAM</code> stands for the full path. Write the real path in its place. In a JSON file
+on Windows, write each <code>\</code> of the path twice:
+<code>C:\\Users\\you\\.local\\bin\\sc-blackbox-mcp.exe</code>.</p>
+<h4 id="sc-blackbox-in-any-other-mcp-client-1-add-the-server">1. Add the server</h4>
+<p>Your agent's documentation says where its MCP servers are listed: look there for "MCP
+server", "stdio" or "local server". What the agent needs to know is always the same:</p>
+<div class="table"><table>
+<thead><tr><th>What</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Name</td><td><code>sc-blackbox</code></td></tr>
+<tr><td>Kind</td><td>a local program, over stdio</td></tr>
+<tr><td>Command</td><td><code>PROGRAM</code></td></tr>
+<tr><td>Arguments</td><td>none</td></tr>
+<tr><td>Environment variables</td><td>none</td></tr>
+</tbody>
+</table></div>
+<p>Most agents take it as JSON in this shape:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "sc-blackbox": {
+      "command": "PROGRAM",
+      "args": []
+    }
+  }
+}
+</code></pre>
+<p>The entry has no <code>--live</code>, so the server reaches only the fake game. That is all you need
+to build and test an app. Who may add <code>--live</code> or <code>--live-actions</code>, and when, is written in
+the guide <code>getting-started</code>, under "Rules that always apply"; <code>sc-blackbox-mcp --help</code> says
+what they do.</p>
+<h4 id="sc-blackbox-in-any-other-mcp-client-2-see-that-it-is-connected">2. See that it is connected</h4>
+<p>The agent shows a server named <code>sc-blackbox</code> with 28 tools. Their names start with <code>sdk_</code>
+and <code>telemetry_</code>. Ask the agent: "Call sdk_overview from sc-blackbox."</p>
+<p>To see that the program itself answers, without any agent, run this on macOS or Linux. It
+says what an MCP client says first, and counts the tools in the answer:</p>
+<pre><code>printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  | PROGRAM | grep -o '"name":"[a-z_]*"' | wc -l
+</code></pre>
+<pre><code>      28
+</code></pre>
+<h4 id="3-add-the-guidance">3. Add the guidance</h4>
+<p>If your agent reads skills in the Agent Skills format, give it the skill.</p>
+<p>A skill is a folder of instructions that the agent reads when a task calls for it. This one
+tells it how to build an app with the server. The program writes it:</p>
+<pre><code>sc-blackbox-mcp skill "$HOME/.agents/skills"
+</code></pre>
+<p>It answers <code>Wrote the skill sc-blackbox to</code>, then the folder, then how many files are new.
+The skill is now in <code>~/.agents/skills/sc-blackbox</code>.</p>
+<p>After you update the program, run the same line again: it says which files differ, and
+changes nothing until you add <code>--replace</code>.</p>
+<p><code>~/.agents/skills</code> is a folder that several agents read. The skill is there for all of them.</p>
+<p>If your agent's documentation names another skills folder, name that one in the command.</p>
+<p>If your agent has no skills, it has a rules file: <code>AGENTS.md</code> in a project's folder, or a
+file of its own. Copy the block from <a href="https://blackbox.development.sc/skill/references/agents-snippet.md">agents-snippet.md</a> into it.</p>
+<h4 id="sc-blackbox-in-any-other-mcp-client-remove-it-again">Remove it again</h4>
+<p>Delete the entry <code>sc-blackbox</code>, and only that entry, from the place you added it to.</p>
+<p>Delete the skill's folder:</p>
+<ul>
+<li>macOS and Linux: <code>rm -r "$HOME/.agents/skills/sc-blackbox"</code></li>
+<li>Windows, in PowerShell: <code>Remove-Item -Recurse "$HOME/.agents/skills/sc-blackbox"</code></li>
+</ul>
+<p>Other agents that read <code>~/.agents/skills</code> lose the skill too.</p>
+<p>If you copied the block into a rules file, delete it there: it is everything between the
+lines <code>&lt;!-- sc-blackbox: start --&gt;</code> and <code>&lt;!-- sc-blackbox: end --&gt;</code>.</p>
+</section>
+<section aria-labelledby="using-it">
+<h2 id="using-it">Using it</h2>
+<p>This part is for after the install. It is taken from the skill's first file, <code>SKILL.md</code>, so
+an agent that has the skill has read it already. It stands here for an agent that has no
+skill, and for people who want to see how their agent will work. Where it names a file,
+such as <code>references/building-apps.md</code>, that is a file of the skill. On this site the
+skill's folder is <a href="https://blackbox.development.sc/skill/">https://blackbox.development.sc/skill/</a>.</p>
+<h3 id="first-is-the-server-there">First: is the server there?</h3>
+<p>Look at your own list of tools. The server is connected when you have tools named
+<code>sdk_overview</code>, <code>sdk_guide</code> and <code>telemetry_mock_start</code> (your agent may put the server's name,
+<code>sc-blackbox</code>, in front of each).</p>
+<ul>
+<li><strong>They are there:</strong> call <code>sdk_overview</code>. It answers with the APIs, the guides and what is
+switched on. Then go on below.</li>
+<li><strong>They are not there:</strong> read <code>references/install.md</code> and follow it. It asks the person
+before anything is downloaded or changed. Come back here when the tools are there.</li>
+</ul>
+<h3 id="using-it-the-rules">The rules</h3>
+<p>They hold for everything below. Each one comes from CIG's licence for the SDK or from the
+care a player's passphrase needs.</p>
+<ol>
+<li><strong>Never ask for the real game's passphrase in the conversation.</strong> Do not read it, type
+it, or put it into a tool call, a file, a test or a command. The person runs
+<code>sc-blackbox-mcp setup</code> once, in a terminal they opened themselves: it finds the
+passphrase in the game's own profile, or lets them type it there, hidden. A made-up
+passphrase for the fake game, such as <code>test-passphrase</code>, may be seen and used anywhere.</li>
+<li><strong>Never trigger an action in a real game that the person did not ask for by name.</strong> One
+request, one action. The server sends an action to a real game only when the person
+started it with <code>--live-actions</code> and then confirms that one action in a window on their
+own screen. You cannot confirm it. Who may switch on <code>--live-actions</code>, and when: see
+rule 5.</li>
+<li><strong>Never build an app that triggers actions from telemetry or by itself.</strong> In an app, one
+press by the player sends one action. No timer, no loop, no "when fuel is low, do X". A
+display may follow telemetry. An action may not.</li>
+<li><strong>Telemetry stays on the player's own devices, on the home network.</strong> No upload, no
+internet service, no account, no data of other players. For a phone, tablet or second
+computer, read <code>references/other-devices.md</code> before you design anything, and never say
+that CIG approved such an app.</li>
+<li><strong>The fake game first.</strong> Build and test against the fake game. You need no game and no
+passphrase for it. A real game can be reached only when the person started the server
+with <code>--live</code>. Who may switch on <code>--live</code> or <code>--live-actions</code>, and when, is written in
+<code>references/getting-started.md</code>, under "Rules that always apply". Read it before you
+change the server's entry.</li>
+</ol>
+<p>Two more, for the API itself:</p>
+<ul>
+<li>Do not guess a name, a number or a type. Look it up with <code>sdk_reference_search</code> and
+<code>sdk_describe</code>. The schemas change between game patches.</li>
+<li>What you build follows CIG's licence: free, for Star Citizen only, its own name with no
+name of CIG's in it, no game artwork, marked unofficial.
+<code>references/licence-checklist.md</code> has every point.</li>
+</ul>
+<h3 id="when-the-person-says-build-me-an-app-that-">When the person says "build me an app that ..."</h3>
+<p>Work in this order.</p>
+<ol>
+<li><strong>Check the server.</strong> As above. If you install it, finish the install steps first.</li>
+<li><strong>Read <code>references/building-apps.md</code>.</strong> It has the kinds of app, a sound design for
+each, and one app worked through from the first question to the hand-over. That app is
+in this skill: see "The example app in this skill" below.</li>
+<li><strong>Offer CIG's own tool first, where CIG has one for it.</strong> For keys on a Stream Deck,
+that is CIG's StarDeck, from the Elgato Marketplace. For the values on the gaming PC's
+own screen, it is CIG's Telemetry Viewer, from the SDK's release. Tell the person, and
+build only if they want what the tool does not do. "CIG's own tools first" in
+<code>references/building-apps.md</code> says what each does and where it comes from.</li>
+<li>
+<p><strong>Ask the person only what only they know</strong>, one question at a time:</p>
+<ul>
+<li>What should it show or do? Find their words in the SDK with <code>telemetry_field_catalog</code>
+(values) and <code>telemetry_actions</code> (actions), and read the list back to them.</li>
+<li>On what: the gaming PC's own screen, a second screen, a phone or tablet?</li>
+<li>Only for them, or to give to others?</li>
+<li>What shall it be called? Offer a name without "Star Citizen" in it.</li>
+<li>Only if it sends actions: "This app will be able to press controls in your game when
+you press its buttons. Is that what you want?"</li>
+</ul>
+</li>
+<li><strong>Decide the rest yourself:</strong> the language, the address and the waits and retries of the
+connection (<code>telemetry_client_constants</code> has the numbers), how the app finds the
+passphrase by itself (<code>references/passphrase.md</code>), the text for every state of the
+connection (<code>references/connection.md</code>), and the tests. Look yourself whether Node, Rust
+or Go is installed before you ask the person to install anything.</li>
+<li><strong>Learn the API from the server, not from memory.</strong> <code>sdk_reference_search</code> finds a
+message, field or call by a word. <code>sdk_describe</code> gives its exact definition.
+<code>sdk_docs</code> gives CIG's own documents and licence by heading. The two schema files
+themselves are in <code>references/sdk/proto/</code>: copy them into the app when its language
+generates code from them, with <code>references/sdk/LICENSE</code> and <code>references/sdk/NOTICE</code>
+beside them, unchanged.</li>
+<li><strong>Build it.</strong> Every app has the same five parts: a telemetry client, a passphrase
+finder, a state the player can read, values read correctly ("no data" is not zero), and a
+switch for the fake game. <code>references/building-apps.md</code> describes each. In TypeScript,
+take them from the example app in this skill: do not write them again.
+<code>references/other-languages.md</code> says how to write the client in Go, Python or C#.</li>
+<li><strong>Test it against the fake game, failures included.</strong> Start it with
+<code>telemetry_mock_start</code>, or in a terminal with
+<code>sc-blackbox-mcp mock --passphrase test-passphrase</code>, and point the app at the address it
+prints. Then make the fake game fail and check that the app says what happened each
+time: the stream ends, breaks or goes silent, the passphrase is refused, nothing
+listens, the player is on foot and the ship's values are absent.
+<code>references/testing.md</code> has every case and the arguments for it.</li>
+<li><strong>Hand it over.</strong> One command starts the app, and on Windows a file the person can
+double-click runs it. Its README says, before the install steps, what it does, what it
+cannot do, what is sent where, and whom to ask. Tell the person what you tested and what
+you could not test: until step 10, nothing ran against a real game. The list is under
+"Hand-over" in <code>references/building-apps.md</code>.</li>
+<li><strong>Only then, the real game</strong>, with the person at their PC. They switch on Game
+Telemetry in the game, run <code>sc-blackbox-mcp setup</code> if you need the server's own tools
+against the game, and start the app. The app finds the passphrase itself.</li>
+</ol>
+<p>If the person asks for something the licence forbids, say which sentence forbids it and
+offer what is allowed instead. <code>references/building-apps.md</code> quotes the sentences.</p>
+<h3 id="when-you-cannot-run-programs-on-the-persons-computer">When you cannot run programs on the person's computer</h3>
+<p>The server, and the fake game it starts, run on the person's computer. Some agents run
+their own commands somewhere else: a chat app may run a skill's commands in a container of
+its own, apart from the person's computer. Your commands then cannot reach the fake game,
+and the program <code>sc-blackbox-mcp</code> is not where they run. You can tell: the server's tools
+answer, but your shell finds the program neither by its name nor by its full path. Then:</p>
+<ul>
+<li>Use the server's tools for what you would have run yourself. <code>telemetry_mock_start</code> and
+the other <code>telemetry_</code> tools show you the values and each failure.</li>
+<li>Write the app, and hand the person its files with the one command that runs its tests
+and the one that starts it.</li>
+<li>Ask them to run the tests and to tell you what they print. Fix what fails.</li>
+<li>Say plainly that you ran nothing yourself.</li>
+</ul>
+<h3 id="the-example-app-in-this-skill">The example app in this skill</h3>
+<p><code>assets/phone-dashboard/</code> is a whole app with its tests: a program for the gaming PC, in
+TypeScript on Node, that reads the game and serves one page with the ship's instruments to
+a browser, on the same PC or on a phone in the home network, behind a pairing code. The
+guides call it <code>examples/phone-dashboard</code>. Copy from it:</p>
+<div class="table"><table>
+<thead><tr><th>In <a href="https://blackbox.development.sc/skill/assets/phone-dashboard/"><code>assets/phone-dashboard/</code></a></th><th>Take it for</th></tr></thead>
+<tbody>
+<tr><td><code>src/telemetry-client.ts</code></td><td>Every app in TypeScript: the client, with the waits, the retries and the stop after a refusal. The guides also call it <code>examples/typescript/src/telemetry-client.ts</code>: that is the same file.</td></tr>
+<tr><td><code>src/passphrase.ts</code>, <code>src/hidden-input.ts</code></td><td>An app that finds the passphrase by itself.</td></tr>
+<tr><td><code>src/format.ts</code>, <code>src/dashboard-model.ts</code></td><td>Values as ready texts, with "no data" kept apart from zero.</td></tr>
+<tr><td><code>src/web-server.ts</code>, <code>src/home-network.ts</code>, <code>src/pairing.ts</code>, <code>public/</code></td><td>A page for a browser, on the PC or on a phone.</td></tr>
+<tr><td><code>src/server.ts</code></td><td>The program that joins the parts and tells the player what it does.</td></tr>
+<tr><td><code>test/</code></td><td>Tests that start the fake game through the server and make it fail.</td></tr>
+</tbody>
+</table></div>
+<p>To start from the whole example, copy it and put CIG's files into the copy. <code>SKILL</code> stands
+for this skill's folder and <code>APP</code> for the new app's folder:</p>
+<pre><code>cp -R SKILL/assets/phone-dashboard APP
+mv APP/gitignore APP/.gitignore
+mv APP/gitattributes APP/.gitattributes
+mkdir -p APP/sdk/sc-5.0.4/crates/sc-telemetry-proto
+cp -R SKILL/references/sdk/proto APP/sdk/sc-5.0.4/crates/sc-telemetry-proto/proto
+cp SKILL/references/sdk/LICENSE SKILL/references/sdk/NOTICE APP/sdk/sc-5.0.4/
+</code></pre>
+<p>This skill carries no file whose name starts with a dot, so the two <code>mv</code> put the dots
+back. <code>.gitignore</code> keeps the packages and the paired devices (<code>state.json</code>) out of git.
+<code>.gitattributes</code> keeps git from changing the line ends of CIG's files, whose hashes the
+tests check. <code>APP/sdk/sc-5.0.4/</code> then holds <code>LICENSE</code>, <code>NOTICE</code>, <code>PROVENANCE.md</code> and the
+two schema files under <code>crates/sc-telemetry-proto/proto/sc/game/telemetry/v1/</code>. In another
+shell, do the same with its own commands.</p>
+<p>Then, in <code>APP</code>, fetch the packages at the versions in <code>package-lock.json</code>, which the tests
+ran with, and run the tests, with the environment variable <code>SC_BLACKBOX_MCP</code> set to the
+full path of the program <code>sc-blackbox-mcp</code>:</p>
+<pre><code>npm ci --omit=dev
+npm test
+</code></pre>
+<p>The last lines of the tests must be:</p>
+<pre><code>ℹ pass 37
+ℹ fail 0
+</code></pre>
+<p>The six commands and the two above were run on a Mac, in a new folder; nothing was run on
+Windows. <code>npm ci</code> wrote <code>added 34 packages</code> and left <code>package-lock.json</code> as it was. The
+tests take a little over a minute and need Chrome on the computer for the page. In the
+copy they draw no pictures: only the example in the repository has the folder
+<code>screenshots</code>. Start the app against the fake game as "Worked example" in
+<code>references/building-apps.md</code> shows.</p>
+<p>Then make it the person's app: its own name, the values they asked for, and a README of
+its own.</p>
+<ul>
+<li><strong>The name</strong> stands in <code>package.json</code> (<code>name</code>, <code>description</code>), in <code>public/index.html</code>
+(<code>&lt;title&gt;</code>, <code>apple-mobile-web-app-title</code> and the small print "An example for
+sc-blackbox-mcp"), in <code>public/manifest.webmanifest</code> (<code>name</code>, <code>short_name</code>,
+<code>description</code>), in the <code>aria-label</code> of <code>public/icon.svg</code>, and in three texts of
+<code>src/server.ts</code>: the comment at the top, <code>USAGE</code>, and the first line of <code>explain()</code>. The
+texts that tell the player what to do call it "the dashboard program": in
+<code>public/index.html</code>, <code>public/app.js</code>, <code>src/dashboard-model.ts</code> and <code>src/web-server.ts</code>.</li>
+<li><strong>The values.</strong> Held upright, the page has no room to spare: a phone of 390 by 844 leaves
+it 763 points, and while the quantum drive travels the instruments take 757 of them. For
+each value you add, take as much away: leave out what the person did not ask for (the
+four sides of the shields, the place, a gauge), or set the speed smaller (<code>.speed-number</code>
+in <code>public/app.css</code>). The checks "in flight", "aligning" and "travelling" in
+<code>test/run.ts</code> say how tall the instruments are and how many points to take away. One test
+runs alone, with a word from its name: <code>node --test-name-pattern=aligning test/run.ts</code>.</li>
+</ul>
+<p>The example's README and its pictures are not in this skill. They are in the repository,
+<a href="https://github.com/eugenebednik/sc-blackbox-mcp">https://github.com/eugenebednik/sc-blackbox-mcp</a>, under <code>examples/phone-dashboard</code>, as is a
+second, smaller example, <code>examples/typescript</code>. What a README must say is under "Hand-over"
+in <code>references/building-apps.md</code>. The example's code is under the MIT License: keep a copy
+of <code>LICENSE</code> from this skill's folder with what you take from it.</p>
+<h3 id="when-the-person-wants-the-server-installed-checked-or-explained">When the person wants the server installed, checked or explained</h3>
+<ul>
+<li><strong>Installed:</strong> follow <code>references/install.md</code>.</li>
+<li><strong>Checked:</strong> the person runs <code>sc-blackbox-mcp doctor</code> in a terminal. It prints one line
+for each thing the server needs and, in its last line, what to do next. It changes
+nothing, contacts no game and never prints a passphrase. To ask their game whether it
+accepts the passphrase, the person types <code>sc-blackbox-mcp doctor --game</code> in a terminal
+they opened themselves. Do not run that one for them: it sends nothing without a person.</li>
+<li><strong>Explained:</strong> call <code>sdk_overview</code> and read <code>references/getting-started.md</code>.</li>
+</ul>
+<h3 id="the-references">The references</h3>
+<p>Read a file when its line applies. Where a file says "the guide <code>frames</code>", that is
+<code>references/frames.md</code>, and so for every guide. The server gives the same guides through
+<code>sdk_guide</code>, with the guide's name as the topic.</p>
+<div class="table"><table>
+<thead><tr><th>File</th><th>Read it when</th></tr></thead>
+<tbody>
+<tr><td><a href="https://blackbox.development.sc/skill/references/install.md"><code>references/install.md</code></a></td><td>The server's tools are not in your tool list, or the person asks to install or remove it.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/agents/"><code>references/agents/</code></a></td><td>The install steps send you there: one page for each agent, with the exact entry and where it goes.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/agents-snippet.md"><code>references/agents-snippet.md</code></a></td><td>The person wants this guidance in a rules file of a project, for an agent that has no skills.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/getting-started.md"><code>references/getting-started.md</code></a></td><td>You have not used this server before: the words, a first session against the fake game.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/building-apps.md"><code>references/building-apps.md</code></a></td><td>The person asks for an app. Read it before you ask or write anything.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/licence-checklist.md"><code>references/licence-checklist.md</code></a></td><td>Before you design, and again before you hand over: what an app may and may not do.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/passphrase.md"><code>references/passphrase.md</code></a></td><td>The app must find the game's passphrase, or the game refuses it.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/connection.md"><code>references/connection.md</code></a></td><td>You write the connection: the waits, the retries, and what to tell the player in each state.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/frames.md"><code>references/frames.md</code></a></td><td>You read values from a frame: what is absent, what "no data" means, events.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/fields.md"><code>references/fields.md</code></a></td><td>You show a value: its unit, its text and its limits, the way CIG's own tools show it.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/actions.md"><code>references/actions.md</code></a></td><td>The app sends an action: one press, one call, and each answer the game can give.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/testing.md"><code>references/testing.md</code></a></td><td>You test the app: every way the fake game can be made to fail.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/other-languages.md"><code>references/other-languages.md</code></a></td><td>The client is not written in Rust.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/other-devices.md"><code>references/other-devices.md</code></a></td><td>The app shows telemetry on a phone, tablet or second computer. Read it first.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/cig-tools.md"><code>references/cig-tools.md</code></a></td><td>You want to see how CIG's own two tools solve the same problem.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/versions.md"><code>references/versions.md</code></a></td><td>A game patch changed something, or you pin the app to an SDK release.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/updating-the-sdk.md"><code>references/updating-the-sdk.md</code></a></td><td>You work on the server itself and CIG released a new version of the SDK.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/adding-an-api.md"><code>references/adding-an-api.md</code></a></td><td>You work on the server itself and CIG released another API.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/assets/phone-dashboard/"><code>assets/phone-dashboard/</code></a></td><td>You write an app in TypeScript, or one with a page for a browser: the example to copy from.</td></tr>
+<tr><td><a href="https://blackbox.development.sc/skill/references/sdk/"><code>references/sdk/</code></a></td><td>You need the schema files themselves. <code>README.md</code> there says what was copied from which release; <code>LICENSE</code> and <code>NOTICE</code> are CIG's and cover those copies.</td></tr>
+</tbody>
+</table></div>
+</section>
+<section aria-labelledby="what-sc-blackbox-does-and-does-not-do-on-your-computer">
+<h2 id="what-sc-blackbox-does-and-does-not-do-on-your-computer">What SC Blackbox does and does not do on your computer</h2>
+<p>SC Blackbox is one program, <code>sc-blackbox-mcp</code>. Your agent starts it and talks to it
+through the program's input and output, not over the network.</p>
+<p><strong>What it connects to.</strong> It sends nothing anywhere by itself: it has no account, no
+statistics, no telemetry of its own and no check for updates. As it comes, the server
+reaches only its fake game, which runs inside the program at <code>127.0.0.1</code>, an address that
+only programs on your computer can reach. It reaches your real game only when you start it
+with <code>--live</code>: then it connects to the game's telemetry service at <code>127.0.0.1:2942</code> on your
+computer, and to the address you named with <code>--game-address</code>, if you named one. It sends
+your game's passphrase, the secret text a program needs to read your telemetry, to no other
+address. To find out why a connection fails, it may also try another port of your own
+computer, without the passphrase. Two commands that you run yourself in a terminal,
+<code>sc-blackbox-mcp setup</code> and <code>sc-blackbox-mcp doctor --game</code>, ask your game whether it
+accepts the passphrase.</p>
+<p><strong>What your agent gets.</strong> What the program answers becomes part of your agent's
+conversation. If the agent's model runs in a cloud, the conversation leaves your computer,
+and with it what the program told the agent. From the fake game that is made-up telemetry,
+unless the fake game replays a recording of your own game. With <code>--live</code> it is your game's
+data: <a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/live-mode.md">docs/live-mode.md</a> says what that means. The passphrase is never
+part of it. No tool takes it, and no answer, log line or error shows it.</p>
+<p><strong>What it writes.</strong> Only what you or your agent ask for:</p>
+<ul>
+<li>the skill, into a folder <code>sc-blackbox</code> inside the one named in
+<code>sc-blackbox-mcp skill FOLDER</code>. It replaces no file there unless you add <code>--replace</code>;</li>
+<li>a capture file, a recording of telemetry, at the full path that your agent names. It
+replaces no file unless the agent asks for that;</li>
+<li>with <code>sc-blackbox-mcp setup</code>: the passphrase you type, in your system's key store (the
+Keychain on macOS, Credential Manager on Windows, the Secret Service on Linux), and a
+small settings file without the passphrase. <code>sc-blackbox-mcp setup --forget</code> removes
+both.</li>
+</ul>
+<p>It writes no log file and no cache. It reads your game's files only in <code>setup</code>, and later
+only if you said yes there: then it reads the passphrase from your game's profile, and on
+Windows it looks at the list of running programs to find the game's folder. It never
+changes a file of the game.</p>
+<p><strong>What is off until you switch it on.</strong></p>
+<ul>
+<li><code>--live</code> lets the server read your own game.</li>
+<li><code>--live-actions</code>, together with <code>--live</code>, lets it send actions to your game, such as
+moving the landing gear. Even then, each single action waits until you press Confirm
+(on Windows: OK) in a window on your screen that names the action. Cancel is the default
+button, no answer within 20 seconds counts as Cancel, and when no window can be shown,
+nothing is sent.</li>
+<li>One limit: a program that your agent runs on your computer runs as you, and could press
+the button in your place. If your agent may run commands without asking you first, leave
+<code>--live-actions</code> off.</li>
+</ul>
+<p><strong>Who makes it.</strong> It is unofficial: CIG neither made it nor supports it. Its source is
+open, under the MIT License. The files copied from CIG's SDK stay under CIG's licence:
+<a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/LICENSING.md">LICENSING.md</a> says which are which. Each file of a release can be checked
+against its checksum and against the record of where it was built:
+<a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/install.md#check-your-download">Check your download</a>.</p>
+</section>
+<section aria-labelledby="this-site">
+<h2 id="this-site">This site</h2>
+<p>This site is plain files. It sets no cookie, has no tracker and loads nothing from another
+server. Its scripts are the button that copies the sentence at the top and the moving
+picture behind the page. The facts under the sentence are written into the page by the
+site's server, from GitHub, when it puts the site up.</p>
+</section>
+<section aria-labelledby="where-to-get-help">
+<h2 id="where-to-get-help">Where to get help</h2>
+<p>The contact for support and for questions about your data is the issue tracker:
+<a href="https://github.com/eugenebednik/sc-blackbox-mcp/issues">https://github.com/eugenebednik/sc-blackbox-mcp/issues</a>. It is public: never post your
+passphrase or a recording of your own game there. A security problem is reported
+privately: <a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/SECURITY.md">SECURITY.md</a> says how.</p>
+</section>
+</div>
+</main>
+
+  <footer class="foot">
+    <p>SC Blackbox is free, and its source is open: <a href="https://github.com/eugenebednik/sc-blackbox-mcp">https://github.com/eugenebednik/sc-blackbox-mcp</a>.
+<a href="https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/LICENSING.md">LICENSING.md</a> says which licence covers which file. Other projects of the
+same maker are at <a href="https://development.sc">https://development.sc</a>.</p>
+    <p class="notice">An unofficial Star Citizen fan project. Not affiliated with, endorsed or supported by Cloud Imperium Games or Roberts Space Industries.</p>
+    <p class="notice">Star Citizen®, Squadron 42®, Roberts Space Industries® and all game content, names and pictures belong to Cloud Imperium Rights LLC and Cloud Imperium Rights Ltd.</p>
+  </footer>
+</body>
+</html>

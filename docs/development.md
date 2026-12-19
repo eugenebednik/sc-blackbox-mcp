@@ -1,0 +1,302 @@
+# Working on SC Blackbox
+
+This page is for people who change this project itself: how to build it, test it, check
+its documents, and add to it. If you want to build an app with it, read
+[usage.md](usage.md) instead.
+
+How a change gets in, what CI checks, and how a release is made is in
+[CONTRIBUTING.md](../CONTRIBUTING.md).
+
+The commands on this page were run on macOS on 2026-12-18, in a clone of the repository.
+Nothing was run on Windows or Linux.
+
+## What you need
+
+- Rust 1.89 or newer. `rustc --version` prints yours.
+- The Protocol Buffers compiler, `protoc`, where your shell finds it. `protoc --version`
+  prints yours. The build compiles CIG's schema files with it.
+- Git.
+- Python 3.8 or newer, for the check of the documents. It needs no package.
+- Node.js 22.18 or newer, only for the two examples, the checks under `scripts/ci/` and
+  the site's build.
+
+The first build needs the internet: it fetches the crates from crates.io, and CIG's four
+SDK crates from CIG's repository on GitHub, at the release tag named in `Cargo.toml`.
+
+## Build
+
+```
+cargo build --locked
+```
+
+It ends with a line that starts with `Finished`. The program is then
+`target/debug/sc-blackbox-mcp`. `cargo build --release --locked` makes the faster program
+that a release carries, in `target/release/`.
+
+To see that the program works:
+
+```
+target/debug/sc-blackbox-mcp doctor
+```
+
+It worked if one line reads
+`[ok]   Fake game: started, connected, listed actions and read 3 frames.`
+
+## Test
+
+These three lines are what CI runs on every change:
+
+```
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+```
+
+`cargo fmt --check` prints nothing when the code is formatted. `cargo clippy` ends with a
+line that starts with `Finished`. Every line of the tests that starts with `test result:`
+says `ok` and `0 failed`. On the day this page was written that was 256 tests, and once
+they were built they ran in about 20 seconds.
+
+One failure has nothing to do with your change. If the tests say
+`examples/phone-dashboard/state.json is new`, you have run that example in its folder: the
+app remembers its paired devices in that file. Delete the file and run the tests again.
+
+The tests need no game. They start the SDK's own fake game where they need one. No test
+touches your system's key store, shows the confirmation window or reads a real game folder:
+`tests/common/mod.rs` has the stand-ins they use instead. One test is marked `ignored`. It
+is no test but a tool, and "The copies" below says what it does.
+
+## Coverage
+
+Coverage is the share of the lines of the Rust code in `src/` that the tests run. The
+tests in `tests/` and the build script `build.rs` are not counted. The job `coverage` of
+CI measures it on Linux whenever the code changed, and prints the total. It blocks
+nothing: a low number fails no check. Each release measures it again, on its tagged
+commit, and attaches the result as `coverage.json`. The coverage badge in the README shows
+that file's number, through `/badges/coverage.json` on the site
+([site/serving.md](../site/serving.md)).
+
+To measure it yourself, you need [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov)
+and the LLVM tools of your Rust. With Rust from rustup, these two lines install both:
+
+```
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked
+```
+
+Then run the tests with it, and let the script of CI say the total:
+
+```
+cargo llvm-cov --locked --json --summary-only --output-path target/coverage-summary.json
+node scripts/ci/coverage.mjs target/coverage-summary.json
+```
+
+```
+Line coverage of the Rust code: 92.5% (9,846 of 10,639 lines).
+```
+
+`cargo llvm-cov --locked` alone prints a table with a line for each file instead.
+
+That run was on macOS with Rust 1.100.1 from Homebrew and cargo-llvm-cov 0.9.4, installed
+into a scratch folder. Homebrew's Rust has no rustup, so the two lines above were not run:
+the environment variables `LLVM_COV` and `LLVM_PROFDATA` named the `llvm-cov` and
+`llvm-profdata` of Homebrew's LLVM instead, of the same version that `rustc -vV` names.
+The number that CI measures on Linux may differ a little, because some of the code runs on
+one system only.
+
+## The examples' tests
+
+Each of the two examples under `examples/` has its own tests. In the example's folder:
+
+```
+npm ci --ignore-scripts
+npm run typecheck
+npm test
+```
+
+The last line of each run names the numbers. Here they were `pass 28` and `fail 0` for
+`examples/typescript`, and `pass 37` and `fail 0` for `examples/phone-dashboard`.
+
+## Check the documents
+
+After a build, one line compares the documents for people with the program:
+
+```
+python3 scripts/check-docs.py
+```
+
+```
+docs/tools.md has a section for each of the 28 tools, with all 95 arguments.
+README.md names every tool, and no page names a tool that does not exist.
+All 179 links inside the repository lead to a file and a heading that exist.
+```
+
+It starts the program as an MCP client does, asks it for its tools, and fails when:
+
+- a tool has no section in [tools.md](tools.md), or the page has a section for a tool that
+  is gone;
+- a tool's table lacks an argument, names one the tool does not have, or gives a wrong type
+  or a wrong "required";
+- `README.md` does not name a tool;
+- `README.md` or a page under `docs/` names a tool that does not exist;
+- a link in `README.md`, `LICENSING.md` or a page under `docs/` leads to a file or a
+  heading that is not there.
+
+Each failure says which file to change and how. The script looks for the program in
+`target/release`, then `target/debug`, then on your `PATH`. To name another one, add
+`--bin PATH` or set the environment variable `SC_BLACKBOX_MCP`.
+
+So when you add a tool or an argument, the check fails until [tools.md](tools.md) has it.
+Write the section like the ones around it: what the tool is for, a table of its arguments,
+and one call with its answer from a real run. The script makes that call for you and lays
+the answer out as the page shows it:
+
+```
+python3 scripts/check-docs.py --call telemetry_mock_start telemetry_connect telemetry_fields '{"ids": ["speed"]}'
+```
+
+It runs the calls in one session, in order. JSON after a tool's name is that tool's
+arguments. `sleep=2` between two calls waits two seconds. Copy the answer into the page.
+Cut it only where it is long, and put a line with `...` where you cut.
+
+CI runs more checks over the documents, written in JavaScript under `scripts/ci/`. Each
+says at its top what it checks and how to run it, and
+[CONTRIBUTING.md](../CONTRIBUTING.md#what-ci-checks) lists them.
+
+## The copies
+
+Three things in this repository are made from other files: the skill, the copies of CIG's
+files, and the site, which has its own section below. Change the source, never the copy.
+
+The skill in `skills/sc-blackbox/` carries what an agent needs when it has nothing but that
+folder: the guides, the pages for agents under `docs/`, the example
+`examples/phone-dashboard`, this project's `LICENSE`, and CIG's schema files with CIG's
+licence and notice. All of these are copies. Only `SKILL.md` and `references/sdk/README.md`
+are written for the skill itself. The table at the top of `tests/skill_copies.rs` says
+which copy comes from which file. After you changed a source, write the copies again:
+
+```
+cargo test --test skill_copies -- --ignored write_the_copies
+```
+
+It ends with `test write_the_copies ... ok`. `cargo test` fails when a copy differs from
+its source, and names this command.
+
+The same command writes one copy outside the skill: `gemini-extension.md` at the top of the
+repository, the block of `docs/agents-snippet.md` between its two marker lines. The Gemini CLI
+extension loads that file into every session of the people who install it, so it holds the
+short guidance for building apps, and not `AGENTS.md`, which is for those who work here.
+
+The files under `sdk/` are unchanged copies of CIG's files for one SDK release, all but
+`PROVENANCE.md`, which says where each comes from. Never change a copy.
+`tests/sdk_copies.rs` fails when one no longer has the checksum written in
+`sdk/<release>/PROVENANCE.md`. [LICENSING.md](../LICENSING.md) says which licence covers
+them.
+
+## The site
+
+The site at <https://blackbox.development.sc> is the page a person sends their agent to. A
+script builds it from this repository's own documents, so that the site cannot say
+something other than they do:
+
+| On the site | Made from |
+|---|---|
+| The front page, and the same text as `install.md` | `site/page.md`. It has the page's own words, and lines that take a part of `docs/install-for-agents.md`, every page under `docs/agents/`, `skills/sc-blackbox/SKILL.md` and `README.md`. |
+| `agents/` | The pages under `docs/agents/`, one file each. |
+| `skill/` | The folder `skills/sc-blackbox/`, file for file, and a list of each folder. |
+| `llms.txt` | `llms.txt`, with the addresses of the site where the site has the file. |
+
+After you changed one of these documents, build the site. If the document has a copy in
+the skill, write the copies first, as the section above says.
+
+```
+node site/build.mjs
+```
+
+```
+Built site/dist: 97 files, 955 kB. Nothing had changed.
+  index.html  132 kB. Read as text it has 93,436 characters.
+  install.md  100 kB, the same text as Markdown.
+  agents/     12 pages, one for each agent.
+  skill/      the 63 files of the skill as they are, and 15 lists of them.
+```
+
+That run changed nothing. After a change to a document, the first line counts the files
+that were `Written anew` instead. The build needs no package. It stops, writes nothing and
+says what to change when a document no longer has a part that the page takes from it, when
+it meets Markdown that it cannot read, and when a built page breaks one of its rules: for
+example a page without the line that says the project is unofficial, or a link that leads
+nowhere. The first lines of `site/build.mjs` say what it reads and writes, and its last
+part lists the rules.
+
+The built pages are in `site/dist` and are committed. Look at `git diff -- site/dist`, and
+commit it together with the document you changed. CI runs this check, which builds the
+site again and fails when `site/dist` was not what the build makes:
+
+```
+node scripts/ci/check-site.mjs
+```
+
+Its last line, when nothing differs:
+
+```
+site/dist is what the build makes: 97 files, unchanged.
+```
+
+To look at the pages, start the preview and open <http://127.0.0.1:8480> in a browser:
+
+```
+node site/preview.mjs
+```
+
+```
+Serving site/dist at http://127.0.0.1:8480
+  Answered as site/serving.md asks of the real web server. Only this computer can reach it.
+  Press Ctrl-C to stop.
+```
+
+Three more things are each in one place:
+
+- **The address.** `ADDRESS` in `site/settings.mjs`. The sentence a person says to their
+  agent is made from it, and the build stops when `README.md` has another sentence.
+- **The look.** `site/look/site.css` has every colour, font and measure as a custom
+  property in its first block. `site/look/copy.js` is the only script: the button that
+  copies the sentence.
+- **The web server.** It is not in this repository. [site/serving.md](../site/serving.md)
+  says which headers it must send, and that robots and AI agents must be let in.
+
+## Add an API
+
+CIG's SDK has one API today, game telemetry. A second one becomes one more module, and the
+five tools whose names start with `sdk_` then cover it without a change. In short:
+
+1. Copy the API's schema files and documents from the SDK into `sdk/<release>/`, unchanged,
+   and add each with its SHA-256 to that folder's `PROVENANCE.md`.
+2. Add one entry to `SCHEMA_SETS` in `build.rs`, so that the build compiles the schemas.
+3. Write the module in `src/<id>/`: it implements the trait `ApiModule` from `src/api.rs`.
+   `src/telemetry/mod.rs` is the model.
+4. Add the module to the server in `build_server` in `src/cli.rs`.
+5. Write its guides as files in `guides/<id>/`.
+6. Give each new tool its section in [tools.md](tools.md).
+
+The guide [adding-an-api](../guides/general/adding-an-api.md) has every step in full, and
+`tests/second_api.rs` does all of it with a made-up API as the proof.
+
+When CIG releases a new version of the SDK, the guide
+[versions](../guides/general/versions.md) says how to tell what changed, and
+`sdk/sc-5.0.4/PROVENANCE.md` ends with the steps to move to it.
+
+## Rules that the code keeps
+
+A change must not weaken these. `src/lib.rs` names the code for each.
+
+- The fake game is the default. A real game needs `--live`.
+- An action reaches a real game only with `--live-actions`, and only after the person
+  confirmed that one action in a window on their own screen. No flag, environment variable
+  or setting skips the window.
+- The passphrase of a real game is never an argument of a tool and never part of an
+  answer, a log line or an error.
+- The server sends nothing anywhere by itself.
+- A capture file is written only where the person asked for it.
+
+[live-mode.md](live-mode.md) says why.

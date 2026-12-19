@@ -1,0 +1,611 @@
+/*
+ * The look: a cockpit at night.
+ *
+ * One rule decides the colours. While everything is normal, nothing is coloured: numbers
+ * are the warm white of an instrument lamp on a dark blue ground. A colour means "look
+ * here": amber for low, red for very low or serious, green-blue while the quantum drive
+ * works. Every colour comes with a word, so the colour is never the only sign.
+ *
+ * Only fonts that are already on the device are used. Nothing is loaded from anywhere.
+ */
+
+:root {
+  --night: #17212c;     /* the ground */
+  --bulkhead: #263648;  /* the empty part of a bar */
+  --seam: #3b4f65;      /* thin lines */
+  --lamp: #f3ebdd;      /* numbers and names */
+  --haze: #a6b7c8;      /* what a number is */
+  --amber: #f5b94a;     /* low; a minor warning */
+  --flare: #ff7a66;     /* very low; a major warning */
+  --drive: #74dcc8;     /* the quantum drive at work */
+
+  --numbers: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+  --words: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background: var(--night);
+  color: var(--lamp);
+  font: 17px/1.35 var(--words);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding:
+    max(18px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+}
+
+.quiet {
+  color: var(--haze);
+  font-size: 16px;
+}
+
+/* ------------------------------------------------------------------------------------
+   Screens that say something: pairing, and everything that is not the instruments
+   ------------------------------------------------------------------------------------ */
+
+.message {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  max-width: 34rem;
+  margin: 0 auto;
+}
+
+.message h1 {
+  font: 600 30px/1.15 var(--numbers);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.message .detail {
+  color: var(--haze);
+}
+
+.message .detail:empty,
+.message .next:empty,
+.message .retry:empty {
+  display: none;
+}
+
+/* What to do. The line at its side marks it as the one thing to act on. */
+.message .next {
+  border-left: 3px solid var(--amber);
+  padding: 2px 0 2px 14px;
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+.message .retry {
+  color: var(--haze);
+  font-variant-numeric: tabular-nums;
+}
+
+.message .fine {
+  margin-top: 18px;
+  color: var(--haze);
+  font-size: 14px;
+}
+
+#pair-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+#pair-form label {
+  color: var(--haze);
+  font-size: 16px;
+}
+
+#code {
+  width: 100%;
+  padding: 12px 14px;
+  border: 2px solid var(--seam);
+  border-radius: 10px;
+  background: var(--bulkhead);
+  color: var(--lamp);
+  font: 600 34px/1.2 var(--numbers);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+}
+
+#code::placeholder {
+  color: var(--seam);
+}
+
+#code::selection {
+  background: var(--seam);
+  color: var(--lamp);
+}
+
+#pair-button {
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--lamp);
+  color: var(--night);
+  font: 600 19px/1.2 var(--words);
+}
+
+#pair-button:disabled {
+  opacity: 0.55;
+}
+
+#code:focus-visible,
+#pair-button:focus-visible {
+  outline: 3px solid var(--drive);
+  outline-offset: 2px;
+}
+
+.problem {
+  color: var(--flare);
+}
+
+/* ------------------------------------------------------------------------------------
+   The instruments, upright: one column
+   ------------------------------------------------------------------------------------ */
+
+#instruments {
+  display: flex;
+  flex-direction: column;
+}
+
+.column {
+  display: contents;
+}
+
+#instruments section {
+  border-top: 1px solid var(--seam);
+  padding: 10px 0;
+}
+
+.old-data {
+  order: -1;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--amber);
+  background: var(--bulkhead);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Values that are no longer fresh step back. */
+#instruments.is-old .column > * {
+  opacity: 0.55;
+}
+
+.ship {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.ship-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#instruments .speed {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.speed-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+/* The one large thing on the page. */
+.speed-number {
+  font: 600 min(28vw, 110px) / 0.92 var(--numbers);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+/* Four characters or more, such as "3.78k" and "220M", are set a little smaller so that the unit stays beside them. */
+.speed-number.long {
+  font-size: min(25vw, 98px);
+}
+
+.speed-unit {
+  color: var(--haze);
+  font-size: 19px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.facts dt,
+.faces dt,
+.travel dt {
+  color: var(--haze);
+  font-size: 15px;
+}
+
+.facts dd {
+  font: 600 21px/1.2 var(--numbers);
+  font-variant-numeric: tabular-nums;
+}
+
+.place {
+  order: 9;
+}
+
+.where {
+  font: 600 23px/1.2 var(--numbers);
+  overflow-wrap: anywhere;
+}
+
+/* A value with a bar: its name, its reading, and the bar below both. */
+.gauge {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  row-gap: 5px;
+}
+
+.gauge + .gauge,
+.faces + .gauge {
+  margin-top: 10px;
+}
+
+.name {
+  color: var(--haze);
+  font-size: 17px;
+}
+
+.reading {
+  font: 600 26px/1.1 var(--numbers);
+  font-variant-numeric: tabular-nums;
+}
+
+.level {
+  color: var(--lamp);
+}
+
+.bar {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--bulkhead);
+  overflow: hidden;
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  background: var(--lamp);
+  transform: scaleX(var(--part, 0));
+  transform-origin: left center;
+  transition: transform 180ms linear;
+}
+
+/* The two notches on a fuel bar are the levels at which it turns low (50%) and very low (20%). */
+.limits .bar::before,
+.limits .bar::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--night);
+}
+
+.limits .bar::before {
+  left: 20%;
+}
+
+.limits .bar::after {
+  left: 50%;
+}
+
+.gauge[data-level="warning"] .fill {
+  background: var(--amber);
+}
+
+.gauge[data-level="warning"] .reading,
+.gauge[data-level="warning"] .level {
+  color: var(--amber);
+}
+
+.gauge[data-level="danger"] .fill {
+  background: var(--flare);
+}
+
+.gauge[data-level="danger"] .reading,
+.gauge[data-level="danger"] .level {
+  color: var(--flare);
+}
+
+/* No data: an outline with nothing in it, never an empty bar that looks like zero. */
+.gauge.no-data .bar {
+  background: none;
+  outline: 1px dashed var(--seam);
+  outline-offset: -1px;
+}
+
+.gauge.no-data .bar::before,
+.gauge.no-data .bar::after {
+  content: none;
+}
+
+.gauge.no-data .reading {
+  color: var(--haze);
+}
+
+.gauge.small .reading {
+  font-size: 20px;
+}
+
+.gauge.small .bar {
+  height: 7px;
+}
+
+/* The shield's sides, in the order the game gives them: front, back, left, right. */
+.faces {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.faces dd {
+  font: 600 18px/1.2 var(--numbers);
+  font-variant-numeric: tabular-nums;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.row + .row {
+  margin-top: 6px;
+}
+
+.state {
+  font: 600 21px/1.2 var(--numbers);
+  text-align: right;
+}
+
+.state.minor {
+  color: var(--amber);
+}
+
+.state.major {
+  color: var(--flare);
+}
+
+/* A warning light that the game shows flashing. */
+.state.flashing {
+  animation: flash 1s steps(2, jump-none) infinite;
+}
+
+@keyframes flash {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+
+.drive.at-work .state,
+.drive.at-work .travel dd,
+.drive.at-work .reading {
+  color: var(--drive);
+}
+
+.drive.at-work .fill {
+  background: var(--drive);
+}
+
+.destination {
+  margin-top: 2px;
+  font-size: 19px;
+}
+
+.travel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* The number above its words, though the words come first in the page as a list requires. */
+.travel div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.travel dd {
+  font: 600 32px/1.05 var(--numbers);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Spooling and calibrating, side by side. */
+#drive-align {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+#drive-align .gauge {
+  margin-top: 0;
+}
+
+/* ------------------------------------------------------------------------------------
+   The instruments, on its side or on a monitor: three columns
+   ------------------------------------------------------------------------------------ */
+
+@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (min-width: 900px) {
+  #instruments {
+    flex-flow: row wrap;
+    align-items: flex-start;
+    column-gap: 30px;
+  }
+
+  .old-data {
+    flex: 0 0 100%;
+    margin-bottom: 8px;
+  }
+
+  .column {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* The speed gets the widest column, the bars the next. */
+  .column:first-of-type {
+    flex-grow: 1.15;
+  }
+
+  .column:nth-of-type(2) {
+    flex-grow: 1.1;
+  }
+
+  #instruments .column > section:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  #instruments .column > section:last-child {
+    padding-bottom: 0;
+  }
+
+  .travel {
+    grid-template-columns: auto 1fr;
+    column-gap: 22px;
+  }
+
+  .travel dd {
+    white-space: nowrap;
+  }
+
+  #drive-align {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+/* A phone on its side is short: smaller type, and less room above and below. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .screen {
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .speed-number {
+    font-size: min(12vw, 102px);
+  }
+
+  .speed-number.long {
+    font-size: min(8.8vw, 74px);
+  }
+
+  .name {
+    font-size: 16px;
+  }
+
+  .facts dd {
+    font-size: 18px;
+  }
+
+  .faces dd {
+    font-size: 16px;
+  }
+
+  .travel dd {
+    font-size: 26px;
+  }
+}
+
+/*
+ * A monitor, such as a second screen beside the game, or a tablet on its side: the three
+ * columns sit in the middle. On a larger screen everything in them is drawn larger, as much
+ * as the narrowest column allows.
+ */
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 561px) {
+  #instruments {
+    align-content: center;
+    column-gap: 3vw;
+    padding: 4vh 4vw;
+  }
+
+  .speed-number {
+    font-size: 110px;
+  }
+
+  .speed-number.long {
+    font-size: 84px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 1280px) and (min-height: 700px) {
+  .column,
+  .old-data {
+    zoom: 1.2;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 1600px) and (min-height: 900px) {
+  .column,
+  .old-data {
+    zoom: 1.5;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 2300px) and (min-height: 1300px) {
+  .column,
+  .old-data {
+    zoom: 2.1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+
+  .state.flashing {
+    animation: none;
+  }
+}

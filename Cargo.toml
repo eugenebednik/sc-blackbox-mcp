@@ -1,0 +1,59 @@
+[package]
+name = "sc-blackbox-mcp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+authors = ["eugenebednik"]
+description = "An unofficial MCP server that helps coding agents build apps and tools for Star Citizen on CIG's development APIs: exact reference, a fake game to test against, a telemetry connection, capture files."
+readme = "README.md"
+keywords = ["mcp", "telemetry", "developer-tools"]
+categories = ["development-tools"]
+publish = false
+# The folder examples/ holds example apps in other languages, not Rust examples of this
+# crate: cargo is not to look for targets there.
+autoexamples = false
+
+[lib]
+name = "sc_blackbox_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sc-blackbox-mcp"
+path = "src/main.rs"
+
+[dependencies]
+# CIG's SDK, pinned to one release tag for all four crates (docs/rust-crates.md, "Add the
+# crates to your project"). The mock is a normal dependency: running it is a feature here.
+sc-telemetry-client = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
+sc-field-catalog = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
+sc-telemetry-mock = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
+sc-telemetry-proto = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
+
+rmcp = { version = "3", default-features = false, features = ["server", "transport-io"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "io-std", "net", "signal", "process", "fs"] }
+tonic = "0.14"
+prost = "0.14"
+prost-reflect = { version = "0.16", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+futures-util = "0.3"
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+keyring = "4"
+rpassword = "7"
+zeroize = "1"
+# For the game's own copy of the passphrase (src/game_profile.rs): the game keeps it in an
+# XML file of its profile, and the running game's program file says where that profile is.
+# Both are read only. sysinfo stays at 0.38: 0.39 and later need Rust 1.95, newer than the
+# rust-version above.
+quick-xml = "0.42"
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+tempfile = "3"
+sha2 = "0.11"
+
+[profile.release]
+lto = "thin"
+strip = true

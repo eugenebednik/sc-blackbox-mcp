@@ -1,0 +1,601 @@
+/*
+  The look of blackbox.development.sc.
+
+  Every colour, font and measure of the site is a custom property in this first block.
+  The names of the five tones are those of development.sc, the home page this site
+  belongs to, so that its look can take this one's place: its stylesheet sets the same
+  names, and site/settings.mjs says which stylesheets a page loads.
+
+  Nothing here comes from another server: the fonts are the ones the device has.
+*/
+
+:root {
+  /* Colours: grays and steel blues on a near-black ground */
+  --void: #05070a;        /* the ground */
+  --slate: #18202a;       /* the darkest tone that is not black */
+  --steel: #5f6f80;       /* middle tone: lines, never text */
+  --ash: #aab3bd;         /* quiet text */
+  --silver: #e9ecef;      /* text */
+  --blue: #9fb9dc;        /* links, and the mark beside the sentence to say */
+
+  --ground: var(--void);
+  --text: var(--silver);
+  --text-quiet: var(--ash);
+  --link: var(--blue);
+  --focus: var(--silver);
+  --line: rgb(95 111 128 / 0.5);         /* --steel at half strength: the lines between parts */
+  --line-faint: rgb(95 111 128 / 0.28);  /* the lines inside a part */
+  --panel: #0e141b;                      /* behind a block of code: between --void and --slate */
+  --panel-line: rgb(95 111 128 / 0.34);
+  --code-ground: rgb(95 111 128 / 0.2);  /* behind code inside a sentence */
+  --code: #d3deeb;                       /* code: silver with a little blue */
+  --say-ground: rgb(5 7 10 / 0.55);      /* behind the sentence to say */
+  --glow: rgb(70 106 154 / 0.2);         /* the dim light behind the page: a steel blue, thin */
+  --glow-night: rgb(15 30 56 / 0.65);    /* and its dark edge */
+
+  /* The nebula of development.sc behind the page, when the server provides it */
+  --drift-ground: var(--void);
+  --drift-core-x: 74vw;       /* the bright core on the right, where the window is free */
+  --drift-core-y: 14vh;
+
+  /* Type: the device's own fonts */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+  --font-code: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-strong: 600;
+  --size-title: clamp(1.25rem, 0.72rem + 2.1vw, 2.375rem);
+  --size-lead: clamp(1.1875rem, 1.05rem + 0.55vw, 1.375rem);
+  --size-say: clamp(1.25rem, 0.95rem + 1.5vw, 1.8125rem);
+  --size-h1: clamp(1.5rem, 1.2rem + 1.4vw, 2rem);   /* the heading of a list of files */
+  --size-h2: 1.5rem;
+  --size-h3: 1.25rem;
+  --size-h4: 1.0625rem;
+  --size-text: 1.0625rem;
+  --size-small: 0.875rem;
+  --size-code: 0.875em;       /* code inside a sentence, against the text around it */
+  --size-code-block: 0.8125rem;
+  --line-title: 1.2;
+  --line-heading: 1.25;
+  --line-say: 1.32;
+  --line-lead: 1.5;
+  --line-text: 1.6;
+  --line-code: 1.6;
+  --track-title: 0.36em;
+
+  /* Measures */
+  --edge: clamp(1.25rem, 5vw, 6rem);   /* the page's side margin */
+  --rail: 13rem;                       /* wide windows: the column left of the text, for the list of parts */
+  --axis-gap: 2.5rem;                  /* the gap between that column and the text */
+  --measure: 42rem;                    /* the longest line of text */
+  --sky: clamp(2.5rem, 11vh, 6.5rem);  /* the room above the title */
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 3rem;
+  --space-5: 4.5rem;
+  --hairline: 1px;
+  --mark: 2px;                         /* the line beside the sentence to say */
+  --radius: 2px;
+  --focus-ring: 2px;
+  --focus-gap: 3px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--ground);
+  color-scheme: dark;
+  scroll-padding-top: var(--space-3);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* The ground colour is on html, and body has none: a background layer lies between them. */
+body {
+  margin: 0;
+  font: var(--weight-regular) var(--size-text) / var(--line-text) var(--font);
+  color: var(--text);
+  /* A word longer than the line, such as an address, breaks; the page never scrolls sideways. */
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ------------------------------------------------------------------ the background layer
+
+   One empty element behind the content. Until the home page's moving picture takes its
+   place, it holds a still, dim glow where that picture has its bright core. */
+
+.backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 62% 52% at 84% -4%, var(--glow), transparent 72%),
+    radial-gradient(ellipse 46% 64% at 104% 38%, var(--glow-night), transparent 76%);
+}
+
+/* ------------------------------------------------------------------ the page */
+
+main {
+  padding: var(--sky) var(--edge) var(--space-5);
+}
+
+.top,
+.contents,
+.body,
+.list > * {
+  max-width: var(--measure);
+}
+
+::selection {
+  background: var(--steel);
+  color: var(--silver);
+}
+
+a {
+  color: var(--link);
+  text-decoration-thickness: var(--hairline);
+  text-underline-offset: 0.22em;
+  overflow-wrap: anywhere;
+}
+
+a:hover {
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: var(--focus-ring) solid var(--focus);
+  outline-offset: var(--focus-gap);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: var(--weight-strong);
+  line-height: var(--line-heading);
+  text-wrap: balance;
+}
+
+p,
+ul,
+ol,
+pre,
+blockquote,
+.table {
+  margin: 0 0 var(--space-2);
+}
+
+ul,
+ol {
+  padding-left: 1.5rem;
+}
+
+li + li {
+  margin-top: 0.4rem;
+}
+
+li > :last-child {
+  margin-bottom: 0;
+}
+
+li > ul,
+li > ol,
+li > pre,
+li > .table {
+  margin-top: var(--space-1);
+}
+
+strong {
+  font-weight: var(--weight-strong);
+}
+
+/* ------------------------------------------------------------------ the opening: for the person */
+
+.title {
+  /* The last letter's spacing would push the line out of true: take it back. */
+  margin: 0 calc(-1 * var(--track-title)) var(--space-3) 0;
+  font-size: var(--size-title);
+  font-weight: var(--weight-light);
+  line-height: var(--line-title);
+  letter-spacing: var(--track-title);
+  text-transform: uppercase;
+}
+
+.lead {
+  font-size: var(--size-lead);
+  line-height: var(--line-lead);
+  text-wrap: pretty;
+}
+
+.lead + p {
+  color: var(--text-quiet);
+}
+
+.say {
+  margin-top: var(--space-4);
+}
+
+.say h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--size-h3);
+  font-weight: var(--weight-regular);
+  color: var(--text-quiet);
+}
+
+/* The sentence itself is the largest thing on the page. */
+#say {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--space-3) - var(--mark));
+  border: var(--hairline) solid var(--line);
+  border-left: var(--mark) solid var(--blue);
+  background: var(--say-ground);
+}
+
+#say p {
+  margin: 0;
+  font-size: var(--size-say);
+  font-weight: var(--weight-light);
+  line-height: var(--line-say);
+  overflow-wrap: anywhere;
+  /* One click or tap takes the whole sentence, with or without the button. */
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+/* The button, which the one script of the site adds below the sentence. */
+.copy-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: calc(-1 * var(--space-1)) 0 var(--space-3);
+}
+
+.copy {
+  padding: 0.7rem 1.2rem;
+  border: var(--hairline) solid var(--silver);
+  border-radius: 0;
+  background: var(--say-ground);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+
+.copy:hover,
+.copy:active {
+  background: var(--silver);
+  color: var(--void);
+}
+
+.copy__status {
+  color: var(--text-quiet);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .copy {
+    transition: background-color 120ms, color 120ms;
+  }
+}
+
+/* The facts about the project: a quiet row of links under the sentence. The server of the
+   site writes a value after each name (site/serving.md); without values the row is links. */
+.facts {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: var(--hairline) solid var(--line-faint);
+  font-size: var(--size-small);
+  color: var(--text-quiet);
+}
+
+.facts ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facts li + li {
+  margin-top: 0;
+}
+
+.facts a {
+  color: var(--text-quiet);
+}
+
+.facts a:hover {
+  color: var(--text);
+}
+
+.facts [data-fact] {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ the list of the page's parts */
+
+.contents {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--line);
+  font-size: var(--size-small);
+}
+
+.contents h2 {
+  margin-bottom: var(--space-1);
+  font-size: inherit;
+}
+
+.contents ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contents li + li {
+  margin-top: 0;
+}
+
+.contents a {
+  display: block;
+  padding: 0.3rem 0;
+  color: var(--text-quiet);
+  text-decoration: none;
+}
+
+.contents a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------------ the parts: for the agent */
+
+.body > section {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.body h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--size-h2);
+}
+
+.body h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--line-faint);
+  font-size: var(--size-h3);
+}
+
+.body h4 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--size-h4);
+  color: var(--text-quiet);
+}
+
+h2,
+h3,
+h4 {
+  scroll-margin-top: var(--space-3);
+}
+
+/* Code */
+
+code {
+  font-family: var(--font-code);
+  font-size: var(--size-code);
+  padding: 0.1em 0.32em;
+  border-radius: var(--radius);
+  background: var(--code-ground);
+  color: var(--code);
+  overflow-wrap: anywhere;
+  /* Code that runs over two lines keeps its edges on both. */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+a code {
+  color: inherit;
+}
+
+pre {
+  padding: 0.9rem 1.1rem;
+  border: var(--hairline) solid var(--panel-line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow-x: auto;
+  scrollbar-color: var(--steel) transparent;
+  scrollbar-width: thin;
+  tab-size: 2;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  font-size: var(--size-code-block);
+  line-height: var(--line-code);
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+/* Tables: a wide one scrolls inside its own frame, never the page. */
+
+.table {
+  overflow-x: auto;
+  scrollbar-color: var(--steel) transparent;
+  scrollbar-width: thin;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.55rem var(--space-2) 0.55rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+th:last-child,
+td:last-child {
+  padding-right: 0;
+}
+
+th {
+  border-bottom: var(--hairline) solid var(--line);
+  font-size: var(--size-small);
+  font-weight: var(--weight-regular);
+  color: var(--text-quiet);
+}
+
+td {
+  border-bottom: var(--hairline) solid var(--line-faint);
+}
+
+/* In a table a name or an address breaks only where it has a hyphen or a stroke, so that
+   its column is never squeezed to a few letters. */
+td a,
+td code,
+th code {
+  overflow-wrap: break-word;
+}
+
+/* With room beside it, the name or address that starts a row stays on one line. */
+@media (min-width: 48rem) {
+  td:first-child a,
+  td:first-child code {
+    white-space: nowrap;
+  }
+}
+
+/* On a narrow screen a table of two columns is set as a list: the first cell of a row,
+   and the second one under it. Nothing is taken away; the heading row stands above. */
+@media (max-width: 47.9375rem) {
+  table:has(> thead > tr > :nth-child(2):last-child),
+  table:has(> thead > tr > :nth-child(2):last-child) :is(thead, tbody, tr, th, td) {
+    display: block;
+  }
+
+  table:has(> thead > tr > :nth-child(2):last-child) :is(th, td) {
+    padding-right: 0;
+  }
+
+  table:has(> thead > tr > :nth-child(2):last-child) :is(th, td):first-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  table:has(> thead > tr > :nth-child(2):last-child) :is(th, td):last-child {
+    padding-top: 0.15rem;
+  }
+}
+
+/* ------------------------------------------------------------------ a list of files (the skill) */
+
+.list h1 {
+  margin-bottom: var(--space-3);
+  font-size: var(--size-h1);
+}
+
+.list > p {
+  text-wrap: pretty;
+}
+
+.list > .table {
+  margin-top: var(--space-3);
+}
+
+.list td:last-child {
+  white-space: nowrap;
+  color: var(--text-quiet);
+}
+
+/* ------------------------------------------------------------------ the foot */
+
+.foot {
+  max-width: calc(var(--measure) + 2 * var(--edge));
+  padding: 0 var(--edge) var(--space-4);
+  font-size: var(--size-small);
+  color: var(--text-quiet);
+}
+
+.foot p {
+  margin: 0;
+}
+
+.foot > p:first-child {
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.foot p + p {
+  margin-top: var(--space-1);
+}
+
+.foot .notice:first-of-type {
+  margin-top: var(--space-2);
+}
+
+/* ------------------------------------------------------------------ wide windows
+
+   The text keeps to the left, as on the home page: a narrow column for the list of the
+   page's parts, then the text. The right of the window stays free for the background. */
+
+@media (min-width: 64rem) {
+  main {
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, var(--measure));
+    column-gap: var(--axis-gap);
+  }
+
+  .top {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .body {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  /* The list stays in view while its page scrolls, and ends at the gap, like the names on the home page. */
+  .contents {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    position: sticky;
+    top: 0;
+    max-height: 100vh;
+    margin-top: var(--space-4);
+    padding: var(--space-4) 0 var(--space-3);
+    border-top: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+    text-align: right;
+  }
+
+  .contents a {
+    padding: 0.22rem 0;
+  }
+
+  .list > * {
+    grid-column: 2;
+  }
+
+  .foot {
+    margin-left: calc(var(--rail) + var(--axis-gap));
+  }
+}

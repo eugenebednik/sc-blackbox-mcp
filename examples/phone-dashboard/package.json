@@ -1,0 +1,24 @@
+{
+  "name": "sc-blackbox-example-phone-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Your ship's instruments on your phone, over your home network. An example for sc-blackbox-mcp. Unofficial; for Star Citizen.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node test/run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,345 @@
+# What every pull request and every push to main is checked for.
+# CONTRIBUTING.md, "What CI checks", says the same in words for people.
+#
+# The rule for the main branch requires one check only: the job named "ci" at the end.
+# It needs every other job, so a new job is covered as soon as it is added to that list.
+# One job is left out of it on purpose: "coverage" reports how much of the Rust code the
+# tests run, and is no gate. A low number fails nothing.
+#
+# Cost: macOS and Windows runners count many times over in a private repository. So the
+# Rust build is cached, a new push to a pull request cancels the run before it, and
+# macOS and Windows run only when code changed (scripts/ci/changes.sh decides).
+#
+# Every action is pinned to a full commit; the comment beside it is its version.
+# Dependabot keeps both up to date (.github/dependabot.yml).
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One group for each pull request, so a new push replaces the run before it.
+  # A push to main gets a group of its own and is never cancelled.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.sort.outputs.code }}
+      examples: ${{ steps.sort.outputs.examples }}
+      systems: ${{ steps.sort.outputs.systems }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Sort the changed files into code, examples and documents
+        id: sort
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: bash scripts/ci/changes.sh >> "$GITHUB_OUTPUT"
+
+  rust:
+    name: fmt, clippy, test (${{ matrix.os }})
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux always; macOS and Windows when code changed.
+        os: ${{ fromJSON(needs.changes.outputs.systems) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      # The tests compare files byte for byte, so Windows must not rewrite line endings.
+      - name: Keep line endings as the repository has them
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust (stable, with rustfmt and clippy)
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
+          rustup default stable
+          rustc --version
+      - name: cargo fmt --check
+        run: cargo fmt --check
+      - name: Install protoc
+        run: bash scripts/ci/install-protoc.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: stable
+          # Only main writes the cache; pull requests read it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: cargo clippy, warnings are errors
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: cargo test
+        run: cargo test --locked
+
+  msrv:
+    name: build with the minimum Rust (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.changes.outputs.systems) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Keep line endings as the repository has them
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Rust version that Cargo.toml states as the minimum
+        run: |
+          version="$(sed -n 's/^rust-version *= *"\([^"]*\)".*/\1/p' Cargo.toml)"
+          if [ -z "$version" ]; then
+            echo "::error file=Cargo.toml::Cargo.toml states no rust-version, so there is no minimum Rust version to build with."
+            exit 1
+          fi
+          rustup toolchain install "$version" --profile minimal --no-self-update
+          rustup default "$version"
+          rustc --version
+      - name: Install protoc
+        run: bash scripts/ci/install-protoc.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: cargo build
+        run: cargo build --locked
+
+  # Line coverage: which lines of the Rust code in src/ the tests run. It prints the total
+  # and writes it into the job's summary. It is not in the list of the job "ci": it
+  # reports, and blocks nothing. The release measures again on the tagged commit and
+  # attaches the number as coverage.json (release.yml).
+  coverage:
+    name: line coverage (Linux)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust (stable, with the LLVM tools that measure coverage)
+        run: |
+          rustup toolchain install stable --profile minimal --component llvm-tools-preview --no-self-update
+          rustup default stable
+          rustc --version
+      - name: Install protoc
+        run: bash scripts/ci/install-protoc.sh
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Run the tests and measure which lines of the Rust code they run
+        run: cargo llvm-cov --locked --json --summary-only --output-path target/coverage-summary.json
+      - name: Print the total
+        run: node scripts/ci/coverage.mjs target/coverage-summary.json
+
+  examples:
+    name: examples against the fake game
+    needs: changes
+    if: needs.changes.outputs.examples == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - name: Install protoc
+        run: bash scripts/ci/install-protoc.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: stable
+          save-if: false
+      - name: Build the program, for its fake game
+        run: |
+          cargo build --locked
+          echo "SC_BLACKBOX_MCP=$GITHUB_WORKSPACE/target/debug/sc-blackbox-mcp" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Without Chrome the phone dashboard skips the tests of its page and still passes.
+      # Here they must run, so a runner without Chrome is an error.
+      - name: Find Chrome for the tests of the phone dashboard's page
+        run: |
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$chrome" ]; then
+            echo "::error::No Chrome on this runner. The tests of the phone dashboard's page would be skipped, so this job stops here."
+            exit 1
+          fi
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+      - name: Install, check the types and run the tests of every example
+        run: |
+          found=0
+          for manifest in examples/*/package.json; do
+            [ -f "$manifest" ] || continue
+            found=$((found + 1))
+            example="$(dirname "$manifest")"
+            echo "::group::$example"
+            (
+              cd "$example"
+              npm ci --ignore-scripts
+              npm run typecheck --if-present
+              npm test
+            ) || { echo "::error::The example in $example failed. Its messages are in the group above."; exit 1; }
+            echo "::endgroup::"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "::error::Found no example with a package.json under examples/, so nothing was tested."
+            exit 1
+          fi
+
+  documents:
+    name: documents and site
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # The checks below each run even when one before failed, so that one run shows
+      # everything there is to correct.
+      - name: Links inside the repository resolve
+        run: node scripts/ci/check-links.mjs
+      - name: The documents name the files a release really has
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-release-names.mjs
+      - name: The site is what its build makes from the documents
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-site.mjs
+      # The weekly workflow sdk-watch runs this script. Its tests also keep the checklist in
+      # .github/ISSUE_TEMPLATE/sdk-release.md in step with the guide updating-the-sdk.
+      - name: The weekly check for a new SDK release works, and its checklist is the guide's
+        if: ${{ !cancelled() }}
+        run: node --test scripts/ci/sdk-watch.test.mjs
+      - name: Install Rust (stable)
+        if: ${{ !cancelled() }}
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - name: Install protoc
+        if: ${{ !cancelled() }}
+        run: bash scripts/ci/install-protoc.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !cancelled() }}
+        with:
+          shared-key: stable
+          save-if: false
+      - name: Build the program, to ask it for its tools
+        if: ${{ !cancelled() }}
+        run: cargo build --locked
+      - name: docs/tools.md and the README name every tool and argument the program has
+        if: ${{ !cancelled() }}
+        env:
+          SC_BLACKBOX_MCP: ${{ github.workspace }}/target/debug/sc-blackbox-mcp
+        run: python3 scripts/check-docs.py
+
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Rust crates: known vulnerabilities, licences, and where crates come from.
+      # The rules are in deny.toml.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          rust-version: stable
+          command: check advisories bans licenses sources
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: npm packages have no known vulnerability
+        if: ${{ !cancelled() }}
+        run: |
+          found=0
+          while IFS= read -r lock; do
+            found=$((found + 1))
+            folder="$(dirname "$lock")"
+            echo "::group::npm audit in $folder"
+            (cd "$folder" && npm audit) || { echo "::error::npm audit found a known vulnerability in $folder. Its report is in the group above."; exit 1; }
+            echo "::endgroup::"
+          done < <(git ls-files '*package-lock.json')
+          if [ "$found" -eq 0 ]; then
+            echo "::error::Found no package-lock.json, so no npm package was checked."
+            exit 1
+          fi
+      - name: npm packages have a licence that fits a free tool
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-npm-licences.mjs
+
+  ci:
+    # The one check the rule for main requires. Keep its name.
+    name: ci
+    if: always()
+    needs: [changes, rust, msrv, examples, documents, dependencies]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, or was left out because the change cannot touch it
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          CODE: ${{ needs.changes.outputs.code }}
+          EXAMPLES: ${{ needs.changes.outputs.examples }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          bad=""
+          for job in changes rust msrv examples documents dependencies; do
+            result="$(jq -r --arg job "$job" '.[$job].result' <<< "$RESULTS")"
+            # msrv and examples may be left out, but only when the change is not code
+            # (msrv) or neither code nor an example (examples).
+            if [ "$result" = skipped ]; then
+              if [ "$job" = msrv ] && [ "$CODE" = false ]; then continue; fi
+              if [ "$job" = examples ] && [ "$EXAMPLES" = false ]; then continue; fi
+            fi
+            if [ "$result" != success ]; then
+              bad="$bad $job($result)"
+            fi
+          done
+          if [ -n "$bad" ]; then
+            echo "::error::Not passed:$bad. Open the job with that name on this page to see why."
+            exit 1
+          fi
+          echo "Every job passed."

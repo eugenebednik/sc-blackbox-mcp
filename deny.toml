@@ -1,0 +1,110 @@
+# The rules for the Rust crates this project depends on, checked by cargo-deny.
+#
+# CI runs it in the "dependencies" job of .github/workflows/ci.yml. To run it yourself:
+#
+#     cargo install --locked cargo-deny
+#     cargo deny check advisories bans licenses sources
+#
+# The same rule for the npm packages of the examples is in
+# scripts/ci/check-npm-licences.mjs.
+
+[graph]
+# Only what is built for a system the project is tested or released for.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+]
+all-features = true
+
+[advisories]
+# A crate with a known vulnerability fails the check, and so does a version its authors
+# withdrew. The way out is a newer version of the crate.
+#
+# Only if there is none, and the problem cannot reach this program, add the advisory here
+# with the reason and a date after which it is looked at again:
+#
+#     ignore = [
+#         { id = "RUSTSEC-0000-0000", reason = "why it cannot reach this program", expiry = "2027-03-01" },
+#     ]
+yanked = "deny"
+ignore = []
+
+[licenses]
+# This project must stay free to use and to pass on (section 2 of CIG's licence, in
+# sdk/sc-5.0.4/LICENSE), so a crate may come in only under a licence that allows that and
+# asks for no more than keeping its notice. These are the licences the crates use today.
+# Add one only after reading it.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+# CIG's four crates come under CIG's own licence, the "Star Citizen Developer Terms and
+# Licence". It is allowed for exactly these crates and for nothing else.
+[[licenses.exceptions]]
+crate = "sc-telemetry-client"
+allow = ["LicenseRef-StarCitizen-Developer-Terms"]
+
+[[licenses.exceptions]]
+crate = "sc-field-catalog"
+allow = ["LicenseRef-StarCitizen-Developer-Terms"]
+
+[[licenses.exceptions]]
+crate = "sc-telemetry-mock"
+allow = ["LicenseRef-StarCitizen-Developer-Terms"]
+
+[[licenses.exceptions]]
+crate = "sc-telemetry-proto"
+allow = ["LicenseRef-StarCitizen-Developer-Terms"]
+
+# CIG's crates name their licence as a file, not by a short name, so it is named here.
+# The hash is of the LICENSE file of SDK release sc-5.0.4. When a newer release changes
+# that file, this check fails: read the new licence, then put the hash that cargo-deny
+# prints in its place.
+[[licenses.clarify]]
+crate = "sc-telemetry-client"
+expression = "LicenseRef-StarCitizen-Developer-Terms"
+license-files = [{ path = "../../LICENSE", hash = 0x38faef66 }]
+
+[[licenses.clarify]]
+crate = "sc-field-catalog"
+expression = "LicenseRef-StarCitizen-Developer-Terms"
+license-files = [{ path = "../../LICENSE", hash = 0x38faef66 }]
+
+[[licenses.clarify]]
+crate = "sc-telemetry-mock"
+expression = "LicenseRef-StarCitizen-Developer-Terms"
+license-files = [{ path = "../../LICENSE", hash = 0x38faef66 }]
+
+[[licenses.clarify]]
+crate = "sc-telemetry-proto"
+expression = "LicenseRef-StarCitizen-Developer-Terms"
+license-files = [{ path = "../../LICENSE", hash = 0x38faef66 }]
+
+[bans]
+# Two versions of one crate in the build are common and harmless here.
+multiple-versions = "allow"
+# The program's only use of the network is the telemetry service it was told to connect
+# to. It sends nothing anywhere else and has no use for a client for web addresses. If one
+# of these crates shows up, a change brought it in: find out why before going on.
+deny = [
+    { crate = "reqwest", reason = "the program makes no web requests" },
+    { crate = "ureq", reason = "the program makes no web requests" },
+    { crate = "isahc", reason = "the program makes no web requests" },
+    { crate = "curl", reason = "the program makes no web requests" },
+    { crate = "attohttpc", reason = "the program makes no web requests" },
+    { crate = "minreq", reason = "the program makes no web requests" },
+]
+
+[sources]
+# Crates come from crates.io, and CIG's SDK from CIG's repository at a release tag.
+unknown-registry = "deny"
+unknown-git = "deny"
+required-git-spec = "tag"
+allow-git = ["https://github.com/cig-oss/starcitizen-sdk"]

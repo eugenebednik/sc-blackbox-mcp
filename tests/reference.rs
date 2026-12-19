@@ -1,0 +1,635 @@
+//! The reference tools, and the agreement between the copied schemas they answer from
+//! and the crate the server is built on.
+
+mod common;
+
+use common::Harness;
+use prost::Message as _;
+use prost_reflect::{DynamicMessage, Kind, MessageDescriptor, Value as ProtoValue};
+use sc_blackbox_mcp::telemetry::frames;
+use sc_telemetry_proto::v1::{
+    game_event::GameEventType, TelemetryStreamResponse, TriggerGameActionStatus,
+    VehicleComponentDeploymentState,
+};
+use serde_json::json;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_overview_says_what_is_there_and_what_is_switched_on() {
+    let mut harness = Harness::start().await;
+    let overview = harness.client.ok("sdk_overview", json!({})).await;
+
+    let apis = overview["apis"].as_array().expect("apis");
+    assert_eq!(apis.len(), 1);
+    assert_eq!(apis[0]["id"], "telemetry");
+    assert_eq!(apis[0]["sdk_release"], "sc-5.0.4");
+    assert_eq!(apis[0]["schema_packages"], json!(["sc.game.telemetry.v1"]));
+    assert_eq!(apis[0]["reference"]["calls"], 3);
+    assert_eq!(apis[0]["tools"].as_array().expect("tools").len(), 23);
+    assert_eq!(
+        overview["generic_tools"].as_array().expect("generic").len(),
+        5
+    );
+    // The guides that belong to no single API are listed, and the two that the server's
+    // instructions and rules name are among them.
+    let general: Vec<&str> = overview["general_guides"]
+        .as_array()
+        .expect("general guides")
+        .iter()
+        .filter_map(|id| id.as_str())
+        .collect();
+    assert_eq!(general.first(), Some(&"getting-started"), "{general:?}");
+    for named in ["building-apps", "licence-checklist"] {
+        assert!(general.contains(&named), "{named} is missing: {general:?}");
+    }
+
+    // A fresh install: no real game, no actions against one.
+    let switched_on = overview["switched_on"].to_string();
+    assert!(switched_on.contains("off"), "{switched_on}");
+    assert!(!switched_on.contains("on: "), "{switched_on}");
+    // It says what it is not.
+    let what = overview["what_it_is"].as_str().expect("what_it_is");
+    assert!(what.contains("Unofficial and independent"));
+    assert!(what.contains("Not for playing the game"));
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn search_finds_by_comment_and_describe_gives_the_exact_definition() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let found = client
+        .ok("sdk_reference_search", json!({"query": "landing gear"}))
+        .await;
+    assert_eq!(found["results"][0]["name"], "VehicleFlightState.gear");
+    assert_eq!(found["results"][0]["api"], "telemetry");
+
+    let nothing = client
+        .err("sdk_reference_search", json!({"query": "zzzqqq"}))
+        .await;
+    assert!(nothing["next"].as_str().unwrap().contains("one word"));
+
+    // A message: every field with number, type and presence.
+    let message = client
+        .ok("sdk_describe", json!({"name": "VehicleFlightInstruments"}))
+        .await;
+    let fields = message["fields"].as_array().expect("fields");
+    let altitude = fields
+        .iter()
+        .find(|field| field["name"] == "altitude")
+        .expect("altitude");
+    assert_eq!(altitude["presence"], true, "altitude can be absent");
+    let speed = fields
+        .iter()
+        .find(|field| field["name"] == "speed")
+        .expect("speed");
+    assert_eq!(speed["presence"], false, "speed cannot be absent");
+    assert!(speed["number"].is_u64() && speed["type"].is_string());
+
+    // An enum: every value, with the numbers the generated crate uses.
+    let statuses = client
+        .ok("sdk_describe", json!({"name": "TriggerGameActionStatus"}))
+        .await;
+    let values = statuses["values"].as_array().expect("values");
+    assert_eq!(values.len(), 8);
+    for value in values {
+        let name = value["name"].as_str().expect("name");
+        let generated = TriggerGameActionStatus::from_str_name(name)
+            .unwrap_or_else(|| panic!("the pinned crate has no status {name}"));
+        assert_eq!(value["number"], json!(generated as i32), "{name}");
+    }
+
+    // A call: all three, with the path a client in another language needs.
+    for (call, kind) in [
+        ("TelemetryStream", "server streaming"),
+        ("ListTriggerableActions", "unary"),
+        ("TriggerGameAction", "unary"),
+    ] {
+        let described = client.ok("sdk_describe", json!({"name": call})).await;
+        assert_eq!(described["type"], kind, "{call}");
+        assert_eq!(
+            described["grpc_path"],
+            format!("/sc.game.telemetry.v1.GameTelemetryService/{call}")
+        );
+    }
+
+    // A name that several items share is not guessed.
+    let ambiguous = client.err("sdk_describe", json!({"name": "state"})).await;
+    assert!(ambiguous["error"]
+        .as_str()
+        .unwrap()
+        .contains("VehicleFrame.state"));
+    let missing = client
+        .err("sdk_describe", json!({"name": "NoSuchThing"}))
+        .await;
+    assert!(missing["next"]
+        .as_str()
+        .unwrap()
+        .contains("sdk_reference_search"));
+
+    // A near miss names the closest names in the answer itself, and the next step points
+    // to them there: the answer has no other key.
+    let near = client.err("sdk_describe", json!({"name": "GMeter"})).await;
+    assert!(near["error"]
+        .as_str()
+        .unwrap()
+        .contains("The closest names are: VehicleFlightInstruments.g_meter"));
+    assert!(near["next"]
+        .as_str()
+        .unwrap()
+        .contains("these closest names"));
+    assert_eq!(near.as_object().unwrap().len(), 2, "{near}");
+
+    // A name from the SDK's crates is not in the schemas: the answer says where it is.
+    let crate_name = client
+        .err("sdk_describe", json!({"name": "ConnectionStatus"}))
+        .await;
+    let next = crate_name["next"].as_str().unwrap();
+    assert!(
+        next.contains("rust-crates#read-the-telemetry-stream"),
+        "{next}"
+    );
+    assert!(next.contains("telemetry_client_constants"), "{next}");
+    let backoff = client
+        .err("sdk_reference_search", json!({"query": "backoff"}))
+        .await;
+    assert!(backoff["next"]
+        .as_str()
+        .unwrap()
+        .contains("telemetry_client_constants"));
+
+    // An api that does not exist names the ones that do.
+    let wrong_api = client
+        .err("sdk_describe", json!({"name": "Gauge", "api": "economy"}))
+        .await;
+    assert!(wrong_api["next"].as_str().unwrap().contains("telemetry"));
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn describe_gives_one_field_one_value_of_an_enum_and_the_service() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    // A field: its number, type and presence, and the message it belongs to.
+    let altitude = client
+        .ok(
+            "sdk_describe",
+            json!({"name": "VehicleFlightInstruments.altitude"}),
+        )
+        .await;
+    assert_eq!(altitude["kind"], "field");
+    assert_eq!(altitude["message"], "VehicleFlightInstruments");
+    assert_eq!(altitude["presence"], true, "altitude can be absent");
+    assert!(altitude["number"].is_u64() && altitude["type"].is_string());
+    assert!(altitude["comment"]
+        .as_str()
+        .is_some_and(|comment| comment.contains("meters")));
+
+    // A field of an enum type lists the values; one of a message type points to it.
+    let gear = client
+        .ok("sdk_describe", json!({"name": "VehicleFlightState.gear"}))
+        .await;
+    assert_eq!(gear["is"], "enum");
+    assert_eq!(gear["type"], "VehicleComponentDeploymentState");
+    let values = gear["values"].as_array().expect("values");
+    for value in values {
+        let name = value["name"].as_str().expect("name");
+        let generated = VehicleComponentDeploymentState::from_str_name(name)
+            .unwrap_or_else(|| panic!("the pinned crate has no state {name}"));
+        assert_eq!(value["number"], json!(generated as i32), "{name}");
+    }
+    let state = client
+        .ok("sdk_describe", json!({"name": "VehicleFrame.state"}))
+        .await;
+    assert_eq!(state["is"], "message");
+    assert_eq!(
+        state["next"],
+        "Call sdk_describe with name \"VehicleState\" for the fields of its type."
+    );
+
+    // One value of an enum: its number, its comment and its enum. A short name finds it.
+    let limited = client
+        .ok(
+            "sdk_describe",
+            json!({"name": "TRIGGER_GAME_ACTION_STATUS_RATE_LIMITED"}),
+        )
+        .await;
+    assert_eq!(limited["kind"], "enum_value");
+    assert_eq!(limited["enum"], "TriggerGameActionStatus");
+    assert_eq!(
+        limited["number"],
+        json!(TriggerGameActionStatus::RateLimited as i32),
+        "the number is a number, as in the list of the enum's values: {limited}"
+    );
+    assert!(limited["comment"]
+        .as_str()
+        .is_some_and(|comment| comment.contains("Triggered too recently")));
+
+    // The service: its file, its comment and every call with its gRPC path.
+    let service = client
+        .ok("sdk_describe", json!({"name": "GameTelemetryService"}))
+        .await;
+    assert_eq!(service["kind"], "service");
+    assert_eq!(service["file"], "sc/game/telemetry/v1/api.proto");
+    assert!(service["comment"]
+        .as_str()
+        .is_some_and(|comment| comment.contains("authorization: Bearer <passphrase>")));
+    let mut calls: Vec<&str> = service["calls"]
+        .as_array()
+        .expect("calls")
+        .iter()
+        .map(|call| call["grpc_path"].as_str().expect("a path"))
+        .collect();
+    calls.sort_unstable();
+    assert_eq!(
+        calls,
+        [
+            "/sc.game.telemetry.v1.GameTelemetryService/ListTriggerableActions",
+            "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream",
+            "/sc.game.telemetry.v1.GameTelemetryService/TriggerGameAction",
+        ]
+    );
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn documents_are_served_unchanged_and_say_where_they_come_from() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let contents = client.ok("sdk_docs", json!({})).await;
+    let listed = contents.to_string();
+    for id in [
+        "telemetry-service",
+        "rust-crates",
+        "schemas",
+        "licence",
+        "notice",
+        "trademarks",
+        "api-proto",
+        "types-proto",
+    ] {
+        assert!(listed.contains(id), "the table of contents lists {id}");
+    }
+
+    let section = client
+        .text("sdk_docs", json!({"topic": "telemetry-service#passphrase"}))
+        .await;
+    assert!(section.starts_with("[CIG's SDK sc-5.0.4 | file docs/telemetry-service.md"));
+    // The section is the copy's own text, character for character.
+    let copy = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("sdk/sc-5.0.4/docs/telemetry-service.md"),
+    )
+    .expect("the copy");
+    let body = section
+        .split_once("\n\n")
+        .map(|(_, body)| body)
+        .expect("a header line, then the text");
+    assert!(body.contains("authorization: Bearer <passphrase>"));
+    assert!(
+        copy.contains(body.trim_end()),
+        "the section is cut out of the copy unchanged"
+    );
+
+    // The licence is there in full, in parts when it is long.
+    let licence = client.text("sdk_docs", json!({"topic": "licence"})).await;
+    assert!(licence.contains("Star Citizen Developer Terms"));
+
+    let unknown = client
+        .err("sdk_docs", json!({"topic": "nope-nothing"}))
+        .await;
+    assert!(unknown["next"]
+        .as_str()
+        .unwrap()
+        .contains("table of contents"));
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn guides_are_listed_and_served_from_the_guides_folder() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let list = client.ok("sdk_guide", json!({})).await;
+    let guides = list["guides"].as_array().expect("guides");
+    assert!(guides.iter().any(|guide| guide["id"] == "getting-started"));
+    for guide in guides {
+        assert!(guide["title"]
+            .as_str()
+            .is_some_and(|title| !title.is_empty()));
+    }
+
+    let guide = client
+        .text("sdk_guide", json!({"topic": "getting-started"}))
+        .await;
+    assert!(guide.starts_with("# Getting started"));
+    assert!(
+        !guide.contains("---\ntitle:"),
+        "the header is not part of the guide"
+    );
+
+    let unknown = client
+        .err("sdk_guide", json!({"topic": "no-such-guide"}))
+        .await;
+    assert!(unknown["next"]
+        .as_str()
+        .unwrap()
+        .contains("getting-started"));
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_long_guide_comes_in_parts_that_add_up_to_the_whole_guide() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    // The guide every agent reads first is longer than one part.
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("guides/general/building-apps.md"),
+    )
+    .expect("the guide");
+    let whole = sc_blackbox_mcp::api::Guide::parse("general", "building-apps", &source).text;
+    let mut read = String::new();
+    let mut part = 1;
+    loop {
+        let text = client
+            .text("sdk_guide", json!({"topic": "building-apps", "part": part}))
+            .await;
+        let cut = format!(
+            "\n\n[Cut here. Call sdk_guide again with the same topic and part {} for the rest.]",
+            part + 1
+        );
+        match text.strip_suffix(&cut) {
+            Some(this_part) => read.push_str(this_part),
+            None => {
+                read.push_str(&text);
+                break;
+            }
+        }
+        part += 1;
+        assert!(part < 10, "the guide never ends");
+    }
+    assert!(part > 1, "the guide is long enough to come in parts");
+    assert_eq!(
+        read, whole,
+        "the parts are the guide, nothing lost, nothing twice"
+    );
+
+    // A part after the last is refused, for a guide and for a document.
+    let past = client
+        .err(
+            "sdk_guide",
+            json!({"topic": "building-apps", "part": part + 1}),
+        )
+        .await;
+    assert_eq!(
+        past["error"],
+        format!("This guide has no part {}.", part + 1)
+    );
+    assert_eq!(past["next"], "Call sdk_guide again with `part` set to 1.");
+    let past = client
+        .err("sdk_docs", json!({"topic": "notice", "part": 2}))
+        .await;
+    assert_eq!(past["error"], "This text has no part 2.");
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_topic_that_names_no_single_section_says_which_ones_it_may_be() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    // Two documents have a section of that name: both are named, as topics to call.
+    let two = client.err("sdk_docs", json!({"topic": "passphrase"})).await;
+    assert_eq!(
+        two["error"],
+        "\"passphrase\" matches 2 sections: telemetry-service#passphrase, rust-crates#passphrase."
+    );
+    assert_eq!(
+        two["next"],
+        "Call sdk_docs again with one of these as the topic."
+    );
+    let chosen = client
+        .text("sdk_docs", json!({"topic": "rust-crates#passphrase"}))
+        .await;
+    assert!(chosen
+        .starts_with("[CIG's SDK sc-5.0.4 | file docs/rust-crates.md | section \"Passphrase\""));
+
+    // No heading has the word, but some sections hold it in their text.
+    let mentioned = client.err("sdk_docs", json!({"topic": "bearer"})).await;
+    let error = mentioned["error"].as_str().expect("error");
+    assert!(
+        error.starts_with("No heading is called \"bearer\", but these sections mention it: "),
+        "{error}"
+    );
+    assert!(error.contains("telemetry-service#passphrase"), "{error}");
+
+    // Part of a heading is enough when only one heading has it.
+    let capture = client.text("sdk_docs", json!({"topic": "capture"})).await;
+    assert!(
+        capture.contains("| section \"Capture files\" |"),
+        "{capture}"
+    );
+
+    // A document that does not exist, before the #.
+    let nowhere = client
+        .err("sdk_docs", json!({"topic": "no-such-document#passphrase"}))
+        .await;
+    assert_eq!(
+        nowhere["error"],
+        "There is no SDK document named \"no-such-document#passphrase\"."
+    );
+    assert!(nowhere["next"]
+        .as_str()
+        .unwrap()
+        .contains("table of contents"));
+    harness.shut_down().await;
+}
+
+/// Fills every field of a message with a value that is not its default.
+fn filled(descriptor: &MessageDescriptor, depth: usize) -> DynamicMessage {
+    let mut message = DynamicMessage::new(descriptor.clone());
+    for field in descriptor.fields() {
+        let single = match field.kind() {
+            Kind::Double => ProtoValue::F64(1.5),
+            Kind::Float => ProtoValue::F32(2.5),
+            Kind::Int32 | Kind::Sint32 | Kind::Sfixed32 => ProtoValue::I32(7),
+            Kind::Int64 | Kind::Sint64 | Kind::Sfixed64 => ProtoValue::I64(8),
+            Kind::Uint32 | Kind::Fixed32 => ProtoValue::U32(9),
+            Kind::Uint64 | Kind::Fixed64 => ProtoValue::U64(10),
+            Kind::Bool => ProtoValue::Bool(true),
+            Kind::String => ProtoValue::String("made up".to_owned()),
+            Kind::Bytes => ProtoValue::Bytes(vec![1u8, 2].into()),
+            Kind::Enum(enumeration) => ProtoValue::EnumNumber(
+                enumeration
+                    .values()
+                    .map(|value| value.number())
+                    .max()
+                    .expect("an enum has values"),
+            ),
+            Kind::Message(inner) => {
+                assert!(depth < 12, "the schemas do not nest this deep");
+                ProtoValue::Message(filled(&inner, depth + 1))
+            }
+        };
+        assert!(
+            !field.is_map(),
+            "the schemas have no maps; extend this test when they do"
+        );
+        let value = if field.is_list() {
+            ProtoValue::List(vec![single])
+        } else {
+            single
+        };
+        message.set_field(&field, value);
+    }
+    message
+}
+
+#[test]
+fn the_copied_schemas_and_the_pinned_crate_describe_the_same_messages() {
+    // A frame with every field of the copied schemas set...
+    let descriptor = frames::frame_descriptor();
+    let from_copies = filled(&descriptor, 0);
+    let bytes = from_copies.encode_to_vec();
+
+    // ...read by the types the pinned crate generated, and written again...
+    let typed = TelemetryStreamResponse::decode(bytes.as_slice())
+        .expect("the pinned crate reads what the copied schemas describe");
+    let again = DynamicMessage::decode(descriptor, typed.encode_to_vec().as_slice())
+        .expect("the copied schemas read what the pinned crate writes");
+
+    // ...loses nothing. A field the pinned crate does not know would be dropped on the
+    // way, and a field with another type or number would come back changed.
+    assert_eq!(from_copies, again);
+
+    // And the other way round: nothing the crate writes is unknown to the copies.
+    let json = frames::to_json(&typed);
+    let back = frames::from_json(&json).expect("the JSON form is read back");
+    assert_eq!(back, typed);
+}
+
+#[test]
+fn enum_names_and_numbers_agree_with_the_pinned_crate() {
+    let pool = frames::pool();
+    let check = |full_name: &str, lookup: &dyn Fn(&str) -> Option<i32>| {
+        let enumeration = pool
+            .get_enum_by_name(full_name)
+            .unwrap_or_else(|| panic!("the copied schemas have {full_name}"));
+        for value in enumeration.values() {
+            assert_eq!(
+                lookup(value.name()),
+                Some(value.number()),
+                "{full_name}.{}",
+                value.name()
+            );
+        }
+    };
+    check("sc.game.telemetry.v1.TriggerGameActionStatus", &|name| {
+        TriggerGameActionStatus::from_str_name(name).map(|value| value as i32)
+    });
+    check("sc.game.telemetry.v1.GameEvent.GameEventType", &|name| {
+        GameEventType::from_str_name(name).map(|value| value as i32)
+    });
+    check(
+        "sc.game.telemetry.v1.VehicleComponentDeploymentState",
+        &|name| VehicleComponentDeploymentState::from_str_name(name).map(|value| value as i32),
+    );
+}
+
+fn copied_files(folder: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(folder).expect("a folder") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            copied_files(&path, found);
+        } else {
+            found.push(path);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_copied_sdk_file_is_a_document_the_tools_serve_whole() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sdk/sc-5.0.4");
+    let mut files = Vec::new();
+    copied_files(&root, &mut files);
+    // PROVENANCE.md is this project's own record of what was copied; all else is CIG's.
+    files.retain(|file| file.file_name().is_some_and(|name| name != "PROVENANCE.md"));
+    assert_eq!(files.len(), 11);
+
+    let documents = sc_blackbox_mcp::telemetry::documents();
+    assert_eq!(documents.len(), files.len(), "one document for each copy");
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    let contents = client.ok("sdk_docs", json!({})).await.to_string();
+
+    for file in &files {
+        let relative = file
+            .strip_prefix(&root)
+            .expect("inside the folder")
+            .to_str()
+            .expect("a UTF-8 path")
+            .replace('\\', "/");
+        let on_disk = std::fs::read_to_string(file).expect("the copy");
+        let document = documents
+            .iter()
+            .find(|document| relative.ends_with(document.path.as_str()))
+            .unwrap_or_else(|| panic!("no document serves {relative}"));
+        assert_eq!(document.text, on_disk, "{relative} is served unchanged");
+        assert!(
+            contents.contains(&format!("\"{}\"", document.id)),
+            "the table of contents lists {}",
+            document.id
+        );
+
+        // Read it through the tool, part by part: together the parts are the whole file.
+        let mut served = String::new();
+        let mut part = 1;
+        loop {
+            let text = client
+                .text("sdk_docs", json!({"topic": document.id, "part": part}))
+                .await;
+            let (header, body) = text
+                .split_once("\n\n")
+                .expect("a header line, then the text");
+            assert!(header.contains("CIG's SDK sc-5.0.4"), "{header}");
+            assert!(header.contains(document.path.as_str()), "{header}");
+            // A part that is not the last ends with the tool's own line that says how to
+            // get the next one. It stands in brackets and is no text of the document.
+            let (body, marker) = match body.rsplit_once("\n[Cut here.") {
+                Some((body, marker)) => (body, Some(marker)),
+                None => (body, None),
+            };
+            if let Some(marker) = marker {
+                assert!(marker.contains(&format!("part {}", part + 1)), "{marker}");
+            }
+            served.push_str(body);
+            served.push('\n');
+            if !header.contains(&format!("part {part} of")) {
+                break;
+            }
+            let of: usize = header
+                .split(&format!("part {part} of "))
+                .nth(1)
+                .and_then(|rest| {
+                    rest.split(|c: char| !c.is_ascii_digit())
+                        .next()
+                        .and_then(|number| number.parse().ok())
+                })
+                .unwrap_or_else(|| panic!("no part count in {header}"));
+            if part >= of {
+                break;
+            }
+            part += 1;
+        }
+        let squeeze = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            squeeze(&served),
+            squeeze(&on_disk),
+            "{relative}: the parts together are the file, word for word"
+        );
+    }
+    harness.shut_down().await;
+}

@@ -1,0 +1,59 @@
+# Updates of what the project depends on: one pull request a month for each kind
+# (Rust crates, GitHub Actions, npm packages), with every update of that kind in it.
+# Dependabot opens them on the first day of the month.
+#
+# "cooldown" makes it wait until a new version has been out for a week, so that a release
+# that is withdrawn again in its first days never gets here.
+
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      rust-crates:
+        patterns: ["*"]
+    ignore:
+      # CIG's SDK is moved to a new release by hand, together with the copied files in
+      # sdk/ and everything written about them. The guide "updating-the-sdk" says how, and
+      # the workflow sdk-watch opens an issue when CIG releases a new version.
+      - dependency-name: "sc-telemetry-client"
+      - dependency-name: "sc-field-catalog"
+      - dependency-name: "sc-telemetry-mock"
+      - dependency-name: "sc-telemetry-proto"
+      # sysinfo 0.39 and later need Rust 1.95, newer than the minimum this project states
+      # (rust-version in Cargo.toml). Take this out when that minimum is 1.95 or more.
+      - dependency-name: "sysinfo"
+        versions: [">=0.39"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directories:
+      - /examples/*
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-packages:
+        patterns: ["*"]
+    ignore:
+      # @types/node describes one major version of Node, and its major number is that
+      # version. It stays at the version CI runs the examples with (node-version in
+      # .github/workflows/ci.yml), so that the type check knows only what that Node has.
+      # Raise both together, by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ship dashboard">
+  <!-- This project's own mark: a gauge. Drawn for this example; not artwork of the game. -->
+  <rect width="512" height="512" fill="#17212c"/>
+  <path d="M143 369a160 160 0 1 1 226 0" fill="none" stroke="#263648" stroke-width="46" stroke-linecap="round"/>
+  <path d="M143 369a160 160 0 0 1 169-263" fill="none" stroke="#f3ebdd" stroke-width="46" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="30" fill="#f5b94a"/>
+</svg>

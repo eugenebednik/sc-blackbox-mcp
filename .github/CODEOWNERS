@@ -1,0 +1,3 @@
+# Who is asked to review a pull request. One line covers every file: the maintainer.
+# CONTRIBUTING.md, under "Who decides", says what that means.
+* @eugenebednik

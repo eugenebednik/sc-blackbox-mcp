@@ -1,0 +1,3 @@
+# The copies of CIG's SDK files inside the skill must stay byte for byte as released: no
+# line-ending conversion. The same rule as for sdk/ in the .gitattributes at the top.
+sc-blackbox/references/sdk/** -text

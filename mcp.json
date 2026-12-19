@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "sc-blackbox": {
+      "type": "stdio",
+      "command": "sc-blackbox-mcp",
+      "args": []
+    }
+  }
+}

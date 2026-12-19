@@ -1,0 +1,8 @@
+sc-blackbox-mcp-windows-x86_64.zip
+sc-blackbox-mcp-macos-arm64.tar.gz
+sc-blackbox-mcp-macos-x86_64.tar.gz
+sc-blackbox-mcp-linux-x86_64.tar.gz
+sc-blackbox-skill.zip
+sc-blackbox-mcp.cdx.json
+coverage.json
+SHA256SUMS

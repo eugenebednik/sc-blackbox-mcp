@@ -1,0 +1,15 @@
+# What the page "New issue" offers beside the four forms and the checklist for a new SDK
+# release in this folder.
+# An issue without a form is switched off, so that every report has what is needed to act
+# on it, and so that everybody passes the reminder about passphrases and captures.
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem in SC Blackbox
+    url: https://github.com/eugenebednik/sc-blackbox-mcp/security/advisories/new
+    about: Report it privately here, never in an issue. Only you and the maintainer can read it.
+  - name: Weakness in the game or in CIG's SDK
+    url: https://github.com/cig-oss/starcitizen-sdk/blob/main/SECURITY.md
+    about: That goes to CIG, not to this project. CIG's page has the address. Do not describe it here.
+  - name: Bug or wish for CIG's SDK itself
+    url: https://github.com/cig-oss/starcitizen-sdk/issues
+    about: This project is unofficial and cannot change the SDK or the game. CIG takes these in its own repository.

@@ -1,0 +1,3 @@
+# The built site is kept byte for byte: it holds copies of the skill, CIG's files among
+# them, and CI compares it with what the build script makes.
+dist/** -text linguist-generated

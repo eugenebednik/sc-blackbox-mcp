@@ -1,0 +1,491 @@
+# Install SC Blackbox
+
+SC Blackbox is one program. It has no installer and needs nothing else on your computer.
+Installing it means two things: putting the program on your computer, and telling your agent
+where it is. Your agent is the AI coding assistant you type your requests into, such as
+Claude Code, Codex or Cursor.
+
+## The short way: ask your agent
+
+Say this to your agent:
+
+> Install SC Blackbox for me. Follow the instructions at https://blackbox.development.sc
+
+The agent reads that page and works through its steps. The same steps are in
+[install-for-agents.md](install-for-agents.md).
+
+1. It finds out which system you have and whether the program is already there.
+2. It asks you: "May I download the program sc-blackbox-mcp from its Releases page on
+   GitHub, check it against the published checksum, and put it into the folder
+   `.local/bin` of your home folder?" After your yes it does that. If the checksum does not
+   match, it deletes the file and stops.
+3. It tells you which entry it will add to its own configuration, and where. After your
+   yes it adds it. The entry lets the agent start the program when it needs it.
+4. It starts the program once and counts its tools. There are 28.
+5. It writes the skill into its skills folder. The skill is a folder of instructions that
+   tells the agent how to build an app with the program.
+6. It tells you what it changed, how to undo it, and what to say next.
+
+Nothing in the installation needs a password, an account, a payment or your game's
+passphrase. The instructions tell the agent never to ask for the passphrase. If your agent
+asks you for one of those, say no.
+
+When it is done, start a new session in your agent, then go on with [usage.md](usage.md).
+
+No agent was run through these steps while this page was written.
+
+The rest of this page is for doing it by hand.
+
+## By hand
+
+Pick your system and follow its list. Then go to [Add it to your agent](#add-it-to-your-agent).
+
+The lists use the ready-made program from the Releases page:
+<https://github.com/eugenebednik/sc-blackbox-mcp/releases/latest>. You need no developer
+tools for it. If you would rather build the program yourself, see
+[Build it from source](#build-it-from-source).
+
+The program is not signed: it carries no certificate that tells Windows or macOS who made
+it. So your system may warn you, and each list says what to do then. What tells you that
+your download is the file this project published is the checksum: a number worked out from
+the file, which you compare with the published one. Do that step before anything else.
+[Check your download](#check-your-download) says what it proves, and how to check also
+where the file was built.
+
+### Windows
+
+These steps were written on a Mac and were not tried on Windows.
+
+1. Open the Releases page and download two files into your Downloads folder:
+   `sc-blackbox-mcp-windows-x86_64.zip` and `SHA256SUMS`.
+
+2. Open PowerShell: press the Windows key, type `powershell`, press Enter.
+
+3. Check the download. Type these three lines:
+
+   ```powershell
+   cd $HOME\Downloads
+   (Get-FileHash .\sc-blackbox-mcp-windows-x86_64.zip -Algorithm SHA256).Hash.ToLower()
+   Select-String "sc-blackbox-mcp-windows-x86_64.zip" .\SHA256SUMS
+   ```
+
+   The second line prints 64 letters and digits. The third prints the line of the list that
+   belongs to your file. It worked if the same 64 letters and digits are in both. If they
+   differ, delete the zip file and download it again. If they still differ, do not use the
+   file, and tell us at <https://github.com/eugenebednik/sc-blackbox-mcp/issues>.
+
+   To check also where the file was built, see [Check your download](#check-your-download).
+
+4. Unpack the archive and put the program into the folder `.local\bin` of your home
+   folder:
+
+   ```powershell
+   Expand-Archive .\sc-blackbox-mcp-windows-x86_64.zip -DestinationPath .\sc-blackbox-mcp
+   New-Item -ItemType Directory -Force "$HOME\.local\bin"
+   Move-Item .\sc-blackbox-mcp\sc-blackbox-mcp.exe "$HOME\.local\bin\sc-blackbox-mcp.exe"
+   ```
+
+   The program is now `C:\Users\<you>\.local\bin\sc-blackbox-mcp.exe`.
+
+5. Let Windows find the program by its name. This adds the folder to the `Path` of your
+   user account:
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$HOME\.local\bin", "User")
+   ```
+
+   Close PowerShell and open it again. A window that was already open does not see the
+   change.
+
+6. See that it runs:
+
+   ```powershell
+   sc-blackbox-mcp --version
+   ```
+
+   ```
+   sc-blackbox-mcp 0.1.0
+   ```
+
+   The number is that of the release you downloaded.
+
+   Because the program is not signed, Windows may stop it here:
+
+   - A blue window headed "Windows protected your PC": click **More info**, then **Run
+     anyway**.
+   - A message that the file is blocked: type
+     `Unblock-File "$HOME\.local\bin\sc-blackbox-mcp.exe"` and try again.
+   - If Smart App Control is switched on in Windows 11, it refuses programs it does not
+     know and offers no "Run anyway". Then this program cannot run on that PC until the
+     releases are signed.
+
+   If PowerShell says that `sc-blackbox-mcp` is not recognized, you are in a window that
+   was open before step 5. Open a new one.
+
+7. Let the program check itself:
+
+   ```powershell
+   sc-blackbox-mcp doctor
+   ```
+
+   It prints about a dozen lines. It worked if one of them is
+
+   ```
+   [ok]   Fake game: started, connected, listed actions and read 3 frames.
+   ```
+
+   and the last one starts with `Result: the server works with the fake game.` The lines
+   marked `[info]` are about your own game, which you have not set up. They need nothing
+   from you.
+
+### macOS
+
+These steps were tried on macOS 27 on a Mac with Apple silicon, with a program built from
+source and an archive packed from it, because there was no release yet when this page was
+written.
+
+1. Find out which file is yours. Open Terminal (press Command and Space, type `terminal`,
+   press Enter) and type:
+
+   ```
+   uname -m
+   ```
+
+   `arm64` means a Mac with Apple silicon: your file is `sc-blackbox-mcp-macos-arm64.tar.gz`.
+   `x86_64` means a Mac with an Intel processor: your file is
+   `sc-blackbox-mcp-macos-x86_64.tar.gz`. The steps below use the first name. With an Intel
+   Mac, type the second name instead.
+
+2. Open the Releases page and download two files into your Downloads folder: your file from
+   step 1 and `SHA256SUMS`.
+
+3. Check the download:
+
+   ```
+   cd ~/Downloads
+   shasum -a 256 -c SHA256SUMS --ignore-missing
+   ```
+
+   ```
+   sc-blackbox-mcp-macos-arm64.tar.gz: OK
+   ```
+
+   If it says `FAILED` instead, with a line `shasum: WARNING: 1 computed checksum did NOT
+   match`, delete the archive and download it again. If it fails again, do not use the
+   file, and tell us at <https://github.com/eugenebednik/sc-blackbox-mcp/issues>.
+
+   If it prints only the line `shasum: SHA256SUMS: no file was verified`, no file in your
+   Downloads folder has exactly the name from step 1. Type `ls sc-blackbox*` to see what is
+   there. Another name, such as one with `(1)` in it, or a folder in the archive's place,
+   means that your browser renamed or unpacked the download. Delete what is there and fetch
+   the archive in Terminal, which does neither. Then check again.
+
+   ```
+   curl -fLO https://github.com/eugenebednik/sc-blackbox-mcp/releases/latest/download/sc-blackbox-mcp-macos-arm64.tar.gz
+   ```
+
+   That line could not be tried before the first release.
+
+   To check also where the file was built, see [Check your download](#check-your-download).
+
+4. Put the program into a folder of your user account:
+
+   ```
+   mkdir -p ~/.local/bin
+   tar -xzf sc-blackbox-mcp-macos-arm64.tar.gz -C ~/.local/bin sc-blackbox-mcp
+   ```
+
+   Neither line prints anything. The program is now `~/.local/bin/sc-blackbox-mcp`.
+
+5. Take the download mark off the program:
+
+   ```
+   xattr -d com.apple.quarantine ~/.local/bin/sc-blackbox-mcp
+   ```
+
+   It prints nothing. If it says `No such xattr: com.apple.quarantine`, there was no mark,
+   and that is fine too.
+
+   Why: macOS marks every file a browser downloads, and `tar` passes the mark on to what it
+   unpacks. A marked program is checked for an Apple developer signature when it starts.
+   This program has none, so macOS would refuse it. Taking the mark off skips that check for
+   this one file. Step 3 is the check that counts.
+
+   If you start the program with the mark still on, macOS shows a window saying that it
+   could not verify the program, with no button to open it. Close the window and run the
+   line above. That window was not brought up while writing this page.
+
+6. See that it runs:
+
+   ```
+   sc-blackbox-mcp --version
+   ```
+
+   ```
+   sc-blackbox-mcp 0.1.0
+   ```
+
+   The number is that of the release you downloaded.
+
+   If it says `zsh: command not found: sc-blackbox-mcp`, your Terminal does not look into
+   `~/.local/bin` yet. Type this line, then close the Terminal window, open a new one and
+   try again:
+
+   ```
+   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+   ```
+
+7. Let the program check itself:
+
+   ```
+   sc-blackbox-mcp doctor
+   ```
+
+   ```
+   sc-blackbox-mcp 0.1.0 for aarch64-apple-darwin (SDK release sc-5.0.4)
+   This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.
+
+   [ok]   Fake game: started, connected, listed actions and read 3 frames.
+   [info] Passphrase: SC_BLACKBOX_TELEMETRY_PASSPHRASE is not set (that is fine).
+   [info] Passphrase: the game's own profile is not chosen as the source. `sc-blackbox-mcp setup` offers it when it finds the game.
+   [info] Passphrase: none is stored in the macOS Keychain.
+          Next, only if you want to use a real game: run `sc-blackbox-mcp setup`.
+   [info] Passphrase in use: none.
+   [info] Confirmation window (used only with --live-actions): a dialog of macOS (osascript, display dialog) with Cancel as the default button.
+   [info] Game: not asked. No game was contacted and the passphrase was sent nowhere.
+          To ask your game whether it accepts the passphrase, run in a terminal you opened yourself: sc-blackbox-mcp doctor --game
+
+   Result: the server works with the fake game. For a real game, run `sc-blackbox-mcp setup` once and start the server with --live.
+   ```
+
+   It worked if the line about the fake game starts with `[ok]`. The fake game is a
+   stand-in for the game that sends made-up data, and it is all you need to build and test
+   an app. The lines marked `[info]` are about your own game, which you have not set up.
+   They need nothing from you.
+
+### Linux
+
+These steps were not tried: this page was written on a Mac.
+
+1. Open the Releases page and download two files into your Downloads folder:
+   `sc-blackbox-mcp-linux-x86_64.tar.gz` and `SHA256SUMS`.
+
+2. Open a terminal and check the download:
+
+   ```
+   cd ~/Downloads
+   sha256sum -c SHA256SUMS --ignore-missing
+   ```
+
+   It worked if it prints `sc-blackbox-mcp-linux-x86_64.tar.gz: OK`. If it says `FAILED`,
+   delete the archive and download it again. If it fails again, do not use the file, and
+   tell us at <https://github.com/eugenebednik/sc-blackbox-mcp/issues>.
+
+   To check also where the file was built, see [Check your download](#check-your-download).
+
+3. Put the program into a folder of your user account:
+
+   ```
+   mkdir -p ~/.local/bin
+   tar -xzf sc-blackbox-mcp-linux-x86_64.tar.gz -C ~/.local/bin sc-blackbox-mcp
+   ```
+
+4. See that it runs:
+
+   ```
+   sc-blackbox-mcp --version
+   ```
+
+   ```
+   sc-blackbox-mcp 0.1.0
+   ```
+
+   The number is that of the release you downloaded.
+
+   If the shell says that the command is not found, it does not look into `~/.local/bin`
+   yet. Many systems add that folder when you next log in, so log out and in again. If that
+   does not help, add the line `export PATH="$HOME/.local/bin:$PATH"` to the file
+   `~/.profile` and log in again.
+
+5. Let the program check itself:
+
+   ```
+   sc-blackbox-mcp doctor
+   ```
+
+   It prints about a dozen lines. It worked if one of them is
+
+   ```
+   [ok]   Fake game: started, connected, listed actions and read 3 frames.
+   ```
+
+   and the last one starts with `Result: the server works with the fake game.`
+
+### Check your download
+
+The list for your system checks the download against `SHA256SUMS`. This part says what that
+check proves, and how to check one more thing: where the file was built.
+
+**The checksum.** `SHA256SUMS` holds the SHA-256 checksum of each file of the release: 64
+letters and digits worked out from the file. A file that differs in a single byte has
+another checksum. With `SHA256SUMS` in the same folder as your download:
+
+- macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`
+- Linux: `sha256sum -c SHA256SUMS --ignore-missing`
+- Windows, in PowerShell, with the name of your file in place of `FILE`:
+
+  ```powershell
+  (Get-FileHash .\FILE -Algorithm SHA256).Hash.ToLower()
+  Select-String "FILE" .\SHA256SUMS
+  ```
+
+On macOS and Linux it worked if the line of your file ends in `OK`. On Windows it worked if
+both lines show the same 64 letters and digits. If not, delete the file and download it
+again. If it fails again, do not use it, and tell us at
+<https://github.com/eugenebednik/sc-blackbox-mcp/issues>.
+
+The checksum proves that your file is the one in the list. It cannot prove who made the
+list: both come from the same page.
+
+**Where it was built.** Each file of a release also has a build provenance attestation: a
+record, signed through GitHub while the file was built, that names the repository, the
+workflow and the commit it was built from. The GitHub CLI checks it. Install the GitHub CLI
+from <https://cli.github.com>, sign in once with `gh auth login`, and type, in the folder
+of your download and with the name of your file in place of `FILE`:
+
+```
+gh attestation verify FILE --repo eugenebednik/sc-blackbox-mcp
+```
+
+It worked if it prints `✓ Verification succeeded!`, and the lines below it name the
+workflow `.github/workflows/release.yml` of `eugenebednik/sc-blackbox-mcp`. If it prints
+`Error: no attestations found`, or any other error, this project's release did not build
+that file: do not use it, and tell us at
+<https://github.com/eugenebednik/sc-blackbox-mcp/issues>.
+
+This could not be tried with a file of this project: there has been no release yet. The two
+answers quoted above are what the command printed for a file of another project that has
+attestations, and for a file that has none.
+
+### Build it from source
+
+This is the other way to get the program, for any system. You need:
+
+- Rust 1.89 or newer. `rustc --version` prints your version, for example
+  `rustc 1.100.1 (20ddd0171 2026-11-25)`.
+- The Protocol Buffers compiler, `protoc`, where your shell finds it. `protoc --version`
+  prints, for example, `libprotoc 37.0`.
+- Git.
+
+Then:
+
+```
+git clone https://github.com/eugenebednik/sc-blackbox-mcp
+cd sc-blackbox-mcp
+cargo install --path . --locked --root "$HOME/.local"
+```
+
+The build downloads the Rust packages it needs from crates.io and CIG's SDK from GitHub, so
+it needs the internet. It worked if one of its last lines starts with `Installed package`.
+A line may follow that warns you to add the folder to your `PATH`. The step "See that it
+runs" takes care of that. The program is then `~/.local/bin/sc-blackbox-mcp`, on Windows
+`C:\Users\<you>\.local\bin\sc-blackbox-mcp.exe`: the same place as in the lists above. A
+program you built yourself has no download mark.
+
+Go on in the list for your system at the step "See that it runs". On Windows, do the step
+before it too, which adds the folder to your `Path`.
+
+The build was tried on macOS, with the `--root` folder set to a scratch folder. It was not
+tried on Windows or Linux.
+
+## Add it to your agent
+
+MCP, the Model Context Protocol, is the way an agent uses helper programs such as this one.
+You never start the program yourself: once it is in the agent's configuration, the agent
+starts it when it needs it.
+
+Choose your agent. Its page says how to add the program, how to see that the agent found
+it, how to add the skill, and how to take both out again.
+
+- [Claude Code](agents/claude-code.md)
+- [Claude Desktop](agents/claude-desktop.md)
+- [Codex](agents/codex.md)
+- [Cursor](agents/cursor.md)
+- [VS Code with GitHub Copilot](agents/vscode-copilot.md)
+- [Gemini CLI](agents/gemini-cli.md)
+- [Windsurf](agents/windsurf.md)
+- [Cline](agents/cline.md)
+- [Zed](agents/zed.md)
+- [goose](agents/goose.md)
+- [JetBrains IDEs, with AI Assistant or Junie](agents/jetbrains.md)
+- [Any other agent that can use MCP servers](agents/other.md)
+
+Then go on with [usage.md](usage.md).
+
+## Update
+
+The program never looks for a new version by itself. New versions are on the Releases
+page.
+
+1. Close your agent. On Windows a program that is running cannot be replaced.
+2. Do the list for your system again, from the download to `sc-blackbox-mcp --version`. The
+   new program replaces the old one. On Windows, delete the folder `sc-blackbox-mcp` in
+   your Downloads folder first, and add ` -Force` to the end of the `Move-Item` line so
+   that it may replace the old program.
+3. `sc-blackbox-mcp --version` now prints the new number.
+4. Bring the skill up to date: run the line that adds the skill, from your agent's page,
+   once more. It says which files differ. Run it again with ` --replace` at the end to
+   write the new ones.
+5. Start your agent again.
+
+If you built from source: `git pull` in the folder you cloned, then the `cargo install`
+line again.
+
+## Remove everything
+
+1. Remove what the program stored. Do this first, while the program is still there:
+
+   ```
+   sc-blackbox-mcp setup --forget
+   ```
+
+   It removes your game's passphrase from your system's key store and deletes the
+   program's settings file. If you never ran `sc-blackbox-mcp setup`, it answers, on a Mac:
+
+   ```
+   No passphrase was stored in the macOS Keychain, and the game's profile was not chosen. Nothing to remove.
+   ```
+
+2. Take the program and the skill out of your agent: see "Remove it again" on
+   [your agent's page](#add-it-to-your-agent).
+
+3. Delete the program.
+
+   - Windows, in PowerShell: `Remove-Item "$HOME\.local\bin\sc-blackbox-mcp.exe"`
+   - macOS and Linux: `rm ~/.local/bin/sc-blackbox-mcp`
+   - Built from source: `cargo uninstall --root "$HOME/.local" sc-blackbox-mcp`, then delete
+     the folder you cloned.
+
+4. If you set the environment variable `SC_BLACKBOX_TELEMETRY_PASSPHRASE` yourself, remove
+   it where you set it.
+
+5. Capture files, which are recordings of telemetry that you asked for, are where you had
+   them written. The program keeps no list of them. Delete them yourself.
+
+6. If you switched telemetry on in the game only for this, switch it off: in the game,
+   Options > Comms, FOIP, VR & Head Tracking, set **Game Telemetry** to **No**.
+
+The program writes nothing else to your computer: no log files, no cache.
+
+## What was tried
+
+This page was written on 2026-12-18, before the first release, on a Mac.
+
+- Tried on macOS: the checksum check, with a stand-in list; unpacking; the download mark
+  and taking it off; `--version`; `doctor`; the build from source; writing the skill into
+  a scratch folder, and again with `--replace`; `gh attestation verify` with a file of
+  another project.
+- Not tried: anything on Windows or Linux, a download from the Releases page, the check of
+  an attestation of this project, the windows that Windows and macOS show for an unsigned
+  program, and `setup --forget` with a real key store. Its answer above was printed in a
+  test that puts a stand-in in the key store's place.

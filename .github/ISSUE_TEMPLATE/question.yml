@@ -1,0 +1,22 @@
+name: Question
+description: How to use the server, the skill or the examples, or what the program does with your data.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Never paste a passphrase here, and never paste or attach a capture or a log of a real game.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you want to know, and what you want to do with the answer.
+    validations:
+      required: true
+  - type: textarea
+    id: read
+    attributes:
+      label: What you have read or tried
+      description: The pages you looked at, and what you tried. Then nobody sends you back to them.
+    validations:
+      required: false

@@ -1,0 +1,1054 @@
+//! Every telemetry tool, called through the MCP protocol against the built-in fake game.
+//!
+//! The fake game is CIG's own mock server from the SDK, so these tests also show that the
+//! server uses the SDK's mock, client, field catalog and capture format as they are.
+
+mod common;
+
+use common::Harness;
+use sc_telemetry_mock::capture;
+use serde_json::{json, Value};
+
+fn path_text(path: &std::path::Path) -> String {
+    path.to_str().expect("a UTF-8 path").to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn start_connect_read_and_stop() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    // Nothing runs at first, and the tools say what to do.
+    let status = client.ok("telemetry_status", json!({})).await;
+    assert_eq!(status["status"], "not_connected");
+    let no_mock = client.err("telemetry_connect", json!({})).await;
+    assert!(no_mock["next"]
+        .as_str()
+        .unwrap()
+        .contains("telemetry_mock_start"));
+    let no_connection = client.err("telemetry_frame", json!({})).await;
+    assert!(no_connection["next"]
+        .as_str()
+        .unwrap()
+        .contains("telemetry_connect"));
+
+    // One fake game at a time.
+    let started = client.ok("telemetry_mock_start", json!({})).await;
+    assert_eq!(started["running"], true);
+    assert_eq!(
+        started["settings"]["interval_ms"], 50,
+        "the real game's default"
+    );
+    assert_eq!(started["settings"]["frames"], 1200);
+    let address = started["address"].as_str().expect("an address").to_owned();
+    assert!(
+        address.starts_with("127.0.0.1:"),
+        "it listens on this computer only"
+    );
+    let second = client.err("telemetry_mock_start", json!({})).await;
+    assert!(second["error"]
+        .as_str()
+        .unwrap()
+        .contains("Only one runs at a time"));
+
+    // A probe finds it without a passphrase.
+    let probe = client.ok("telemetry_probe", json!({})).await;
+    assert_eq!(probe["address"], address);
+    assert_eq!(probe["telemetry_service"], true);
+    assert_eq!(probe["needs_passphrase"], false);
+    assert_eq!(probe["passphrase_sent"], false);
+
+    // One connection at a time.
+    let connected = client.ok("telemetry_connect", json!({})).await;
+    assert_eq!(connected["status"], "connected");
+    assert_eq!(connected["connected_to"], "mock");
+    assert_eq!(connected["address"], address);
+    assert_eq!(connected["actions_listed"], 31);
+    let again = client.err("telemetry_connect", json!({})).await;
+    assert!(again["error"]
+        .as_str()
+        .unwrap()
+        .contains("Only one is open at a time"));
+
+    // The raw frame, with the schema's names. Absent is null, not zero.
+    let frame = client.ok("telemetry_frame", json!({"wait_ms": 3000})).await;
+    assert_eq!(frame["from"], "mock");
+    assert!(frame["sequence"]
+        .as_u64()
+        .is_some_and(|sequence| sequence >= 1000));
+    assert!(
+        frame["frame"]["turret"].is_null(),
+        "the pilot is not in a turret"
+    );
+    assert!(frame["sections_absent"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("turret")));
+    assert_eq!(frame["frame"]["vehicle"]["state"]["name"], "Mock Runner");
+    assert!(frame["reading"].as_str().unwrap().contains("null"));
+
+    // Only the parts asked for.
+    let part = client
+        .ok(
+            "telemetry_frame",
+            json!({"sections": ["header", "vehicle.state.flight.instruments"]}),
+        )
+        .await;
+    let keys: Vec<&String> = part["frame"].as_object().expect("frame").keys().collect();
+    assert_eq!(keys, ["header", "vehicle.state.flight.instruments"]);
+    assert!(part["frame"]["vehicle.state.flight.instruments"]["speed"].is_number());
+    let wrong = client
+        .err("telemetry_frame", json!({"sections": ["vehicle.nope"]}))
+        .await;
+    assert!(wrong["next"].as_str().unwrap().contains("state"));
+
+    // The status counts frames.
+    let status = client.ok("telemetry_status", json!({})).await;
+    assert_eq!(status["status"], "connected");
+    assert!(status["frames_received"].as_u64().unwrap() >= 1);
+    assert_eq!(status["sessions"], 1);
+
+    // Stopping the fake game cuts the connection, as a game that exits does.
+    let stopped = client.ok("telemetry_mock_stop", json!({})).await;
+    assert_eq!(stopped["running"], false);
+    assert!(stopped["final_counters"]["frames_sent"].as_u64().unwrap() >= 1);
+    let mut last = Value::Null;
+    for _ in 0..100 {
+        last = client.ok("telemetry_status", json!({})).await;
+        if last["status"] == "disconnected" && last["error_kind"] != Value::Null {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(last["status"], "disconnected", "{last}");
+    let gone = client.err("telemetry_frame", json!({})).await;
+    assert!(gone["next"].as_str().unwrap().contains("telemetry_status"));
+
+    let closed = client.ok("telemetry_disconnect", json!({})).await;
+    assert_eq!(closed["status"], "not_connected");
+    let nothing_to_stop = client.ok("telemetry_mock_stop", json!({})).await;
+    assert_eq!(nothing_to_stop["running"], false);
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_connect_sent_together_with_the_start_waits_for_the_fake_game() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    // A client may send both calls in one turn, without waiting for the first answer.
+    // The connect even comes first here, so that it surely runs before the start.
+    let connect = client
+        .start_call("telemetry_connect", json!({"target": "mock"}))
+        .await;
+    let start = client.start_call("telemetry_mock_start", json!({})).await;
+    let connected = client.finish_call(connect).await;
+    let started = client.finish_call(start).await;
+    assert!(!started.is_error, "{}", started.text);
+    assert!(!connected.is_error, "{}", connected.text);
+    assert_eq!(connected.json()["status"], "connected");
+    assert_eq!(connected.json()["address"], started.json()["address"]);
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_field_catalog_reads_and_formats_what_the_frames_carry() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    // The catalog needs no connection.
+    let gear = client
+        .ok("telemetry_field_catalog", json!({"query": "gear"}))
+        .await;
+    assert_eq!(gear["catalog_fields"], 138);
+    assert_eq!(gear["matching"], 1);
+    let field = &gear["fields"][0];
+    assert_eq!(field["id"], "gear");
+    assert_eq!(field["access"]["kind"], "toggle");
+    assert_eq!(field["access"]["action"], "v_toggle_landing_system");
+    // Each state with what the SDK's own `format` shows for it.
+    let def = sc_field_catalog::field("gear").expect("the catalog has it");
+    let states = def.states().expect("an enum field");
+    let deployed = sc_field_catalog::Value::enum_at(states, 3);
+    assert_eq!(
+        field["states"][3],
+        json!({
+            "ordinal": 3,
+            "name": "DEPLOYED",
+            "shown": sc_field_catalog::format(def, deployed, sc_field_catalog::Surface::Title),
+        })
+    );
+    assert_ne!(field["states"][3]["shown"], sc_field_catalog::NO_DATA);
+
+    let toggles = client
+        .ok(
+            "telemetry_field_catalog",
+            json!({"access": "toggle", "limit": 3}),
+        )
+        .await;
+    assert_eq!(toggles["shown"], 3);
+    assert!(toggles["matching"].as_u64().unwrap() > 3);
+    assert!(toggles["next"].as_str().unwrap().contains("are shown"));
+    let ratios = client
+        .ok(
+            "telemetry_field_catalog",
+            json!({"kind": "ratio01", "limit": 200}),
+        )
+        .await;
+    assert!(ratios["matching"].as_u64().unwrap() >= 1);
+
+    // One frame only, so that every value is known: the first frame of the flight.
+    client
+        .ok(
+            "telemetry_mock_start",
+            json!({"loops": 1, "interval_ms": 5, "frames": "flight"}),
+        )
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    // The stream reaches its last frame and repeats it.
+    let mut last_frame = Value::Null;
+    for _ in 0..200 {
+        last_frame = client
+            .ok("telemetry_frame", json!({"sections": ["header"]}))
+            .await;
+        if last_frame["sequence"] == 1059 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(last_frame["sequence"], 1059, "the last frame of the flight");
+
+    let read = client
+        .ok(
+            "telemetry_fields",
+            json!({"ids": ["gear", "alt", "qt_state", "veh_name", "speed", "h2_fuel"]}),
+        )
+        .await;
+    assert_eq!(read["sequence"], 1059);
+    assert_eq!(read["fields"]["gear"]["text"], "RETRACTED");
+    assert_eq!(read["fields"]["gear"]["value"]["name"], "RETRACTED");
+    assert_eq!(read["fields"]["veh_name"]["text"], "Mock Runner");
+    assert_eq!(read["fields"]["qt_state"]["text"], "TRAVELING");
+    // Away from the planet the altitude is absent. That is shown as no data, never as zero.
+    assert_eq!(read["fields"]["alt"]["text"], "—");
+    assert_eq!(read["fields"]["alt"]["no_data"], true);
+    assert!(read["fields"]["alt"]["value"].is_null());
+    assert_eq!(read["fields"]["speed"]["unit"], "km/h");
+    // The value is in the unit beside it, as the text is. raw is the frame's own number,
+    // for a field the catalog scales: speed comes in metres per second, fuel from 0 to 1.
+    for (id, scale) in [("speed", 3.6), ("h2_fuel", 100.0)] {
+        let entry = &read["fields"][id];
+        let value = entry["value"].as_f64().expect("a number");
+        let raw = entry["raw"].as_f64().expect("the frame's number");
+        assert!((value - raw * scale).abs() < 1e-6, "{id}: {entry}");
+        let shown: f64 = entry["text"]
+            .as_str()
+            .expect("text")
+            .trim_end_matches(|c: char| !c.is_ascii_digit())
+            .parse()
+            .expect("the text starts with the number");
+        assert!((shown - value).abs() <= 0.5, "{id}: {entry}");
+    }
+    assert!(
+        read["fields"]["gear"].get("raw").is_none(),
+        "no raw for a field the catalog does not scale"
+    );
+
+    // The other surfaces format the same value differently.
+    let on_a_key = client
+        .ok(
+            "telemetry_fields",
+            json!({"ids": ["speed"], "surface": "key"}),
+        )
+        .await;
+    assert_eq!(on_a_key["surface"], "key");
+    assert_ne!(
+        on_a_key["fields"]["speed"]["text"],
+        read["fields"]["speed"]["text"]
+    );
+
+    // With no ids: every field that has data, and the ones that have none.
+    let all = client.ok("telemetry_fields", json!({})).await;
+    let with_data = all["fields"].as_object().expect("fields").len();
+    let without = all["no_data"].as_array().expect("no_data").len();
+    assert_eq!(
+        with_data + without,
+        138,
+        "every catalog field is accounted for"
+    );
+    assert!(all["no_data"].as_array().unwrap().contains(&json!("alt")));
+
+    // A wrong id comes with the close ones; nothing but wrong ids is a failure.
+    let typo = client
+        .ok("telemetry_fields", json!({"ids": ["speed", "altt"]}))
+        .await;
+    assert_eq!(typo["unknown_ids"]["altt"], json!(["alt"]));
+    let all_wrong = client
+        .err("telemetry_fields", json!({"ids": ["nope1"]}))
+        .await;
+    assert!(all_wrong["next"]
+        .as_str()
+        .unwrap()
+        .contains("telemetry_field_catalog"));
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn samples_events_and_the_contract_follow_the_stream() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok(
+            "telemetry_mock_start",
+            json!({"interval_ms": 10, "loops": 3}),
+        )
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+
+    // A sample over time: the speed rises during the flight.
+    let sample = client
+        .ok(
+            "telemetry_sample",
+            json!({"ids": ["speed", "gear"], "duration_ms": 700, "interval_ms": 50}),
+        )
+        .await;
+    assert!(sample["samples"].as_u64().unwrap() >= 10);
+    let speed = &sample["fields"]["speed"];
+    assert!(speed["changes"].as_array().unwrap().len() >= 2, "{speed}");
+    assert!(speed["max"].as_f64().unwrap() > speed["min"].as_f64().unwrap());
+    assert_eq!(
+        speed["changes"][0][0], 0,
+        "the first entry is the text at the start"
+    );
+    let too_long = client
+        .err(
+            "telemetry_sample",
+            json!({"ids": ["speed"], "duration_ms": 10_001}),
+        )
+        .await;
+    assert!(too_long["error"].as_str().unwrap().contains("10000"));
+
+    // The events, in order, each once.
+    let events = client.ok("telemetry_events", json!({})).await;
+    let list = events["events"].as_array().expect("events");
+    let kinds: Vec<String> = list
+        .iter()
+        .map(|event| {
+            event["type"]
+                .as_str()
+                .or(event["status"].as_str())
+                .expect("a type or a status")
+                .to_owned()
+        })
+        .collect();
+    // The log reads the SDK's channels, which keep only the newest value: on a busy
+    // machine an entry can be missing, but what is there is in the order it happened.
+    // The flight plays three times, and each turn starts with a spawn and a seat.
+    let mut order = vec!["disconnected", "connecting", "connected"];
+    for _ in 0..3 {
+        order.extend([
+            "GAME_EVENT_TYPE_ACTOR_SPAWN",
+            "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT",
+        ]);
+    }
+    let mut rest = order.iter();
+    assert!(
+        kinds.iter().all(|seen| rest.any(|known| known == seen)),
+        "{kinds:?}"
+    );
+    assert!(kinds.iter().any(|kind| kind == "connected"), "{kinds:?}");
+    assert!(
+        kinds
+            .iter()
+            .any(|kind| kind.starts_with("GAME_EVENT_TYPE_")),
+        "{kinds:?}"
+    );
+    let ids: Vec<u64> = list
+        .iter()
+        .map(|event| event["id"].as_u64().unwrap())
+        .collect();
+    assert!(
+        ids.windows(2).all(|pair| pair[1] == pair[0] + 1),
+        "ids rise by one"
+    );
+    // A page of one entry says how many more wait, and where the next page starts.
+    let page = client.ok("telemetry_events", json!({"limit": 1})).await;
+    let first = page["events"][0]["id"].as_u64().expect("an id");
+    let next = page["next"].as_str().expect("next");
+    assert!(
+        next.ends_with(&format!(
+            " more are waiting: call telemetry_events with since {first}."
+        )),
+        "{next}"
+    );
+    let latest = events["latest_id"].as_u64().expect("latest_id");
+    let newer = client
+        .ok("telemetry_events", json!({"since": latest}))
+        .await;
+    assert!(newer["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|event| event["id"].as_u64().unwrap() > latest));
+
+    // The contract's details come once per revision; the latch keeps them.
+    let mut contract = Value::Null;
+    for _ in 0..200 {
+        contract = client.ok("telemetry_contract", json!({})).await;
+        if contract["revision"] == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(contract["tracked"], true);
+    assert_eq!(contract["revision"], 2);
+    assert_eq!(contract["details_revision"], 2);
+    assert_eq!(contract["pending"], false);
+    assert_eq!(contract["details"]["title"], "Mock Delivery");
+    // A frame carries the revision; only the first frame of a revision carries the
+    // details. That is why a client needs the latch.
+    let frame = client
+        .ok(
+            "telemetry_frame",
+            json!({"sections": ["actor.state.tracked_contract"]}),
+        )
+        .await;
+    let in_frame = &frame["frame"]["actor.state.tracked_contract"];
+    let place_in_flight = (frame["sequence"].as_u64().expect("sequence") - 1000) % 60;
+    if place_in_flight > 52 {
+        assert_eq!(in_frame["revision"], 2, "{frame}");
+        assert!(in_frame["details"].is_null(), "{frame}");
+    }
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_reading_tools_say_which_id_or_query_is_wrong_and_what_comes_close() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    // The catalog needs no connection. A query that matches nothing repeats the filters.
+    let none = client
+        .err(
+            "telemetry_field_catalog",
+            json!({"query": "zzzq", "kind": "gauge", "access": "toggle"}),
+        )
+        .await;
+    assert_eq!(
+        none["error"],
+        "No field of the catalog matches (query \"zzzq\", kind gauge, access toggle)."
+    );
+    assert!(none["next"]
+        .as_str()
+        .unwrap()
+        .contains("fewer or shorter words"));
+
+    client
+        .ok("telemetry_mock_start", json!({"interval_ms": 10}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+
+    // A wrong id names the ids that come close.
+    let wrong = client
+        .err("telemetry_sample", json!({"ids": ["speed", "altitude"]}))
+        .await;
+    assert_eq!(wrong["error"], "The field catalog has no id altitude.");
+    assert_eq!(
+        wrong["next"],
+        "Close ids are altitude: alt. Find others with telemetry_field_catalog."
+    );
+    let far = client
+        .err("telemetry_fields", json!({"ids": ["zzzq"]}))
+        .await;
+    assert_eq!(
+        far["next"],
+        "Find ids with telemetry_field_catalog and a query word."
+    );
+
+    // A sample needs one id at least, and takes at most 20.
+    let empty = client.err("telemetry_sample", json!({"ids": [" "]})).await;
+    assert_eq!(
+        empty["error"],
+        "telemetry_sample needs at least one field id."
+    );
+    let many: Vec<&str> = sc_field_catalog::FIELDS
+        .iter()
+        .take(21)
+        .map(|def| def.id)
+        .collect();
+    let too_many = client.err("telemetry_sample", json!({"ids": many})).await;
+    assert_eq!(
+        too_many["error"],
+        "telemetry_sample takes at most 20 ids; 21 were given."
+    );
+    // An id given twice counts once.
+    let twice = client
+        .ok(
+            "telemetry_sample",
+            json!({"ids": ["speed", "speed"], "duration_ms": 100, "interval_ms": 50}),
+        )
+        .await;
+    assert_eq!(
+        twice["fields"].as_object().expect("fields").len(),
+        1,
+        "{twice}"
+    );
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn actions_are_listed_and_triggered_and_the_fake_game_counts_them() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client.ok("telemetry_mock_start", json!({})).await;
+    client.ok("telemetry_connect", json!({})).await;
+
+    let actions = client.ok("telemetry_actions", json!({})).await;
+    assert_eq!(actions["total"], 31);
+    assert!(actions["source"]
+        .as_str()
+        .unwrap()
+        .contains("fetched when the session opened"));
+    assert!(actions["note"]
+        .as_str()
+        .unwrap()
+        .contains("never hard-code"));
+    let ping = client
+        .ok(
+            "telemetry_actions",
+            json!({"refresh": true, "query": "ping"}),
+        )
+        .await;
+    assert!(ping["source"].as_str().unwrap().contains("just now"));
+    assert_eq!(
+        ping["actions"],
+        json!([{"action_name": "v_invoke_ping", "category": "mock", "holdable": true}])
+    );
+    let gear = client
+        .ok("telemetry_actions", json!({"query": "landing_system"}))
+        .await;
+    assert_eq!(
+        gear["actions"][0]["changes_catalog_fields"],
+        json!(["gear"])
+    );
+
+    // A press through the SDK client's function, a hold through the generated client.
+    let press = client
+        .ok(
+            "telemetry_trigger_action",
+            json!({"action_name": "v_toggle_landing_system"}),
+        )
+        .await;
+    assert_eq!(press["status"], "OK");
+    assert_eq!(press["sent_to"], "mock");
+    assert!(press["hold_ms"].is_null());
+    assert!(press["note"].as_str().unwrap().contains("fired nothing"));
+    let hold = client
+        .ok(
+            "telemetry_trigger_action",
+            json!({"action_name": "v_invoke_ping", "hold_ms": 750, "via": "generated_client"}),
+        )
+        .await;
+    assert_eq!(hold["status_number"], 1);
+    assert_eq!(hold["hold_ms"], 750);
+    assert!(
+        hold["message"].is_string(),
+        "the generated client returns the message too"
+    );
+
+    // The fake game saw exactly these two, with the hold.
+    let seen = client
+        .ok(
+            "telemetry_mock_status",
+            json!({"wait_for": "trigger_calls", "count": 2, "timeout_ms": 3000}),
+        )
+        .await;
+    assert!(seen["waited"].as_str().unwrap().starts_with("reached"));
+    assert_eq!(seen["counters"]["trigger_calls"], 2);
+    assert_eq!(
+        seen["counters"]["last_triggers"],
+        json!([
+            {"action_name": "v_toggle_landing_system", "hold_ms": null},
+            {"action_name": "v_invoke_ping", "hold_ms": 750}
+        ])
+    );
+    assert!(seen["counters"]["list_actions_calls"].as_u64().unwrap() >= 2);
+
+    // A wait that cannot be met says so and does not hang.
+    let not_reached = client
+        .ok(
+            "telemetry_mock_status",
+            json!({"wait_for": "trigger_calls", "count": 5, "timeout_ms": 200}),
+        )
+        .await;
+    assert!(not_reached["waited"]
+        .as_str()
+        .unwrap()
+        .starts_with("not reached"));
+
+    // The game clamps a hold to ten seconds: more is refused before anything is sent.
+    let too_long = client
+        .err(
+            "telemetry_trigger_action",
+            json!({"action_name": "v_invoke_ping", "hold_ms": 10_001}),
+        )
+        .await;
+    assert!(too_long["error"]
+        .as_str()
+        .unwrap()
+        .contains("Nothing was sent"));
+    let seen = client.ok("telemetry_mock_status", json!({})).await;
+    assert_eq!(seen["counters"]["trigger_calls"], 2);
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_capture_is_written_inspected_read_back_and_replayed() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let recorded = path_text(&folder.path().join("recorded.bin"));
+    let replayed = path_text(&folder.path().join("replayed.bin"));
+    let fixture = path_text(&folder.path().join("fixture.bin"));
+
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_mock_start", json!({"interval_ms": 5}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+
+    // Record 12 frames of the flight.
+    let record = client
+        .ok(
+            "telemetry_capture_record",
+            json!({"path": recorded, "frames": 12}),
+        )
+        .await;
+    assert_eq!(record["frames"], 12);
+    assert_eq!(record["sequences"], json!([1000, 1011]));
+    assert!(record["privacy"]
+        .as_str()
+        .unwrap()
+        .contains("stay on this PC"));
+    // The file is the SDK's capture format: the SDK reads it.
+    let frames = capture::read_file(&recorded).expect("the SDK reads the capture");
+    assert_eq!(frames.len(), 12);
+    assert_eq!(frames[0].header.as_ref().expect("header").sequence, 1000);
+
+    // Nothing is overwritten unless asked, and a path must be absolute.
+    let exists = client
+        .err(
+            "telemetry_capture_record",
+            json!({"path": recorded, "frames": 1}),
+        )
+        .await;
+    assert!(exists["next"].as_str().unwrap().contains("overwrite"));
+    assert_eq!(
+        capture::read_file(&recorded).expect("still there").len(),
+        12
+    );
+    let relative = client
+        .err("telemetry_capture_record", json!({"path": "capture.bin"}))
+        .await;
+    assert!(relative["error"].as_str().unwrap().contains("not absolute"));
+
+    // Inspect it.
+    let inspect = client
+        .ok("telemetry_capture_inspect", json!({"path": recorded}))
+        .await;
+    assert_eq!(inspect["frames"], 12);
+    assert_eq!(inspect["frames_with_each_section"]["vehicle"], 12);
+    assert_eq!(inspect["frames_with_each_section"]["turret"], 0);
+    assert_eq!(inspect["frames_with_each_section"]["events"], 2);
+    assert_eq!(inspect["repeated_frames"], 0);
+    assert_eq!(inspect["frames_missing_by_sequence"], 0);
+    assert_eq!(inspect["events"]["GAME_EVENT_TYPE_ACTOR_SPAWN"], 1);
+    assert!(inspect["privacy"]
+        .as_str()
+        .unwrap()
+        .contains("stay on this PC"));
+
+    // Read one frame back.
+    let frame = client
+        .ok(
+            "telemetry_capture_frame",
+            json!({"path": recorded, "index": 11, "sections": ["header"]}),
+        )
+        .await;
+    assert_eq!(frame["of"], 12);
+    assert_eq!(frame["frame"]["header"]["sequence"], 1011);
+    let past_the_end = client
+        .err(
+            "telemetry_capture_frame",
+            json!({"path": recorded, "index": 12}),
+        )
+        .await;
+    assert!(past_the_end["next"].as_str().unwrap().contains("0 to 11"));
+
+    // Replay it: a new fake game sends the recorded frames, and a recording of the replay
+    // is the same file, byte for byte.
+    client.ok("telemetry_disconnect", json!({})).await;
+    client.ok("telemetry_mock_stop", json!({})).await;
+    let replay = client
+        .ok(
+            "telemetry_mock_start",
+            json!({"frames": "capture", "capture_path": recorded, "interval_ms": 5}),
+        )
+        .await;
+    assert_eq!(replay["settings"]["frames"], 12);
+    assert!(replay["frames_from"]
+        .as_str()
+        .unwrap()
+        .contains("recorded.bin"));
+    client.ok("telemetry_connect", json!({})).await;
+    let again = client
+        .ok(
+            "telemetry_capture_record",
+            json!({"path": replayed, "frames": 12}),
+        )
+        .await;
+    assert_eq!(again["frames"], 12);
+    assert_eq!(
+        std::fs::read(&recorded).expect("the recording"),
+        std::fs::read(&replayed).expect("the recording of the replay"),
+        "the replay sends exactly what was recorded"
+    );
+
+    // A made-up capture as a fixture, and the SDK's own sample frames.
+    let written = client
+        .ok(
+            "telemetry_capture_write_sample",
+            json!({"path": fixture, "source": "on_foot", "frames": 40}),
+        )
+        .await;
+    assert_eq!(written["frames"], 40);
+    let on_foot = client
+        .ok("telemetry_capture_inspect", json!({"path": fixture}))
+        .await;
+    assert_eq!(on_foot["frames_with_each_section"]["vehicle"], 0);
+    assert_eq!(on_foot["events"]["GAME_EVENT_TYPE_ACTOR_DEAD"], 1);
+    assert_eq!(on_foot["life_events"]["last"], "revived");
+    let sdk_sample = client
+        .ok(
+            "telemetry_capture_write_sample",
+            json!({"path": fixture, "source": "sdk_sample", "frames": 3, "overwrite": true}),
+        )
+        .await;
+    assert_eq!(sdk_sample["frames"], 3);
+    assert_eq!(
+        capture::read_file(&fixture).expect("the SDK reads it"),
+        sc_telemetry_mock::sample_frames(3),
+        "the SDK's own sample frames, unchanged"
+    );
+
+    // A file that is not a capture is named as such, with the frame where it breaks.
+    let broken = path_text(&folder.path().join("broken.bin"));
+    let mut bytes = std::fs::read(&recorded).expect("the recording");
+    bytes.truncate(bytes.len() - 7);
+    std::fs::write(&broken, &bytes).expect("written");
+    let cut = client
+        .err("telemetry_capture_inspect", json!({"path": broken}))
+        .await;
+    assert!(cut["error"].as_str().unwrap().contains("index 11"), "{cut}");
+    let missing = client
+        .err(
+            "telemetry_capture_inspect",
+            json!({"path": path_text(&folder.path().join("nothing.bin"))}),
+        )
+        .await;
+    assert!(missing["error"].as_str().unwrap().contains("nothing.bin"));
+
+    // What is not a regular file is not opened, by any tool that reads a capture: a pipe
+    // would never answer, and a device would never end.
+    #[cfg(unix)]
+    {
+        let pipe = folder.path().join("pipe.bin");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        for path in [path_text(&pipe), "/dev/zero".to_owned()] {
+            for (tool, arguments) in [
+                ("telemetry_capture_inspect", json!({"path": path})),
+                ("telemetry_capture_frame", json!({"path": path})),
+                (
+                    "telemetry_mock_reconfigure",
+                    json!({"frames": "capture", "capture_path": path}),
+                ),
+            ] {
+                let call = client.err(tool, arguments);
+                let refused = tokio::time::timeout(std::time::Duration::from_secs(5), call)
+                    .await
+                    .unwrap_or_else(|_| panic!("{tool} did not answer for {path}"));
+                assert!(
+                    refused["error"]
+                        .as_str()
+                        .unwrap()
+                        .contains("is not a regular file, so it was not opened"),
+                    "{tool}: {refused}"
+                );
+            }
+        }
+        // The fake game still sends what it sent before.
+        let still = client.ok("telemetry_mock_status", json!({})).await;
+        assert_eq!(still["running"], true);
+    }
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_recording_says_why_it_stopped_and_one_that_gets_nothing_writes_nothing() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let at = |name: &str| path_text(&folder.path().join(name));
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_mock_start", json!({"interval_ms": 5}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    // A recording opens a stream of its own, so each change below applies to it, while
+    // the connection's own stream goes on as it was.
+
+    // The service ends the stream after three frames: the three are kept.
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"frames": "sdk_sample", "sample_count": 3, "after_frames": "end_stream"}),
+        )
+        .await;
+    let ended = client
+        .ok(
+            "telemetry_capture_record",
+            json!({"path": at("ended.bin"), "frames": 10}),
+        )
+        .await;
+    assert_eq!(ended["frames"], 3);
+    assert_eq!(ended["stopped_because"], "the service ended the stream");
+    assert_eq!(
+        capture::read_file(at("ended.bin")).expect("the SDK reads it"),
+        sc_telemetry_mock::sample_frames(3)
+    );
+
+    // The stream fails after two frames: the two are kept, and the error is named.
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"sample_count": 2, "frames": "sdk_sample", "after_frames": "abort", "abort_code": "ABORTED", "abort_message": "made-up failure"}),
+        )
+        .await;
+    let failed = client
+        .ok(
+            "telemetry_capture_record",
+            json!({"path": at("failed.bin"), "frames": 10}),
+        )
+        .await;
+    assert_eq!(failed["frames"], 2);
+    assert_eq!(failed["stopped_because"], "the stream failed");
+    let error = failed["stream_error"].as_str().expect("stream_error");
+    assert!(
+        error.starts_with("The stream failed with gRPC status ABORTED."),
+        "{error}"
+    );
+    assert!(error.contains("made-up failure"), "{error}");
+
+    // The stream stays open and sends nothing more: the time is over.
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"after_frames": "hang"}),
+        )
+        .await;
+    let timed = client
+        .ok(
+            "telemetry_capture_record",
+            json!({"path": at("ended.bin"), "frames": 10, "duration_ms": 300, "overwrite": true}),
+        )
+        .await;
+    assert_eq!(timed["frames"], 2, "{timed}");
+    assert_eq!(timed["stopped_because"], "the time was over");
+    assert_eq!(
+        capture::read_file(at("ended.bin")).expect("replaced").len(),
+        2,
+        "overwrite replaced the earlier capture"
+    );
+
+    // No frame at all: no file is left behind, and an earlier capture is kept.
+    client
+        .ok("telemetry_mock_reconfigure", json!({"frames": "none"}))
+        .await;
+    let nothing = client
+        .err(
+            "telemetry_capture_record",
+            json!({"path": at("nothing.bin"), "duration_ms": 300}),
+        )
+        .await;
+    assert_eq!(
+        nothing["error"],
+        "No frame arrived within 300 milliseconds, so no file was written."
+    );
+    assert!(!folder.path().join("nothing.bin").exists());
+    let kept = client
+        .err(
+            "telemetry_capture_record",
+            json!({"path": at("ended.bin"), "duration_ms": 300, "overwrite": true}),
+        )
+        .await;
+    assert!(kept["error"]
+        .as_str()
+        .unwrap()
+        .starts_with("No frame arrived"));
+    assert_eq!(
+        capture::read_file(at("ended.bin"))
+            .expect("still there")
+            .len(),
+        2,
+        "a recording that got nothing keeps the earlier capture"
+    );
+
+    // A folder is not a file, and a file needs a folder that exists.
+    let folder_itself = client
+        .err(
+            "telemetry_capture_record",
+            json!({"path": path_text(folder.path())}),
+        )
+        .await;
+    assert!(folder_itself["error"]
+        .as_str()
+        .unwrap()
+        .ends_with("is a folder, not a file."));
+    let no_folder = client
+        .err(
+            "telemetry_capture_record",
+            json!({"path": at("not-there/flight.bin")}),
+        )
+        .await;
+    assert!(no_folder["error"]
+        .as_str()
+        .unwrap()
+        .contains("not-there does not exist."));
+    assert!(no_folder["next"]
+        .as_str()
+        .unwrap()
+        .contains("Create the folder first"));
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn inspecting_a_capture_counts_repeated_frames_gaps_and_deaths() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let file = folder.path().join("made-up.bin");
+    // Sequences 1, 1, 4: one frame sent again, and two missing. The player dies twice.
+    let frame = |sequence: u64, died: bool| {
+        let mut value =
+            json!({"header": {"sequence": sequence, "game_time_unix_ms": 1000 * sequence}});
+        if died {
+            value["events"] = json!({"events": [{"type": "GAME_EVENT_TYPE_ACTOR_DEAD"}]});
+        }
+        sc_blackbox_mcp::telemetry::frames::from_json(&value).expect("a frame")
+    };
+    capture::write_file(&file, &[frame(1, true), frame(1, false), frame(4, true)])
+        .expect("written");
+
+    let mut harness = Harness::start().await;
+    let inspected = harness
+        .client
+        .ok(
+            "telemetry_capture_inspect",
+            json!({"path": path_text(&file)}),
+        )
+        .await;
+    assert_eq!(inspected["frames"], 3);
+    assert_eq!(inspected["sequences"], json!([1, 4]));
+    assert_eq!(inspected["repeated_frames"], 1);
+    assert_eq!(inspected["frames_missing_by_sequence"], 2);
+    assert_eq!(inspected["streams"], 1);
+    assert_eq!(inspected["game_seconds_covered"], 3.0);
+    assert_eq!(inspected["events"]["GAME_EVENT_TYPE_ACTOR_DEAD"], 2);
+    assert_eq!(inspected["life_events"]["last"], "died");
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_client_constants_come_from_the_sdk_and_the_passphrase_check_never_repeats_the_text() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let constants = client
+        .ok("telemetry_client_constants", json!({"attempts": 7}))
+        .await;
+    assert_eq!(constants["sdk_release"], "sc-5.0.4");
+    assert_eq!(
+        constants["passphrase"]["PASSPHRASE_MAX"],
+        json!(sc_telemetry_client::PASSPHRASE_MAX)
+    );
+    assert_eq!(
+        constants["passphrase"]["PASSPHRASE_HINT"],
+        json!(sc_telemetry_client::PASSPHRASE_HINT)
+    );
+    assert_eq!(
+        constants["timeouts_ms"]["CONNECT_TIMEOUT"],
+        json!(sc_telemetry_client::CONNECT_TIMEOUT.as_millis() as u64)
+    );
+    assert_eq!(
+        constants["timeouts_ms"]["RPC_TIMEOUT"],
+        json!(sc_telemetry_client::RPC_TIMEOUT.as_millis() as u64)
+    );
+    assert_eq!(
+        constants["limits"]["MAX_MESSAGE_BYTES"],
+        json!(sc_telemetry_client::MAX_MESSAGE_BYTES)
+    );
+    // The backoff table is what the SDK's own function returns.
+    let table = constants["backoff"]["table"].as_array().expect("table");
+    assert_eq!(table.len(), 7);
+    for row in table {
+        let attempt = row["attempt"].as_u64().unwrap() as u32;
+        assert_eq!(
+            row["backoff_base_ms"],
+            json!(sc_telemetry_client::backoff_base(attempt).as_millis() as u64)
+        );
+        // The launch window caps a retry at two seconds.
+        assert!(
+            row["retry_delay_ms_in_launch_window"]["to"]
+                .as_u64()
+                .unwrap()
+                <= 2000
+        );
+    }
+    // Every status, client error and trigger status is explained.
+    assert_eq!(
+        constants["connection_statuses"].as_object().unwrap().len(),
+        5
+    );
+    assert_eq!(constants["client_errors"].as_object().unwrap().len(), 5);
+    assert_eq!(constants["trigger_statuses"].as_object().unwrap().len(), 8);
+
+    // The passphrase check answers with the SDK's verdict and never repeats the text.
+    for (text, result) in [
+        ("three made-up words", "valid"),
+        ("   padded with spaces \n", "valid"),
+        ("", "empty"),
+        ("   ", "empty"),
+        ("caf\u{e9} au lait", "not_printable_ascii"),
+    ] {
+        let answer = client
+            .call("telemetry_passphrase_check", json!({"text": text}))
+            .await;
+        assert!(!answer.is_error);
+        assert_eq!(answer.json()["result"], result, "{text:?}");
+        if !text.trim().is_empty() {
+            assert!(
+                !answer.text.contains(text.trim()),
+                "the answer repeats the text: {}",
+                answer.text
+            );
+        }
+    }
+    let long = "x".repeat(sc_telemetry_client::PASSPHRASE_MAX + 1);
+    let answer = client
+        .call("telemetry_passphrase_check", json!({"text": long}))
+        .await;
+    assert_eq!(answer.json()["result"], "too_long");
+    assert!(!answer.text.contains(&"x".repeat(20)));
+    assert!(!answer.text.contains("129"), "not even its length");
+    harness.shut_down().await;
+}

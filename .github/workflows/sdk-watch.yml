@@ -1,0 +1,62 @@
+# Looks once a week whether CIG has released a newer SDK than the one this project is
+# built on, or a release with a part that the server does not cover, and opens an issue
+# when it finds one.
+#
+# scripts/ci/sdk-watch.mjs makes the comparison; its first lines say what it compares.
+# The issue links the guide guides/general/updating-the-sdk.md, and for a new API also
+# guides/general/adding-an-api.md, and carries the checklist of
+# .github/ISSUE_TEMPLATE/sdk-release.md. There is never a second issue for the same
+# release: the script looks through every issue first, open or closed.
+#
+# The only token is the repository's own GITHUB_TOKEN, and it may only read the code and
+# write issues. Every action is pinned to a full commit; the comment beside it is its
+# version. Dependabot keeps them up to date (.github/dependabot.yml).
+
+name: SDK watch
+
+on:
+  schedule:
+    # Mondays at 06:17 UTC. Not at the full hour, when GitHub starts many runs late.
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  # Two runs at the same time could each open an issue for the same release.
+  group: sdk-watch
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  watch:
+    name: compare with CIG's newest SDK release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: The comparison works, tested without the internet
+        run: node --test scripts/ci/sdk-watch.test.mjs
+      - name: Compare with CIG's newest release
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/sdk-watch.mjs --body "$RUNNER_TEMP/sdk-watch-issue.md"
+      - name: Open one issue for the release
+        if: steps.compare.outputs.issue == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ steps.compare.outputs.title }}
+        run: gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/sdk-watch-issue.md"

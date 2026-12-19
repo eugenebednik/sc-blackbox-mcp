@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17212c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ship dashboard">
+  <title>Ship dashboard</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+
+  <main id="starting" class="screen message">
+    <h1>Opening the dashboard</h1>
+  </main>
+
+  <main id="pairing" class="screen message" hidden>
+    <h1>Pair this device</h1>
+    <p class="detail">Type the code that the dashboard program shows on your PC.</p>
+    <form id="pair-form" novalidate>
+      <label for="code">Pairing code</label>
+      <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+             maxlength="7" placeholder="000 000" aria-describedby="pair-problem">
+      <p id="pair-problem" class="problem" role="alert" hidden></p>
+      <button id="pair-button" type="submit">Pair this device</button>
+    </form>
+    <p class="fine">An example for sc-blackbox-mcp. Unofficial; for Star Citizen. Neither endorsed nor
+      supported by Roberts Space Industries or Cloud Imperium Games.</p>
+  </main>
+
+  <main id="notice" class="screen message" aria-live="polite" hidden>
+    <h1 id="notice-headline"></h1>
+    <p id="notice-detail" class="detail"></p>
+    <p id="notice-next" class="next"></p>
+    <p id="notice-retry" class="retry"></p>
+    <p id="notice-place" class="detail"></p>
+  </main>
+
+  <main id="instruments" class="screen" hidden>
+    <p id="old-data" class="old-data" role="status" hidden></p>
+
+    <div class="column">
+      <header class="ship">
+        <span id="ship-name" class="ship-name"></span>
+        <span id="master-mode" class="quiet"></span>
+      </header>
+
+      <section class="speed" aria-label="Speed">
+        <p class="speed-line">
+          <span id="speed" class="speed-number">—</span>
+          <span class="speed-unit">km/h</span>
+        </p>
+        <dl class="facts">
+          <div><dt>Altitude</dt><dd id="altitude">—</dd></div>
+          <div><dt>Gear</dt><dd id="gear">—</dd></div>
+          <div><dt>Ship</dt><dd id="landed">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="place" aria-label="Where you are">
+        <p id="location" class="where">—</p>
+        <p id="region" class="quiet"></p>
+        <p id="armistice" class="quiet"></p>
+      </section>
+    </div>
+
+    <div class="column">
+      <section class="gauges" aria-label="Fuel">
+        <div class="gauge limits" data-gauge="h2_fuel">
+          <span class="name">Hydrogen fuel<span class="level"></span></span>
+          <span class="reading">—</span>
+          <span class="bar"><span class="fill"></span></span>
+        </div>
+        <div class="gauge limits" data-gauge="qt_fuel">
+          <span class="name">Quantum fuel<span class="level"></span></span>
+          <span class="reading">—</span>
+          <span class="bar"><span class="fill"></span></span>
+        </div>
+      </section>
+
+      <section class="gauges" aria-label="Shields and hull">
+        <div class="gauge" data-gauge="shields">
+          <span class="name">Shields</span>
+          <span class="reading">—</span>
+          <span class="bar"><span class="fill"></span></span>
+        </div>
+        <dl id="shield-faces" class="faces" hidden>
+          <div data-face="shield_front"><dt>Front</dt><dd>—</dd></div>
+          <div data-face="shield_back"><dt>Back</dt><dd>—</dd></div>
+          <div data-face="shield_left"><dt>Left</dt><dd>—</dd></div>
+          <div data-face="shield_right"><dt>Right</dt><dd>—</dd></div>
+        </dl>
+        <div class="gauge" data-gauge="hull">
+          <span class="name">Hull</span>
+          <span class="reading">—</span>
+          <span class="bar"><span class="fill"></span></span>
+        </div>
+      </section>
+    </div>
+
+    <div class="column">
+      <section id="drive" class="drive" aria-label="Quantum drive">
+        <p class="row"><span class="name">Quantum drive</span><span id="drive-state" class="state">—</span></p>
+        <p id="drive-destination" class="destination" hidden></p>
+        <dl id="drive-travel" class="travel" hidden>
+          <div><dt>until arrival</dt><dd id="drive-eta">—</dd></div>
+          <div><dt>to go</dt><dd id="drive-distance">—</dd></div>
+        </dl>
+        <div id="drive-align" hidden>
+          <div class="gauge small" data-gauge="qt_spool">
+            <span class="name">Spooling</span>
+            <span class="reading">—</span>
+            <span class="bar"><span class="fill"></span></span>
+          </div>
+          <div class="gauge small" data-gauge="qt_calib">
+            <span class="name">Calibrating</span>
+            <span class="reading">—</span>
+            <span class="bar"><span class="fill"></span></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="systems" aria-label="Power and warnings">
+        <p class="row"><span class="name">Power</span><span id="power" class="state">—</span></p>
+        <p class="row"><span class="name">Warnings</span><span id="warnings" class="state">—</span></p>
+      </section>
+    </div>
+  </main>
+
+  <main id="program-lost" class="screen message" aria-live="polite" hidden>
+    <h1>This device lost the dashboard program</h1>
+    <p class="detail">The program on your PC does not answer.</p>
+    <p class="next">On your PC, see that the dashboard program is still running. On this device, see that it is on the same Wi-Fi as the PC.</p>
+    <p class="retry">Trying again every 2 seconds.</p>
+  </main>
+
+</body>
+</html>

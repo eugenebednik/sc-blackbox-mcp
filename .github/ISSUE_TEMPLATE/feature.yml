@@ -1,0 +1,44 @@
+name: Feature or new API
+description: Something the server, the skill or the guides should do, or an SDK API they do not cover yet.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This project can add only what CIG's SDK offers and CIG's licence allows. It cannot add a field or an action to the game: ask CIG for that at <https://github.com/cig-oss/starcitizen-sdk/issues>. It will not take away the confirmation window for actions, and it will not send your data anywhere.
+
+        This page is public. Never paste a passphrase here, and never paste or attach a capture or a log of a real game.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What it is about
+      options:
+        - A new tool, or a change to a tool
+        - An SDK API that the server does not cover yet
+        - A guide or the skill
+        - An example
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you want to do
+      description: What you are building, and where you get stuck today.
+    validations:
+      required: true
+  - type: textarea
+    id: wish
+    attributes:
+      label: What should be there
+      description: What the server, the skill or the guide should do so that you get further.
+    validations:
+      required: true
+  - type: input
+    id: sdk
+    attributes:
+      label: SDK release
+      description: For a new API or a change in the SDK, the release of CIG's SDK that has it.
+      placeholder: sc-5.0.4
+    validations:
+      required: false

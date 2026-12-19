@@ -1,0 +1,75 @@
+# Security
+
+Report a security problem in SC Blackbox privately. Never put it into an issue or a
+pull request: both are public, and a problem that is public before it is corrected puts
+the people who use the program at risk.
+
+## What counts
+
+A security problem is a way to make the program break one of its promises:
+
+- It reaches a real game although it was started without `--live`.
+- It sends an action to a real game without `--live-actions`, or without the person's yes
+  in the confirmation window.
+- The passphrase of a real game turns up where it must never be: in a tool's answer, a
+  log line, an error message or a file.
+- It sends something somewhere by itself.
+- It reads, writes or runs something on the computer that the tool in use does not say it
+  does.
+- A file of a release is not what this project built.
+
+A crate with a known vulnerability counts too, when the weak part can be reached through
+the program.
+
+Anything else that is wrong, such as a wrong answer, a crash or an unclear page, is an
+ordinary bug. Open an issue for it at
+<https://github.com/eugenebednik/sc-blackbox-mcp/issues/new/choose>.
+
+## A weakness in the game or in CIG's SDK goes to CIG
+
+CIG is Cloud Imperium Games, the company that makes the game and the SDK. This project is
+unofficial and independent. It is neither endorsed nor supported by Roberts Space
+Industries or Cloud Imperium Games. So it cannot correct anything in the game, in the
+game's telemetry service, in CIG's SDK or in CIG's Telemetry Viewer.
+
+If what you found is in one of those, also when you found it with this program, email CIG
+at <responsibledisclosure@cloudimperiumgames.com>.
+[CIG's own page](https://github.com/cig-oss/starcitizen-sdk/blob/main/SECURITY.md) says
+what to include. Do not describe it anywhere in this project.
+
+If you cannot tell on which side the problem is, report it here, privately, as the next
+section says. The maintainer tells you when it belongs to CIG.
+
+## How to report
+
+1. Sign in to GitHub and open
+   <https://github.com/eugenebednik/sc-blackbox-mcp/security/advisories/new>. A form opens.
+2. Fill it in. Say which version you have (`sc-blackbox-mcp --version` prints it), on which
+   system, the steps that show the problem, and what somebody could do with it.
+3. Press **Submit report**. Only you and the maintainer can read the report.
+
+Leave every real passphrase out of the report, and every capture or log of a real game.
+Show the problem with the fake game where you can. The fake game is the stand-in for the
+game that the program uses unless it is started with `--live`.
+
+If no form opens at that address, private reporting is not switched on. That is a mistake
+on this project's side. Open an issue of the kind "Problem in a document" and write only
+that the form named in SECURITY.md does not open. Write nothing about what you found.
+
+These steps were not tried: the repository was not on GitHub when this page was written.
+
+## What to expect
+
+This project has one maintainer, who works on it in their own time.
+
+- Within seven days you get an answer that says whether the maintainer could repeat the
+  problem, and what happens next.
+- The correction comes as a new release. Only the newest release is corrected, so there is
+  no corrected copy of an older one.
+- When the release is out, the maintainer tells you, and publishes the report on the
+  repository's page. It names your GitHub account as the finder, if you want that.
+- Please keep the problem to yourself until then.
+- If the problem puts players or the game at risk, the maintainer also reports it to CIG,
+  as section 5 of CIG's licence for the SDK asks.
+
+Nobody is paid for a report. The project is free and takes no money.

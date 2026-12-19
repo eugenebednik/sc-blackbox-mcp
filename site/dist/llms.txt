@@ -1,0 +1,80 @@
+# SC Blackbox
+
+> An unofficial MCP server, with a skill, for developers who build apps and tools for Star Citizen on CIG's Star Citizen SDK: game telemetry, and game actions the player triggers. It gives an AI coding assistant the SDK's API reference, CIG's documents, guides, a fake game to test against and tools to inspect telemetry. It is not for playing the game.
+
+A fresh install reaches only the fake game, which needs no game, no account and no passphrase. A real game is reached only when the person starts the server with `--live`, and an action is sent to a real game only with `--live-actions` and after the person confirmed that one action in a window on their own screen. The game's passphrase never passes through an assistant: the person gives it to the program with `sc-blackbox-mcp setup`. The server sends nothing anywhere by itself.
+
+This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.
+
+To install it, an agent follows the first link below. To build an app with it, an agent reads the skill.
+
+## Install
+
+- [Install steps for an agent](https://blackbox.development.sc/install.md): What an agent does when a person says "Install SC Blackbox for me": the rules, then seven steps that each end with a check.
+- [Install by hand](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/install.md): The same for a person, for Windows, macOS and Linux, with how to update and how to remove everything.
+- [The guidance as a short block](https://blackbox.development.sc/skill/references/agents-snippet.md): For an agent that has no skills: a block for `AGENTS.md` or the agent's own rules file.
+
+## Agents
+
+One page for each agent: how the server and the skill are added, how to see that they are there, and how to remove them.
+
+- [Claude Code](https://blackbox.development.sc/agents/claude-code.md)
+- [Claude Desktop](https://blackbox.development.sc/agents/claude-desktop.md)
+- [Codex (CLI and IDE extension)](https://blackbox.development.sc/agents/codex.md)
+- [Cursor](https://blackbox.development.sc/agents/cursor.md)
+- [VS Code with GitHub Copilot](https://blackbox.development.sc/agents/vscode-copilot.md)
+- [Gemini CLI](https://blackbox.development.sc/agents/gemini-cli.md)
+- [Windsurf](https://blackbox.development.sc/agents/windsurf.md)
+- [Cline](https://blackbox.development.sc/agents/cline.md)
+- [Zed](https://blackbox.development.sc/agents/zed.md)
+- [goose](https://blackbox.development.sc/agents/goose.md)
+- [JetBrains AI Assistant and Junie](https://blackbox.development.sc/agents/jetbrains.md)
+- [Any other MCP client](https://blackbox.development.sc/agents/other.md)
+
+## Skill
+
+- [The SC Blackbox skill](https://blackbox.development.sc/skill/SKILL.md): The order of work for "build me an app that ...", the rules, and when to read which reference. The program writes the whole skill with `sc-blackbox-mcp skill FOLDER`.
+
+## Documents
+
+- [README](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/README.md): What the project is and is not, and where to start.
+- [Using it](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/usage.md): What to say to your agent once it is installed, and what happens then.
+- [The tools](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/tools.md): Every tool of the server, with its arguments and an example.
+- [Live mode](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/live-mode.md): How the person lets the server reach their real game, and what that means.
+- [Development](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/docs/development.md): How to build, test and change the project.
+- [AGENTS.md](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/AGENTS.md): Instructions for agents in three parts: installing, building an app, working on this repository.
+- [Contributing](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/CONTRIBUTING.md): How a change gets in.
+- [Changelog](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/CHANGELOG.md): What changed in each version.
+- [Code of Conduct](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/CODE_OF_CONDUCT.md): How everyone who takes part behaves, and where a report goes.
+- [Security](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/SECURITY.md): Where a report goes.
+- [Which licence covers what](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/LICENSING.md): The MIT License for this project's own files, and CIG's licence for CIG's files.
+
+## Guides
+
+The server gives the same guides through its tool `sdk_guide`, by the name at the start of each line.
+
+- [getting-started: Getting started](https://blackbox.development.sc/skill/references/getting-started.md): Read this first. What this server is for, the words it uses, a first session against the fake game, and which guide to read next.
+- [building-apps: Building an app](https://blackbox.development.sc/skill/references/building-apps.md): Read this when the person says "build me an app that ...". CIG's own tools to offer first, the kinds of app and a sound design for each, what to ask, what to decide yourself, how the app gets the passphrase, what an app may not do, and the phone dashboard worked through in full.
+- [licence-checklist: The licence as a checklist](https://blackbox.development.sc/skill/references/licence-checklist.md): Read this before you design an app and again before you hand it over. Sections 3, 4 and 5 of CIG's licence as questions to answer, each with the licence's exact sentence.
+- [versions: Versions and game patches](https://blackbox.development.sc/skill/references/versions.md): Read this before you release a client, and when the game was patched. How to pin to an SDK release, what may change between patches, and how to build a client that survives a patch.
+- [updating-the-sdk: Updating to a new SDK release](https://blackbox.development.sc/skill/references/updating-the-sdk.md): Read this only when you work on SC Blackbox itself and CIG released a new version of its SDK. How to find out, see what changed, copy CIG's files and pin the crates to the new release, check everything, and release this project again.
+- [adding-an-api: Adding an API to this server](https://blackbox.development.sc/skill/references/adding-an-api.md): Read this only when you extend SC Blackbox itself. How a second API of the SDK becomes a module with its reference, documents, guides and tools.
+- [passphrase: The passphrase](https://blackbox.development.sc/skill/references/passphrase.md): Read this before you write the part of an app that gets the passphrase. Its rules, the player's steps in the game, where the game keeps it, every refusal and what to tell the player, and a setup step that asks the player for nothing in the common case.
+- [connection: The life of a connection](https://blackbox.development.sc/skill/references/connection.md): Read this before you write a client's connect and reconnect logic, or its status texts. The address, the timeouts, the retry schedule, every status with what to tell the player, and what a stale stream is.
+- [frames: Reading a frame](https://blackbox.development.sc/skill/references/frames.md): Read this before you read values out of a frame. Which part is present when, absent against zero, values the game sends only when they change, and events.
+- [fields: The field catalog and how to format values](https://blackbox.development.sc/skill/references/fields.md): Read this before you show a value to the player. The SDK's catalog of 138 fields, how it reads and formats a value, its limits for warnings, and what to do in a language that has no catalog.
+- [actions: Sending an action](https://blackbox.development.sc/skill/references/actions.md): Read this before you build anything that sends an action to the game. The switch in the game, the game's own list, the 200 ms limit, holds, every status, and the licence's rule that the player starts each action.
+- [testing: Testing without the game](https://blackbox.development.sc/skill/references/testing.md): Read this before you test a client or an app. The fake game and its scenarios, every failure it can make, capture files, how to check what your app did, and a recipe for testing an app.
+- [other-languages: A client in another language](https://blackbox.development.sc/skill/references/other-languages.md): Read this before you write a client in TypeScript, Go, Python or C#. What every client must do, the schema files, and the lines for each language, with which were run and which were not.
+- [other-devices: A phone, tablet or second computer](https://blackbox.development.sc/skill/references/other-devices.md): Read this before you design an app that shows telemetry on another device of the player's. What CIG's documents say, what follows for the app, what no document says, and what to do when the phone cannot open the page.
+- [cig-tools: What CIG's own two tools do](https://blackbox.development.sc/skill/references/cig-tools.md): Read this when you design how an app gets the passphrase, what it does after a refusal or a lost connection, and how a button sends an action. It shows how CIG's Telemetry Viewer and its Stream Deck plugin do each, from their source, with file and line.
+
+## Examples
+
+- [A telemetry client in TypeScript](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/examples/typescript/README.md): A client written from CIG's two schema files, with its tests against the fake game.
+- [A dashboard for a phone on the home network](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/examples/phone-dashboard/README.md): A program for the gaming PC that serves one page to paired devices, worked through in the guide `building-apps`.
+
+## Optional
+
+- [The Star Citizen SDK by Cloud Imperium Games](https://github.com/cig-oss/starcitizen-sdk): CIG's own repository: the schemas, the Rust crates, the documents and the licence.
+- [The project's site](https://blackbox.development.sc): The page an agent is sent to with "Install SC Blackbox for me".

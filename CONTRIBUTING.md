@@ -1,0 +1,384 @@
+# Contributing to SC Blackbox
+
+This page is for you if you want to change this project: correct a mistake, improve a
+document, add a tool.
+
+Three words come up all over it. The server is this project's program, `sc-blackbox-mcp`.
+An agent is an AI coding assistant, which starts the server and talks to it. CIG is Cloud
+Imperium Games, the company that makes Star Citizen and the SDK that this project builds
+on.
+
+Everyone who takes part here, in issues, pull requests and anywhere else in this project,
+keeps to the [Code of Conduct](CODE_OF_CONDUCT.md). A report about someone's conduct goes
+through the contact page at <https://eugenebednik.com>, never into an issue.
+
+Two things go another way than this page describes:
+
+- A security problem is never an issue and never a pull request.
+  [SECURITY.md](SECURITY.md) says how to report it privately.
+- Before a larger change, such as a new tool or a change in how the server behaves, open an
+  issue and say what you plan, so that you do not build something that cannot be taken in.
+  A small fix needs no issue.
+
+## Set up, build and test
+
+You need Git, Rust and the Protocol Buffers compiler, `protoc`, which the build uses to
+compile CIG's schema files.
+
+1. See that Rust and `protoc` are there:
+
+   ```
+   cargo --version
+   protoc --version
+   ```
+
+   ```
+   cargo 1.100.1 (3acc79c0c 2026-11-05) (Homebrew)
+   libprotoc 37.0
+   ```
+
+   Your versions may differ. Rust must be at least the version that the line `rust-version`
+   in `Cargo.toml` names.
+
+   If `cargo` is not found, install Rust from <https://www.rust-lang.org/tools/install>.
+   If `protoc` is not found, install it with Homebrew on a Mac (`brew install protobuf`) or
+   with apt on Debian and Ubuntu (`sudo apt install protobuf-compiler`). On Windows,
+   download `protoc-37.0-win64.zip` from
+   <https://github.com/protocolbuffers/protobuf/releases>, unpack it, and add its folder
+   `bin` to your `PATH`. The builds for this page used the `protoc` from Homebrew. The apt
+   and the Windows way were not tried.
+
+2. Make your own copy of the repository on GitHub: open
+   <https://github.com/eugenebednik/sc-blackbox-mcp> and press **Fork**. Then fetch your
+   copy, with your account name in place of `YOUR-ACCOUNT`:
+
+   ```
+   git clone https://github.com/YOUR-ACCOUNT/sc-blackbox-mcp
+   cd sc-blackbox-mcp
+   ```
+
+   This step was not tried: the repository was not on GitHub when this page was written.
+
+3. Build the program:
+
+   ```
+   cargo build --locked
+   ```
+
+   It worked if the last line starts with `Finished`:
+
+   ```
+   Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.18s
+   ```
+
+   The first build needs the internet. It fetches the crates, among them CIG's four SDK
+   crates from CIG's repository on GitHub.
+
+4. Run the tests, so that you know the state you start from:
+
+   ```
+   cargo test --locked
+   ```
+
+   It prints many lines. It worked if every line that starts with `test result:` says `ok`
+   and `0 failed`, like this one:
+
+   ```
+   test result: ok. 78 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+   ```
+
+   The tests need no game. They use the fake game: a stand-in for the game, part of CIG's
+   SDK, that sends made-up data.
+
+5. Make a branch for your change, named after it:
+
+   ```
+   git switch -c fix-the-speed-example
+   ```
+
+   ```
+   Switched to a new branch 'fix-the-speed-example'
+   ```
+
+6. When your change is done, run what CI runs. CI is the set of checks that GitHub runs on
+   every pull request.
+
+   ```
+   cargo fmt --check
+   cargo clippy --all-targets --locked -- -D warnings
+   cargo test --locked
+   ```
+
+   `cargo fmt --check` prints nothing when the code is formatted. If it prints something,
+   run `cargo fmt` and it formats the code for you. `cargo clippy` ends with a line that
+   starts with `Finished`. If it ends with `error`, the lines above say which line of code
+   to change and how.
+
+7. If you changed a document, check its links as well. This needs Node.js 22.18 or newer.
+
+   ```
+   node scripts/ci/check-links.mjs
+   ```
+
+   It worked if the last line is:
+
+   ```
+   Every checked link resolves.
+   ```
+
+   Otherwise each line above it names a file, a line and a link that leads nowhere.
+
+Steps 1 and 3 to 7 were run on a Mac on 2026-12-18. Nothing was run on Windows or Linux.
+
+[docs/development.md](docs/development.md) has the rest: the examples' tests, the check of
+the documents against the program, the copies in the skill, and how to add an API. When CIG
+releases a new version of its SDK, the guide
+[guides/general/updating-the-sdk.md](guides/general/updating-the-sdk.md) has every step of
+the move.
+
+## What a good pull request is
+
+- It makes one change. A fix and a clean-up of something else are two pull requests. One
+  change can be reviewed in one sitting, and undone without undoing anything else.
+- Its description says what changes and why, in words that somebody can follow without
+  reading the code.
+- It says how you tested it: what you ran, on which system, and what you could not try.
+  "Not tried on Windows" is a good sentence. A guess written down as a result is not.
+- It has a test when it changes what the program does, so that a later change cannot undo
+  yours unnoticed.
+- It keeps the documents in step. A new or changed tool gets its section in
+  `docs/tools.md`. After a change to a guide or to a page for agents, the copies in the
+  skill are written again. After a change to a page that the site shows, the site is built
+  again. [docs/development.md](docs/development.md) has the line to type for each, and CI
+  fails when one was forgotten.
+- Its text for people is written the way the documents here are: "you", short sentences,
+  plain words, each term explained where it first appears. A step says what to type, shows
+  what comes back, copied from a real run, and says how to tell that it worked.
+
+What you send becomes part of the project under its licence, the MIT License in
+[LICENSE](LICENSE). So send only what you wrote yourself or have the right to give.
+
+You answer for what you send, whatever you wrote it with. You do not have to say which
+tools you used, and commits, code and documents here carry no line that credits a tool.
+
+## Rules that may not be broken
+
+A pull request that breaks one of these is not merged, whatever else it does. Rules 1 to 4
+come from the licence under which CIG lets everybody use its SDK,
+[sdk/sc-5.0.4/LICENSE](sdk/sc-5.0.4/LICENSE). This project cannot decide otherwise.
+
+1. The limits built into the server stay. The fake game is the default, and a real game
+   needs `--live`. An action reaches a real game only with `--live-actions`, and only after
+   the person confirmed that one action in a window on their own screen. Nothing skips that
+   window. The passphrase of a real game never passes through the agent. The server sends
+   nothing anywhere by itself. A capture of a real game stays on the person's computer.
+   Sections 4 and 5 of the licence ask for this: the player controls each action, and
+   telemetry stays on the player's device.
+2. The project stays free and keeps its own name. It has no fee, no advertising, no
+   sponsorship and no paid extra (section 2). The names "Star Citizen", "Star Citizen SDK"
+   and "Telemetry Viewer" are in no name that this project gives: not the program's, a
+   tool's, a package's or a file's. A sentence may say that something is for Star Citizen.
+   No logo and no artwork of CIG or of the game comes into the repository (section 3).
+3. CIG's files stay as CIG released them. The folders named `sdk` hold copies of files
+   from CIG's SDK, and [LICENSING.md](LICENSING.md) lists them. Never change one, and never
+   remove CIG's licence or notice from beside them (section 1). `cargo test` fails when one
+   differs.
+4. No secrets and no player data come into the project. That means no passphrase, key or
+   token, no capture and no log of a real game, and no name of a player. It holds for code,
+   tests, documents, issues and pull requests (sections 4 and 5). Data in a test is made up
+   or comes from the fake game.
+5. Tests use stand-ins. No test touches your system's key store, where a real passphrase is
+   kept. No test shows the real confirmation window or reads a real game folder.
+   `tests/common/mod.rs` has the stand-ins: `MemoryStore`, `ScriptedConfirm` and
+   `MadeUpGame`. A stand-in for the confirmation window exists in test code only, never in
+   the program.
+6. A weakness in the game or in CIG's SDK is not written down here: not in code, a test, a
+   document, an issue or a commit message. It goes to CIG, privately.
+   [SECURITY.md](SECURITY.md) has the address.
+7. No names of real people. In code, documents and metadata a person is named by their
+   GitHub account.
+
+## What CI checks
+
+CI runs on every pull request and on every push to `main`. These are its jobs:
+
+| Job | What it does | The same on your computer |
+|---|---|---|
+| `rust` | On Linux, macOS and Windows: formatting, clippy with every warning as an error, and the tests. | The three lines of step 6. |
+| `msrv` | Builds with the oldest Rust that the project supports, the `rust-version` in `Cargo.toml`. | Nothing, unless you have that version of Rust. |
+| `examples` | Checks the types of both examples and runs their tests against the fake game. | In an example's folder: `npm ci --ignore-scripts`, `npm run typecheck`, `npm test`. |
+| `documents` | Links inside the repository lead somewhere. The documents name the files that a release has. The site is what its build makes. The weekly check for a new SDK release works, and its checklist has the steps of the guide. `docs/tools.md` matches the program. | `node scripts/ci/check-links.mjs`, `node scripts/ci/check-release-names.mjs`, `node scripts/ci/check-site.mjs`, `node --test scripts/ci/sdk-watch.test.mjs`, `python3 scripts/check-docs.py`. |
+| `dependencies` | No crate and no npm package has a known vulnerability, or a licence that does not fit a free tool. Crates come from crates.io or from CIG's repository. | `node scripts/ci/check-npm-licences.mjs`. With [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) installed: `cargo deny check`. |
+| `coverage` | On Linux: runs the tests and prints how many lines of the Rust code in `src/` they run. It reports and blocks nothing: a low number fails no check. | With [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) installed: `cargo llvm-cov --locked`. |
+| `ci` | Passes only when every job above passed, `coverage` left aside. | |
+
+When a change touches documents only, `msrv`, `examples`, `coverage` and the macOS and
+Windows runs of `rust` are left out, to save time.
+
+When a job fails, open it on the pull request's page. The last lines say what is wrong and
+what to do.
+
+Two more workflows run by themselves.
+
+`scorecard` runs OpenSSF Scorecard on every push to `main` and each Monday. Scorecard is an
+outside check of how the repository is kept: whether `main` is protected, whether the
+workflows ask for more rights than they need, whether actions are pinned, and more. It
+publishes the scores at
+<https://scorecard.dev/viewer/?uri=github.com/eugenebednik/sc-blackbox-mcp>, and its
+findings appear under **Security**, **Code scanning**. It works only while the repository
+is public.
+
+Each Monday, `sdk-watch` compares CIG's newest SDK
+release with the one that `Cargo.toml` pins, and opens an issue when CIG's is newer or has
+an API that the server does not cover. It opens one issue for each release, never a second.
+The issue has the steps of [guides/general/updating-the-sdk.md](guides/general/updating-the-sdk.md)
+as a checklist. You can also open that checklist yourself: **New issue**, then **New SDK
+release**.
+
+Two jobs can fail for a reason that is not in your change. `dependencies` fails when a
+vulnerability was published yesterday in a crate that the project already uses. `rust`
+fails when a new release of Rust brings a new clippy warning. In both cases say so in the
+pull request. The maintainer corrects it on `main`, and you update your branch.
+
+If your change adds a crate or an npm package, its licence must be one that `deny.toml`
+lists (for npm: `scripts/ci/check-npm-licences.mjs`). The server makes no web requests, so
+`deny.toml` also refuses the usual crates for them. Ask in an issue before you add
+something that either check refuses.
+
+You do not need to send updates of dependencies. They arrive by themselves on the first day
+of each month, as one pull request each for the Rust crates, the GitHub Actions and the npm
+packages of the examples.
+
+**These workflows have not run yet.** They were written before the repository was on
+GitHub. Their files were checked with actionlint, a checker for workflow files, and their
+scripts were run on a Mac. No job has run on GitHub, and the Rust code has never been
+compiled on Windows or Linux. So the first runs may fail for reasons that have nothing to
+do with your change. If that happens to you, say so in the pull request.
+
+## How a change gets in
+
+If this is your first change here, add your GitHub account name to
+[CONTRIBUTORS.md](CONTRIBUTORS.md) in the same pull request. That page says how.
+
+1. Push your branch to your copy on GitHub, with your branch's name:
+
+   ```
+   git push -u origin fix-the-speed-example
+   ```
+
+   Git answers with an address that opens a new pull request. Open it. The pull request
+   goes into the branch `main` of `eugenebednik/sc-blackbox-mcp`.
+2. Fill in the form that opens. It asks what changes, how you tested it, and has a short
+   list to tick.
+3. CI runs. On your first pull request here, GitHub waits until the maintainer has allowed
+   it to run.
+4. The maintainer reads your change and approves it or asks for changes. If you push again
+   after an approval, the change needs a new approval.
+5. If `main` has moved on in the meantime, the pull request shows the button
+   **Update branch**. Press it. CI runs again.
+6. When `ci` has passed and the change is approved, the maintainer merges it. The merge is
+   a squash: your commits become one commit on `main`, and the pull request's title is its
+   first line. So write the title as a sentence that says what changes.
+
+These steps were not tried: the repository was not on GitHub when this page was written.
+
+This project has one maintainer, who works on it in their own time. If you hear nothing for
+two weeks, write a comment on the pull request.
+
+## Who decides
+
+The maintainer, [eugenebednik](https://github.com/eugenebednik), decides what is merged and
+what is released. `.github/CODEOWNERS` names them for every file.
+
+If you disagree with a decision, say why in the issue or the pull request. The maintainer
+reads it and decides. What the maintainer cannot decide is rules 1 to 4 above: they are
+CIG's terms for everybody who builds on the SDK.
+
+## How main is protected
+
+These are the rules for the branch `main`:
+
+- A change reaches `main` only through a pull request. Nobody pushes to `main` directly.
+- The check `ci` must have passed on the pull request, and the pull request's branch must
+  contain the newest `main`.
+- One approval is needed, from somebody who may write to the repository. A new push to the
+  pull request removes the approval, and a new one is needed.
+- A pull request is merged as a squash only: one commit on `main` for each pull request.
+- Nobody force-pushes to `main`, and nobody deletes it.
+- The same holds for administrators. Nobody is on the list of those who may bypass the
+  rules.
+
+The file [.github/rulesets/main.json](.github/rulesets/main.json) holds exactly these
+rules, in the form that GitHub imports.
+
+**The rules have not been applied yet.** The file only lies in the repository until the
+maintainer imports it: on the repository's page, **Settings**, then **Rules**, then
+**Rulesets**, then **New ruleset**, then **Import a ruleset**, and choose the file. The
+import was not tried.
+
+One thing follows from these rules, and the maintainer has to settle it before importing.
+GitHub does not let the author of a pull request approve it, and only an approval from
+somebody who may write to the repository counts. With one such person, that person's own
+pull requests cannot be merged. The file makes no exception for it, because the rules are
+to hold for administrators too.
+
+Some settings of the repository go with the rules. No file switches them on, so the
+maintainer does it by hand:
+
+- Under **Settings**, **General**, **Pull Requests**: allow squash merging only, and
+  switch on **Automatically delete head branches**.
+- Under **Settings**, **Advanced Security**: enable **Private vulnerability reporting**.
+  [SECURITY.md](SECURITY.md) sends people to it. GitHub offers it for a public repository
+  only, so this is done on the day the repository becomes public.
+- Under **Settings**, **Actions**, **General**: leave **Require approval for first-time
+  contributors** chosen, and leave the workflow permissions at read only. Both are what
+  GitHub sets for a new repository.
+
+## How a release is made
+
+Only the maintainer makes a release. None of these steps was tried: there has been no
+release yet.
+
+1. With a pull request, set the new version in `Cargo.toml`, and run `cargo test`. It
+   writes the version into `Cargo.lock`, and it fails for each other file that still has
+   the old version, naming the file: the plugin files and the skill. Set it there too. In
+   the same pull request, move what [CHANGELOG.md](CHANGELOG.md) has under `Unreleased`
+   into a new part `## [0.2.0] - YYYY-MM-DD`, with the version and the day of the release,
+   and add its link at the foot of the file.
+2. When it is merged, put a tag with a message on that commit of `main`, and push the tag.
+   The tag is `v` and the version. Its message becomes the text of the release, so write it
+   for the people who use the program: what is new, what changed, what they have to do.
+
+   ```
+   git switch main
+   git pull
+   git tag -a v0.2.0 -m "What is new in 0.2.0, for the people who use it"
+   git push origin v0.2.0
+   ```
+
+3. The workflow `release` starts. Watch it on the repository's page under **Actions**. It
+   builds the program for Windows, for macOS on Apple silicon and on Intel, and for Linux.
+   It measures the coverage of the tests on the tagged commit, writes the list of the Rust
+   crates the program is built from (an SBOM, in the CycloneDX format), and the checksum of
+   each file. It has GitHub attest each file: a signed record that this workflow built it,
+   which `gh attestation verify` checks. Then it publishes a release with the files that
+   [scripts/ci/release-files.txt](scripts/ci/release-files.txt) lists.
+
+   It stops before it publishes anything when the tag is not the version in `Cargo.toml`,
+   when the tagged commit is not on `main`, when the tag has no message, when
+   `CHANGELOG.md` has no part for the version, or when a build fails. Its last lines say
+   which. Correct the cause with a pull request, then remove the
+   tag and make it again on the new commit:
+
+   ```
+   git tag -d v0.2.0
+   git push origin :refs/tags/v0.2.0
+   ```
+
+4. Open the release on GitHub and see that it has the eight files of that list. GitHub
+   adds two archives of the source code by itself. Then follow
+   [docs/install.md](docs/install.md) once with a downloaded file, as a new user would,
+   with its part [Check your download](docs/install.md#check-your-download).
+
+A version with a hyphen, such as `v0.2.0-rc.1`, becomes a pre-release: GitHub does not
+offer it as the newest one.

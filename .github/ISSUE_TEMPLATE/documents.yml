@@ -1,0 +1,30 @@
+name: Problem in a document
+description: A page, a guide or a step is wrong, unclear, out of date or missing.
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Never paste a passphrase here, and never paste or attach a capture or a log of a real game.
+  - type: input
+    id: page
+    attributes:
+      label: Which page
+      description: Its address, or the name of the file.
+      placeholder: docs/install.md
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong
+      description: Quote the sentence or the step. Say what it told you to do and what happened when you did it, or what you looked for and did not find.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What it should say
+      description: Only if you know.
+    validations:
+      required: false
