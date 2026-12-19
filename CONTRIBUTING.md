@@ -57,7 +57,7 @@ compile CIG's schema files.
    cd sc-blackbox-mcp
    ```
 
-   This step was not tried: the repository was not on GitHub when this page was written.
+   This step was not tried with a fork yet.
 
 3. Build the program:
 
@@ -243,17 +243,17 @@ pull request. The maintainer corrects it on `main`, and you update your branch.
 If your change adds a crate or an npm package, its licence must be one that `deny.toml`
 lists (for npm: `scripts/ci/check-npm-licences.mjs`). The server makes no web requests, so
 `deny.toml` also refuses the usual crates for them. Ask in an issue before you add
-something that either check refuses.
+something that either check refuses. `osv-scanner.toml` lists the few advisories that the
+OpenSSF Scorecard should not count, each with its reason and the day it counts again.
 
 You do not need to send updates of dependencies. They arrive by themselves on the first day
 of each month, as one pull request each for the Rust crates, the GitHub Actions and the npm
 packages of the examples.
 
-**These workflows have not run yet.** They were written before the repository was on
-GitHub. Their files were checked with actionlint, a checker for workflow files, and their
-scripts were run on a Mac. No job has run on GitHub, and the Rust code has never been
-compiled on Windows or Linux. So the first runs may fail for reasons that have nothing to
-do with your change. If that happens to you, say so in the pull request.
+These workflows run on GitHub since 18 December 2026: CI on Windows, macOS and Linux with
+every change, and the release workflow made release 0.1.0. A job can still fail now and
+then for a reason that has nothing to do with your change, such as a test that waits for
+time on a slow runner. If that happens to you, say so in the pull request.
 
 ## How a change gets in
 
@@ -280,7 +280,8 @@ If this is your first change here, add your GitHub account name to
    a squash: your commits become one commit on `main`, and the pull request's title is its
    first line. So write the title as a sentence that says what changes.
 
-These steps were not tried: the repository was not on GitHub when this page was written.
+These steps were not tried from a fork yet: the maintainer's own pull requests come from
+branches of this repository.
 
 This project has one maintainer, who works on it in their own time. If you hear nothing for
 two weeks, write a comment on the pull request.
@@ -331,8 +332,8 @@ switched on by hand, and are written here so that they stay on.
 
 ## How a release is made
 
-Only the maintainer makes a release. None of these steps was tried: there has been no
-release yet.
+Only the maintainer makes a release. Release 0.1.0 was made with these steps on 18 December
+2026, Pacific time.
 
 1. With a pull request, set the new version in `Cargo.toml`, and run `cargo test`. It
    writes the version into `Cargo.lock`, and it fails for each other file that still has
@@ -370,8 +371,10 @@ release yet.
    git push origin :refs/tags/v0.2.0
    ```
 
-4. Open the release on GitHub and see that it has the eight files of that list. GitHub
-   adds two archives of the source code by itself. Then follow
+4. Open the release on GitHub and see that it has the eight files of that list, and a
+   ninth, `sc-blackbox-mcp.intoto.jsonl`: the attestations of the eight as one file
+   (release 0.1.0 got it on 2026-12-19, from `gh attestation download`). GitHub adds two
+   archives of the source code by itself. Then follow
    [docs/install.md](docs/install.md) once with a downloaded file, as a new user would,
    with its part [Check your download](docs/install.md#check-your-download).
 

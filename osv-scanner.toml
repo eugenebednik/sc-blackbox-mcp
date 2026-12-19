@@ -1,0 +1,33 @@
+# Advisories that OSV-Scanner, and the OpenSSF Scorecard that runs it, do not count against
+# this project, each with the reason and the day on which it counts again. Scorecard's
+# "Vulnerabilities" check reads this file next to Cargo.lock.
+#
+# Only an advisory that cannot harm this program belongs here, and only while no update
+# removes it. When the day comes, look again: update the crate, or move the day on with
+# the reason.
+#
+# RUSTSEC-2026-0370, RUSTSEC-2026-0371 and RUSTSEC-2026-0372 (2026-10-16) are not
+# vulnerabilities. They say that zvariant, zbus_names and zvariant_derive are no longer
+# kept as crates of their own: zbus 6 took them in. They come in only on Linux, for the
+# system's key store (the Secret Service):
+#
+#   keyring 4.2.0 > zbus-secret-service-keyring-store 1.0.1 > secret-service 5.2.0 > zbus 5
+#
+# secret-service 6.0.0 is on zbus 6, but zbus-secret-service-keyring-store, at 1.0.1 on
+# 2026-12-18, still needs secret-service 5 and zbus 5. When it has a release on zbus 6,
+# update keyring and remove these three.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+effectiveUntil = 2027-03-31
+reason = "zvariant is no longer kept as its own crate (zbus 6 took it in); it is not a vulnerability. It comes in only on Linux, through keyring's Secret Service store, which has no release on zbus 6 yet."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+effectiveUntil = 2027-03-31
+reason = "zbus_names is no longer kept as its own crate (zbus 6 took it in); it is not a vulnerability. It comes in only on Linux, through keyring's Secret Service store, which has no release on zbus 6 yet."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+effectiveUntil = 2027-03-31
+reason = "zvariant_derive is no longer kept as its own crate (zbus 6 took it in); it is not a vulnerability. It comes in only on Linux, through keyring's Secret Service store, which has no release on zbus 6 yet."

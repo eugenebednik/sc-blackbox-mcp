@@ -140,9 +140,11 @@ These steps were written on a Mac and were not tried on Windows.
 
 ### macOS
 
-These steps were tried on macOS 27 on a Mac with Apple silicon, with a program built from
-source and an archive packed from it, because there was no release yet when this page was
-written.
+These steps were first tried on macOS 27 on a Mac with Apple silicon, with a program built
+from source and an archive packed from it, before the first release. With release 0.1.0,
+on 2026-12-18, the download with `curl -fLO` and the check of step 3 were tried again, and
+the program unpacked from the release's archive was the same, byte for byte, as the one
+installed.
 
 1. Find out which file is yours. Open Terminal (press Command and Space, type `terminal`,
    press Enter) and type:
@@ -184,7 +186,7 @@ written.
    curl -fLO https://github.com/eugenebednik/sc-blackbox-mcp/releases/latest/download/sc-blackbox-mcp-macos-arm64.tar.gz
    ```
 
-   That line could not be tried before the first release.
+   That line was tried with release 0.1.0: it saves the archive under its own name.
 
    To check also where the file was built, see [Check your download](#check-your-download).
 
@@ -363,9 +365,27 @@ workflow `.github/workflows/release.yml` of `eugenebednik/sc-blackbox-mcp`. If i
 that file: do not use it, and tell us at
 <https://github.com/eugenebednik/sc-blackbox-mcp/issues>.
 
-This could not be tried with a file of this project: there has been no release yet. The two
-answers quoted above are what the command printed for a file of another project that has
-attestations, and for a file that has none.
+For the macOS archive of release 0.1.0, on 2026-12-18, with GitHub CLI 2.107.0, it printed:
+
+```
+✓ Verification succeeded!
+
+The following 1 attestation matched the policy criteria
+
+- Attestation #1
+  - Build repo:..... eugenebednik/sc-blackbox-mcp
+  - Build workflow:. .github/workflows/release.yml@refs/tags/v0.1.0
+  - Signer repo:.... eugenebednik/sc-blackbox-mcp
+  - Signer workflow: .github/workflows/release.yml@refs/tags/v0.1.0
+```
+
+When its output does not go to a terminal, as when an agent runs it, that version printed
+nothing at all on success, and its exit code was 0. So an agent checks the exit code, or
+adds `--format json` and reads the answer, a list with one entry for each attestation that
+matched. For a file that this repository never attested, it printed
+`Error: HTTP 404: Not Found` and a web address, with and without `--format json`, and its
+exit code was 1. `Error: no attestations found` is what it printed for a file of another
+project that has none.
 
 ### Build it from source
 
@@ -479,13 +499,15 @@ The program writes nothing else to your computer: no log files, no cache.
 
 ## What was tried
 
-This page was written on 2026-12-18, before the first release, on a Mac.
+This page was written on 2026-12-18 on a Mac, before the first release, and checked again
+with release 0.1.0 the same day.
 
-- Tried on macOS: the checksum check, with a stand-in list; unpacking; the download mark
-  and taking it off; `--version`; `doctor`; the build from source; writing the skill into
-  a scratch folder, and again with `--replace`; `gh attestation verify` with a file of
-  another project.
-- Not tried: anything on Windows or Linux, a download from the Releases page, the check of
-  an attestation of this project, the windows that Windows and macOS show for an unsigned
-  program, and `setup --forget` with a real key store. Its answer above was printed in a
-  test that puts a stand-in in the key store's place.
+- Tried on macOS: the checksum check, with a stand-in list and with the release's
+  `SHA256SUMS`; the download of the macOS archive from the release with `curl -fLO`;
+  unpacking; the download mark and taking it off; `--version`; `doctor`; the build from
+  source; writing the skill into a scratch folder, and again with `--replace`;
+  `gh attestation verify` with the release's macOS archive.
+- Not tried: anything on Windows or Linux by a person (the tests run on both with every
+  change), a download through a browser, the windows that Windows and macOS show for an
+  unsigned program, and `setup --forget` with a real key store. Its answer above was printed
+  in a test that puts a stand-in in the key store's place.

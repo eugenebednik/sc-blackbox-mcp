@@ -12,12 +12,16 @@
 #   sc-blackbox-mcp.cdx.json     the program's Rust dependencies, as a CycloneDX SBOM
 #   coverage.json                how much of the Rust code the tests run, for a badge
 #   SHA256SUMS                   the SHA-256 checksum of each file above
+#   sc-blackbox-mcp.intoto.jsonl the attestations of the files above, as one file
 #
 # Each of these files also gets a build provenance attestation: a statement, signed
 # through GitHub, that this workflow built that exact file from the tagged commit. Anybody
 # can check it with `gh attestation verify FILE --repo eugenebednik/sc-blackbox-mcp`
-# (docs/install.md, "Check your download"). The attestations are kept by GitHub with the
-# repository, not as files of the release.
+# (docs/install.md, "Check your download"). GitHub keeps the attestations with the
+# repository, and the release carries them too, as sc-blackbox-mcp.intoto.jsonl: the
+# signed bundle that the attest job makes, which the OpenSSF Scorecard looks for among a
+# release's files. It is not in scripts/ci/release-files.txt, which lists the files that
+# are built and attested; this one is made by attesting them.
 #
 # These names are written down once, in scripts/ci/release-files.txt. The documents tell
 # people and agents to fetch them by name, and CI fails when a document names a file that
@@ -325,8 +329,23 @@ jobs:
           name: release
           path: dist
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: attest
         with:
           subject-path: dist/*
+      - name: Keep the attestations as one file of the release
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          mkdir provenance
+          cp -- "$BUNDLE" provenance/sc-blackbox-mcp.intoto.jsonl
+          test -s provenance/sc-blackbox-mcp.intoto.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance
+          path: provenance/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   publish:
     name: publish the release
@@ -344,6 +363,10 @@ jobs:
         with:
           name: release
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: provenance
+          path: provenance
       - name: The files are the ones that were checked and attested
         run: |
           cd dist
@@ -363,4 +386,4 @@ jobs:
           case "$TAG" in
             *-*) flags+=(--prerelease) ;;
           esac
-          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --notes-file notes.md "${flags[@]}"
+          gh release create "$TAG" dist/* provenance/sc-blackbox-mcp.intoto.jsonl --verify-tag --title "$TAG" --notes-file notes.md "${flags[@]}"
