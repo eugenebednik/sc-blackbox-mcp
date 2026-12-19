@@ -1338,6 +1338,9 @@ pub fn status_json(connection: &Connection) -> Value {
         counters.sessions = counters.sessions.max(1);
     }
     let target = connection.target;
+    // Read once: the watcher of the game's profile may note its look at any moment, and
+    // the status must not tell of the look in one field and wait for it in another.
+    let second_look = connection.second_look();
     let mut out = Map::new();
     out.insert("connected_to".into(), json!(target.as_str()));
     out.insert("address".into(), json!(connection.address));
@@ -1389,7 +1392,6 @@ pub fn status_json(connection: &Connection) -> Value {
         ),
         ConnectionStatus::Unauthenticated => {
             let own_sessions = connection.own_sessions(&counters);
-            let second_look = connection.second_look();
             let meaning = if !connection.passphrase_sent {
                 format!(
                     "{} demands a passphrase and none was sent.",
@@ -1462,7 +1464,7 @@ pub fn status_json(connection: &Connection) -> Value {
     out.insert("meaning".into(), json!(meaning));
     out.insert("next".into(), json!(next));
     out.insert("passphrase".into(), json!(connection.passphrase_note));
-    if let Some(look) = connection.second_look() {
+    if let Some(look) = second_look {
         out.insert(
             "profile_read_again".into(),
             json!(match look {
