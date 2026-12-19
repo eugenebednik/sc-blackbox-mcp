@@ -373,8 +373,8 @@ Only the maintainer makes a release. Release 0.1.0 was made with these steps on 
 
 4. Open the release on GitHub and see that it has the eight files of that list, and a
    ninth, `sc-blackbox-mcp.intoto.jsonl`: the attestations of the eight as one file
-   (release 0.1.0 does not have it yet). GitHub adds two archives of the source code by
-   itself. Then follow
+   (release 0.1.0 got it on 2026-12-19, from `gh attestation download`). GitHub adds two
+   archives of the source code by itself. Then follow
    [docs/install.md](docs/install.md) once with a downloaded file, as a new user would,
    with its part [Check your download](docs/install.md#check-your-download).
 
