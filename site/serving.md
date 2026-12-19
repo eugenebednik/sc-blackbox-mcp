@@ -63,6 +63,7 @@ know `.md`. Set these:
 | `/site.css` | `text/css; charset=utf-8` |
 | `/copy.js` | `text/javascript; charset=utf-8` |
 | `/badges/coverage.json` | `application/json; charset=utf-8` |
+| `/latest.json` | `application/json; charset=utf-8` |
 | Under `/skill/`, a name that ends in `.png` | `image/png` |
 | Under `/skill/`, any other file asked for by its name | `text/plain; charset=utf-8` |
 
@@ -155,6 +156,29 @@ Send it with the `Content-Type` in the table above and the headers of every answ
 there is a release, answer `404`; the badge then shows no number. The file is the
 server's own and not in `site/dist`.
 
+### `/latest.json`
+
+The program's daily version check reads `/latest.json` (`LATEST_URL` in `src/version.rs`):
+the newest release, written by the server from the same answer of GitHub as the fact
+`release`, `GET https://api.github.com/repos/eugenebednik/sc-blackbox-mcp/releases/latest`.
+One line, these three fields in this order, and nothing else:
+
+```json
+{"version":"0.2.0","url":"https://github.com/eugenebednik/sc-blackbox-mcp/releases/tag/v0.2.0","published":"2026-12-20"}
+```
+
+- `version` is `tag_name` without its `v`. Only a tag of the form `v` and three numbers
+  gives a file; for any other, answer `404`.
+- `url` is the release's page, made from the repository and the tag.
+- `published` is the day of `published_at`, written as the facts write a day.
+
+The program reads `version` only, and at most 4 KiB. Send the file with the `Content-Type`
+in the table above, the headers of every answer and `Cache-Control: no-cache` like every
+other file, so that a new release reaches every program at its next check. Set no cookie
+and keep no log of who asked: many programs ask once a day, and the request is all they
+send. Until there is a release, answer `404`, which the program takes as no answer and
+says nothing about. The file is the server's own and not in `site/dist`.
+
 ## Let robots and AI agents in
 
 The readers of this site are programs. An agent fetches the front page with a small tool
@@ -189,8 +213,9 @@ Fankit's own file, only made smaller. A server that does not have these files an
 picture. The notice itself is text on every page (`NOTICES`), and the legal page of
 development.sc (`LEGAL`) covers this site too.
 
-`/badges/coverage.json` and the values of the facts on the front page are the server's
-too: [The facts on the front page](#the-facts-on-the-front-page) says where they come from.
+`/badges/coverage.json`, `/latest.json` and the values of the facts on the front page are
+the server's too: [The facts on the front page](#the-facts-on-the-front-page) says where
+they come from.
 
 The look is in two files, `/site.css` and `/copy.js`, and the pages also load the moving
 nebula of the home page from the server: `/look/drift/drift.css` and `/look/drift/drift.js`,

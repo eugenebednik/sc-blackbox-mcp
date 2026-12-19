@@ -10,6 +10,9 @@
 //!   output, and keeps everything it wrote to standard error.
 //! - [`ScriptedTerminal`] stands in for the person at the terminal: it answers from lists
 //!   and keeps everything that was printed.
+//! - [`NoNetwork`] stands in for the way to web addresses: it answers every request with
+//!   a failure and counts them. No test reaches the network, and the built program that
+//!   [`ChildServer`] starts has its version check switched off.
 //! - [`MadeUpGame`] is a game folder in a temporary directory with a profile the test
 //!   writes. No test reads a real game folder, the real list of running programs or the
 //!   real settings file: the places to look and the settings file are handed in.
@@ -37,10 +40,81 @@ use sc_blackbox_mcp::{
     settings::{Settings, SettingsFile},
     telemetry::TelemetryModule,
     tool::BoxFuture,
+    web::{Fetch, FetchError, Limits},
 };
 use sc_telemetry_client::Passphrase;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+
+/// A way to web addresses that reaches none: every request fails, and is counted.
+#[derive(Default)]
+pub struct NoNetwork {
+    /// The addresses that were asked for.
+    pub asked: Mutex<Vec<String>>,
+}
+
+impl Fetch for NoNetwork {
+    fn get(&self, url: &str, _accept: &str, _limits: Limits) -> Result<Vec<u8>, FetchError> {
+        self.asked.lock().expect("lock").push(url.to_owned());
+        Err(FetchError::Unreachable(
+            "the tests never reach the network".to_owned(),
+        ))
+    }
+}
+
+/// [`NoNetwork`], as the services take it.
+pub fn no_network() -> Arc<dyn Fetch> {
+    Arc::new(NoNetwork::default())
+}
+
+/// A way to web addresses that answers from a list written by the test, and counts what
+/// was asked. An address that is not on the list gets status 404.
+#[derive(Default)]
+pub struct ScriptedWeb {
+    answers: Mutex<BTreeMap<String, Result<Vec<u8>, FetchError>>>,
+    /// The addresses that were asked for, in order.
+    pub asked: Mutex<Vec<String>>,
+}
+
+impl ScriptedWeb {
+    /// Answers `url` with `body`.
+    pub fn answer(&self, url: &str, body: impl Into<Vec<u8>>) {
+        self.answers
+            .lock()
+            .expect("lock")
+            .insert(url.to_owned(), Ok(body.into()));
+    }
+
+    /// Answers `url` with this failure.
+    pub fn fail(&self, url: &str, error: FetchError) {
+        self.answers
+            .lock()
+            .expect("lock")
+            .insert(url.to_owned(), Err(error));
+    }
+
+    /// What was asked for.
+    pub fn asked(&self) -> Vec<String> {
+        self.asked.lock().expect("lock").clone()
+    }
+}
+
+impl Fetch for ScriptedWeb {
+    fn get(&self, url: &str, _accept: &str, limits: Limits) -> Result<Vec<u8>, FetchError> {
+        self.asked.lock().expect("lock").push(url.to_owned());
+        let answer = self
+            .answers
+            .lock()
+            .expect("lock")
+            .get(url)
+            .cloned()
+            .unwrap_or(Err(FetchError::Status(404)));
+        match answer {
+            Ok(body) if body.len() as u64 > limits.max_bytes => Err(FetchError::TooLarge),
+            other => other,
+        }
+    }
+}
 
 /// A key store that lives in memory.
 #[derive(Default)]
@@ -706,6 +780,7 @@ impl Harness {
                 .save(&Settings {
                     passphrase_from_game: true,
                     game_folder: None,
+                    ..Settings::default()
                 })
                 .expect("the choice is saved");
         }
@@ -718,6 +793,10 @@ impl Harness {
             settings: settings.clone(),
             game_places: options.game_places.clone().unwrap_or_else(no_places),
             game_folder: None,
+            web: no_network(),
+            version_check_env: Some("off".to_owned()),
+            program: Err("the tests replace no program".to_owned()),
+            home: None,
         };
         let args = ServeArgs {
             live: options.live,
@@ -768,6 +847,8 @@ impl ChildServer {
             .args(arguments)
             .env_remove("SC_BLACKBOX_TELEMETRY_PASSPHRASE")
             .env_remove("SC_BLACKBOX_LOG")
+            // The tests never reach the network: the built program asks no site.
+            .env("SC_BLACKBOX_VERSION_CHECK", "off")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

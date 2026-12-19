@@ -229,7 +229,9 @@ come from the licence under which CIG lets everybody use its SDK,
    needs `--live`. An action reaches a real game only with `--live-actions`, and only after
    the person confirmed that one action in a window on their own screen. Nothing skips that
    window. The passphrase of a real game never passes through the agent. The server sends
-   nothing anywhere by itself. A capture of a real game stays on the person's computer.
+   nothing about the person or their game anywhere: its only request of its own is the daily
+   version check to the project's site, which can be switched off. A capture of a real game
+   stays on the person's computer.
    Sections 4 and 5 of the licence ask for this: the player controls each action, and
    telemetry stays on the player's device.
 2. The project stays free and keeps its own name. It has no fee, no advertising, no
@@ -306,8 +308,9 @@ fails when a new release of Rust brings a new clippy warning. In both cases say 
 pull request. A maintainer corrects it on `main`, and you update your branch.
 
 If your change adds a crate or an npm package, its licence must be one that `deny.toml`
-lists (for npm: `scripts/ci/check-npm-licences.mjs`). The server makes no web requests, so
-`deny.toml` also refuses the usual crates for them. Ask in an issue before you add
+lists (for npm: `scripts/ci/check-npm-licences.mjs`). The server reaches web addresses only
+through the system's curl (`src/web.rs`), so `deny.toml` also refuses the usual crates for
+them. Ask in an issue before you add
 something that either check refuses. `osv-scanner.toml` lists the few advisories that the
 OpenSSF Scorecard should not count, each with its reason and the day it counts again.
 
@@ -332,6 +335,8 @@ targets are in `fuzz/fuzz_targets/`:
 | `redact` | `src/redact.rs` | Once a passphrase is registered, no text that the redactor lets out holds it: not as it is, not escaped once or twice the ways JSON and Rust escape text, and not the part of it that a cut left. The passphrases are what the game accepts: 1 to 128 printable ASCII characters. |
 | `game_profile` | `passphrase_row` in `src/game_profile.rs` | Reading any file as the game's profile never panics, and a passphrase it finds comes from a row that is in the file. |
 | `game_address` | `parse_address` in `src/env.rs` | Reading any text as a telemetry address never panics, and an address it accepts is written again as the same host and port, and nothing else. |
+| `release_archive` | `tar_entry`, `zip_entry` and `take_out` in `src/update.rs` | Reading any bytes as a release archive never panics, and a file taken out of a tar archive is no larger than the archive. |
+| `latest_version` | `read_latest` and `Version::parse` in `src/version.rs` | Reading any answer of the site never panics, and a version it reads is written again as the same version, in 64 characters at most, with only letters, digits, dots and `-`. |
 
 A target calls only this project's code, never CIG's SDK. Keep it so when you add one:
 what a fuzzer finds is attached to the run on GitHub, where everybody can read it, and a

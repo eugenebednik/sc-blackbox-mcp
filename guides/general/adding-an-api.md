@@ -96,7 +96,10 @@ They hold for every API:
   person, in a window, for every single action.
 - A secret of a real game is never a tool argument and appears in no answer, log line or
   error. Every answer passes the redactor.
-- The server sends nothing anywhere by itself.
+- The server sends nothing about the person or their game anywhere. Its only request of
+  its own is the daily version check to the project's site, which can be switched off
+  (`src/version.rs`). Only `sc-blackbox-mcp update`, typed by a person, downloads
+  anything.
 - Tests use stand-ins from `tests/common/mod.rs` for the key store and the confirmation
   window. They never touch the real ones.
 

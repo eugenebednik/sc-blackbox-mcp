@@ -491,6 +491,7 @@ fn the_profile_is_looked_for_only_after_the_person_chose_it() {
         .save(&Settings {
             passphrase_from_game: true,
             game_folder: Some(game.folder.clone()),
+            ..Settings::default()
         })
         .expect("the choice is saved");
     match look_up(&settings, &places, &redactor, true) {
@@ -601,6 +602,7 @@ fn for_a_game_on_another_device_only_a_named_folder_counts() {
             .save(&Settings {
                 passphrase_from_game: true,
                 game_folder: folder.map(Path::to_path_buf),
+                ..Settings::default()
             })
             .expect("the choice is saved");
     };

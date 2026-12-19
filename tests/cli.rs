@@ -8,7 +8,7 @@ mod common;
 use std::{path::Path, sync::Arc, time::Duration};
 
 use clap::{CommandFactory, Parser};
-use common::{scratch_settings, MemoryStore, ScriptedConfirm, ScriptedTerminal};
+use common::{no_network, scratch_settings, MemoryStore, ScriptedConfirm, ScriptedTerminal};
 use sc_blackbox_mcp::{
     cli::{self, build_server, Cli, Command, MockOptions, ServeArgs, Services},
     env::parse_address,
@@ -48,6 +48,10 @@ fn new_stage(game_address: &str, stored: Option<&str>, in_environment: Option<&s
         settings,
         game_places: no_places(),
         game_folder: None,
+        web: no_network(),
+        version_check_env: Some("off".to_owned()),
+        program: Err("the tests replace no program".to_owned()),
+        home: None,
     };
     Stage {
         store,
@@ -265,6 +269,7 @@ async fn forget_says_what_it_could_not_remove_and_fails() {
         .save(&Settings {
             passphrase_from_game: true,
             game_folder: None,
+            ..Settings::default()
         })
         .expect("the choice is saved");
     *stage.store.broken.lock().expect("lock") = Some("the keychain is locked".to_owned());
@@ -1017,11 +1022,15 @@ fn the_program_has_one_confirmation_window_and_it_is_the_real_one() {
     assert!(main.contains("secrets: Arc::new(KeyringStore)"));
     assert!(main.contains("settings: SettingsFile::for_this_user()"));
     assert!(main.contains("game_places: places_on_this_computer()"));
+    assert!(main.contains("web: Arc::new(SystemCurl)"));
     // It reads these environment variables and no others: the passphrase and the log
-    // level; the two that say where a user's settings folder is (APPDATA on Windows, HOME
-    // elsewhere); and, for the confirmation window on Linux, whether a screen is there
-    // (DISPLAY, WAYLAND_DISPLAY). Not PATH: the program for that window is looked for only
-    // at fixed system paths, so a program earlier on PATH cannot answer in its place.
+    // level; the switch of the daily version check; the two that say where a user's
+    // settings folder is (APPDATA on Windows, HOME elsewhere), and the home folder on
+    // Windows (USERPROFILE), where `update` looks for the skill; the folder of Windows
+    // (SystemRoot), where curl is; and, for the confirmation window on Linux, whether a
+    // screen is there (DISPLAY, WAYLAND_DISPLAY). Not PATH: curl and the program for that
+    // window are looked for only at fixed system paths, so a program earlier on PATH
+    // cannot answer in their place.
     let mut read_from_environment = Vec::new();
     for file in &files {
         let code = shipped_code(file);
@@ -1034,14 +1043,18 @@ fn the_program_has_one_confirmation_window_and_it_is_the_real_one() {
         }
     }
     read_from_environment.sort();
+    read_from_environment.dedup();
     assert_eq!(
         read_from_environment,
         [
             "env::var(LOG_ENV",
             "env::var(PASSPHRASE_ENV",
+            "env::var(VERSION_CHECK_ENV",
             "env::var_os(\"APPDATA\"",
             "env::var_os(\"DISPLAY\"",
             "env::var_os(\"HOME\"",
+            "env::var_os(\"SystemRoot\"",
+            "env::var_os(\"USERPROFILE\"",
             "env::var_os(\"WAYLAND_DISPLAY\""
         ],
         "every environment variable the program reads"
@@ -1113,8 +1126,10 @@ fn the_code_that_reads_the_games_profile_has_nothing_to_write_with() {
 
 #[test]
 fn no_crate_that_calls_home_is_among_the_dependencies() {
-    // The server's only network use is the telemetry service it was told to connect to.
-    // No HTTP client, no telemetry or crash reporting, no update check.
+    // The server's network use is the telemetry service it was told to connect to, and
+    // the daily version check and `update`, which go through the system's curl
+    // (src/web.rs). No crate for web requests, no telemetry or crash reporting, no crate
+    // that updates the program by itself.
     let lock = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.lock"))
         .expect("Cargo.lock");
     let packages: Vec<&str> = lock
@@ -1142,4 +1157,52 @@ fn no_crate_that_calls_home_is_among_the_dependencies() {
             "{forbidden} is a dependency: check what it sends and to whom"
         );
     }
+}
+
+#[test]
+fn only_the_version_check_and_update_reach_a_web_address_and_only_through_curl() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    source_files(&root.join("src"), &mut files);
+    let relative = |file: &Path| {
+        file.strip_prefix(root)
+            .expect("below the project")
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    let naming = |needle: &str| {
+        let mut found: Vec<String> = files
+            .iter()
+            .filter(|file| shipped_code(file).contains(needle))
+            .map(|file| relative(file))
+            .collect();
+        found.sort();
+        found
+    };
+    // curl is started in one place, and the program wires that one way to the web.
+    assert_eq!(naming("SystemCurl"), ["src/main.rs", "src/web.rs"]);
+    assert_eq!(naming("impl Fetch for "), ["src/web.rs"]);
+    // Only the version check and update ask for an address, and these are the addresses.
+    assert_eq!(naming(".fetch"), ["src/update.rs", "src/version.rs"]);
+    let mut hosts: Vec<String> = Vec::new();
+    for file in &files {
+        let code = shipped_code(file);
+        for (index, _) in code.match_indices("\"https://") {
+            let host: String = code[index + 9..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-')
+                .collect();
+            // An empty host is the check that an address starts with https://.
+            if !host.is_empty() {
+                hosts.push(host);
+            }
+        }
+    }
+    hosts.sort();
+    hosts.dedup();
+    assert_eq!(
+        hosts,
+        ["api.github.com", "blackbox.development.sc", "github.com"],
+        "the web addresses in the program's code"
+    );
 }

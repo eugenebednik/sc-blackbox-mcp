@@ -76,8 +76,11 @@ its answer says:
 Those two lines tell the agent not to pass your data on. They cannot keep the conversation
 itself from going to the agent's model: that is what the section above is about.
 
-The server sends nothing anywhere by itself, in live mode as without it. It has no
-account, no statistics and no check for updates.
+The server sends nothing about you or your game anywhere, in live mode as without it. It
+has no account and no statistics. Its only request of its own is the daily version check:
+once a day at most it asks the project's site which version is newest, and sends nothing
+with it but the program's name and version ([install.md](install.md#the-daily-version-check)).
+`sc-blackbox-mcp setup --version-check off` switches that off.
 
 The program's own commands keep to the same line. `sc-blackbox-mcp doctor` contacts no
 game. Two commands send your passphrase to your game to test it: `sc-blackbox-mcp setup`

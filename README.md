@@ -46,9 +46,20 @@ privately: [SECURITY.md](SECURITY.md) says how.
 SC Blackbox is one program, `sc-blackbox-mcp`. Your agent starts it and talks to it
 through the program's input and output, not over the network.
 
-**What it connects to.** It sends nothing anywhere by itself: it has no account, no
-statistics, no telemetry of its own and no check for updates. As it comes, the server
-reaches only its fake game, which runs inside the program at `127.0.0.1`, an address that
+**What it connects to.** It connects to your game, and once a day to the project's own
+site to see whether a new version is out. It has no account, no statistics and no
+telemetry of its own, and it sends nothing about you or your game anywhere.
+
+- The version check: once a day at most, when your agent starts the server, the program
+  asks `https://blackbox.development.sc/latest.json` which version is newest. The request
+  names the program and its version, and nothing else: no ID, no cookie. Like any visit,
+  it shows the site's host your IP address. When a newer version is out, your agent tells
+  you. `sc-blackbox-mcp setup --version-check off`, or the environment variable
+  `SC_BLACKBOX_VERSION_CHECK=off`, switches the check off.
+- `sc-blackbox-mcp update`, which runs only when you type it or your agent does with your
+  yes, downloads the newest release from GitHub.
+
+As it comes, the server reaches only its fake game, which runs inside the program at `127.0.0.1`, an address that
 only programs on your computer can reach. It reaches your real game only when you start it
 with `--live`: then it connects to the game's telemetry service at `127.0.0.1:2942` on your
 computer, and to the address you named with `--game-address`, if you named one. It sends
@@ -74,9 +85,15 @@ part of it. No tool takes it, and no answer, log line or error shows it.
 - with `sc-blackbox-mcp setup`: the passphrase you type, in your system's key store (the
   Keychain on macOS, Credential Manager on Windows, the Secret Service on Linux), and a
   small settings file without the passphrase. `sc-blackbox-mcp setup --forget` removes
-  both.
+  both;
+- with `sc-blackbox-mcp update`: the new program in the place of the old one, and the new
+  skill over an unchanged copy of the old one in your agent's skills folder.
 
-It writes no log file and no cache. It reads your game's files only in `setup`, and later
+One more small file comes by itself: `version-check.json`, beside the settings file, where
+the version check notes when it last asked and the newest version it heard of. Switching
+the check off removes it, and so does `sc-blackbox-mcp setup --forget`.
+
+It writes no log file, and no other cache. It reads your game's files only in `setup`, and later
 only if you said yes there: then it reads the passphrase from your game's profile, and on
 Windows it looks at the list of running programs to find the game's folder. It never
 changes a file of the game.

@@ -1,14 +1,20 @@
 //! What `sc-blackbox-mcp setup` remembers between runs. Never a passphrase.
 //!
-//! Two things are kept, in one small JSON file in the user's own settings folder:
+//! Three things are kept, in one small JSON file in the user's own settings folder:
 //!
 //! - whether the person chose to let the server take the passphrase from the game's own
 //!   profile ([`Settings::passphrase_from_game`]);
 //! - the game's folder, where `setup` found that profile or where the person said it is
-//!   ([`Settings::game_folder`]).
+//!   ([`Settings::game_folder`]);
+//! - whether the person switched the daily version check off
+//!   ([`Settings::version_check_off`], `setup --version-check off`).
 //!
 //! The server reads the file each time it connects to a game, so a `setup` run while the
-//! server is up takes effect at the next connection.
+//! server is up takes effect at the next connection. The version check reads it when the
+//! server starts.
+//!
+//! Beside it the version check keeps its own small record, `version-check.json`
+//! ([`crate::version::RecordFile`]).
 //!
 //! Where the file is:
 //!
@@ -45,12 +51,24 @@ pub struct Settings {
     pub passphrase_from_game: bool,
     /// The game's folder: where `setup` found the profile, or the folder the person named.
     pub game_folder: Option<PathBuf>,
+    /// The person switched the daily version check off with `setup --version-check off`.
+    pub version_check_off: bool,
 }
 
 impl Settings {
     /// Whether there is anything to keep.
     pub fn is_empty(&self) -> bool {
-        !self.passphrase_from_game && self.game_folder.is_none()
+        !self.passphrase_from_game && self.game_folder.is_none() && !self.version_check_off
+    }
+
+    /// These settings without the choice about the game's profile: what is left when that
+    /// choice is taken back.
+    pub fn without_profile(&self) -> Settings {
+        Settings {
+            passphrase_from_game: false,
+            game_folder: None,
+            version_check_off: self.version_check_off,
+        }
     }
 }
 
@@ -63,6 +81,12 @@ struct Stored {
     passphrase_from_game: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     game_folder: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    version_check_off: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 /// Why the settings could not be read or written. The text says what to do.
@@ -169,6 +193,7 @@ impl SettingsFile {
                 .game_folder
                 .filter(|folder| !folder.trim().is_empty())
                 .map(PathBuf::from),
+            version_check_off: stored.version_check_off,
         })
     }
 
@@ -199,6 +224,7 @@ impl SettingsFile {
             about: ABOUT.to_owned(),
             passphrase_from_game: settings.passphrase_from_game,
             game_folder,
+            version_check_off: settings.version_check_off,
         };
         let mut text = serde_json::to_string_pretty(&stored).map_err(|error| {
             SettingsError(format!("the settings could not be written: {error}"))
@@ -270,6 +296,7 @@ mod tests {
         let settings = Settings {
             passphrase_from_game: true,
             game_folder: Some(PathBuf::from("/made-up/StarCitizen/LIVE")),
+            ..Settings::default()
         };
         file.save(&settings).expect("saved");
         assert_eq!(file.load(), Ok(settings));
@@ -288,11 +315,37 @@ mod tests {
     }
 
     #[test]
+    fn the_version_check_choice_is_kept_and_survives_taking_back_the_profile() {
+        let (_folder, file) = scratch();
+        let settings = Settings {
+            passphrase_from_game: true,
+            game_folder: Some(PathBuf::from("/made-up/StarCitizen/LIVE")),
+            version_check_off: true,
+        };
+        file.save(&settings).expect("saved");
+        assert_eq!(file.load(), Ok(settings.clone()));
+        let text = fs::read_to_string(file.path().expect("a path")).expect("readable");
+        assert!(text.contains("\"version_check_off\": true"), "{text}");
+        let left = settings.without_profile();
+        assert_eq!(
+            left,
+            Settings {
+                version_check_off: true,
+                ..Settings::default()
+            }
+        );
+        assert!(!left.is_empty(), "the choice alone keeps the file");
+        file.save(&left).expect("saved");
+        assert_eq!(file.load(), Ok(left));
+    }
+
+    #[test]
     fn empty_settings_and_remove_leave_no_file() {
         let (folder, file) = scratch();
         file.save(&Settings {
             passphrase_from_game: true,
             game_folder: None,
+            ..Settings::default()
         })
         .expect("saved");
         assert!(file.path().expect("a path").is_file());
@@ -306,6 +359,7 @@ mod tests {
         file.save(&Settings {
             passphrase_from_game: true,
             game_folder: None,
+            ..Settings::default()
         })
         .expect("saved");
         assert_eq!(file.remove(), Ok(true));
@@ -334,6 +388,7 @@ mod tests {
             .save(&Settings {
                 passphrase_from_game: true,
                 game_folder: None,
+                ..Settings::default()
             })
             .expect_err("nowhere to save");
         assert!(error.0.contains("there is no folder"), "{error}");
@@ -352,6 +407,7 @@ mod tests {
             .save(&Settings {
                 passphrase_from_game: true,
                 game_folder: None,
+                ..Settings::default()
             })
             .expect_err("the folder is in the way");
         assert!(

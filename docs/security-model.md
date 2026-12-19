@@ -44,13 +44,23 @@ The program keeps these promises. Each one is built into the code, and
      you named with `--game-address`.
    - To find out why a connection fails, another port of your computer, or the address you
      named, without the passphrase.
+   - Once a day at most, when your agent starts the server, the project's own site, for
+     `https://blackbox.development.sc/latest.json`: the daily version check. The request
+     names the program and its version and nothing else, and the site's host sees your IP
+     address, as with any visit. `sc-blackbox-mcp setup --version-check off`, or the
+     environment variable `SC_BLACKBOX_VERSION_CHECK=off`, switches it off.
+   - Only when you type `sc-blackbox-mcp update`, or your agent does after your yes:
+     GitHub, `api.github.com` and `github.com`, for the newest release.
 
-   It connects to nothing else, and sends nothing anywhere by itself. It has no account, no
-   statistics, no telemetry of its own and no check for updates.
+   It connects to nothing else. It sends nothing about you or your game to any of these,
+   and it has no account, no statistics and no telemetry of its own.
 6. **It writes only what you or your agent ask for.** That is the skill, into the folder you
    name; a capture file, a recording of telemetry, at the path your agent names; and with
-   `setup`, the passphrase in the key store and a small settings file without it. It writes
-   no log file and no cache, and it never changes a file of the game.
+   `setup`, the passphrase in the key store and a small settings file without it; with
+   `update`, the new program in the old one's place and the new skill over an unchanged
+   copy of the old one. Beside the settings file, the version check keeps
+   `version-check.json`: when it last asked, and the newest version it heard of. It writes
+   no log file and no other cache, and it never changes a file of the game.
 7. **A release file is what this project built.** Each file of a release has a SHA-256
    checksum and a signed record of the workflow and the commit it was built from.
    [Check your download](install.md#check-your-download) says how to check both.
@@ -130,7 +140,16 @@ between two computers when `--game-address` names another one.
    and only when it belongs to root, never from a folder that `PATH` names.
 3. **Program and the network.** The program connects only where promise 5 says. A
    connection to a game needs `--live` and an allowed address. What the game sends is shown
-   as data and never run. Text from outside is cleaned of the
+   as data and never run. The version check and `update` reach the web only through the
+   system's own curl, run from its fixed place (`System32` on Windows, `/usr/bin` or `/bin`
+   and owned by root elsewhere), only over https, with the certificate checked by the
+   system and no other protocol allowed, also after a redirect. The site's answer is read
+   only as a version number, and only up to 4 KiB. `update` puts a program in place only
+   when the archive's SHA-256 is the one in the release's `SHA256SUMS` and the new program
+   starts and names the new version. That checksum shows that the download is the file the
+   release lists; it comes from the same release, so it is not a signature. `gh
+   attestation verify`, in [Check your download](install.md#check-your-download), shows who
+   built a file. Text from outside is cleaned of the
    passphrase first and cut to length after, so that a cut cannot leave half of it.
 4. **Program and files.** The game's profile is only read, and only up to 8 MiB. The settings
    file holds no passphrase. A capture is written only at a full path, never inside the
@@ -173,14 +192,15 @@ how each is countered. CWE is MITRE's list of kinds of weakness, and each has a 
 | Weakness | How it is countered |
 |---|---|
 | Memory errors: out-of-bounds write and read, use after free, NULL pointer (CWE-787, CWE-125, CWE-416, CWE-476) | The program is written in Rust, which prevents them in safe code. It has one `unsafe` block, the call of the Windows message box in `src/confirm.rs`, with a comment that says why it is sound. `#![forbid(unsafe_op_in_unsafe_fn)]` is set. The fuzz targets run with AddressSanitizer. |
-| OS command and code injection (CWE-78, CWE-77, CWE-94) | No shell is used. The window's helper programs are started by a fixed path. The text of the window is handed over as an argument, never as part of a script. An action name must be visible ASCII of at most 128 characters, and the window shows the action and the address as visible ASCII only. |
+| OS command and code injection (CWE-78, CWE-77, CWE-94) | No shell is used. The window's helper programs and curl are started by a fixed path, curl only with https addresses that the program itself writes. The text of the window is handed over as an argument, never as part of a script. An action name must be visible ASCII of at most 128 characters, and the window shows the action and the address as visible ASCII only. |
 | Improper input validation (CWE-20) | Each tool's arguments are checked against its schema, and the handler checks ranges and allowed values. An address must be a host and a port and nothing else. An action must be in the game's own list. A capture path must be a full path. Sizes and durations have limits. |
 | Exposure of sensitive information, in logs and in storage (CWE-200, CWE-532, CWE-312) | The passphrase is held in a type that never prints it and whose memory is wiped. It is kept in the system's key store, never in the settings file. The redactor removes it from every answer, log line and panic message, also when it was escaped or cut. Tests check this, and a fuzz target checks the redactor. |
 | Hard-coded credentials (CWE-798) | The repository holds no credential. Every passphrase in the tests is made up. GitHub's secret scanning with push protection is on. |
 | Missing authorization for a critical function (CWE-862, CWE-306) | An action needs the two switches and the window. A connection to a game needs `--live`. |
 | The agent chooses where the program connects (CWE-918) | The passphrase goes only to the game's default address or the one the person named. A probe reaches only this computer, or the named address. |
-| Path traversal (CWE-22) | The agent may name any path that the person could write to, for a capture or the skill. What the program does there is limited: no capture inside the game's folder, no file replaced unless asked, and then only an earlier capture or an empty file. |
-| Uncontrolled resource use (CWE-400) | A capture file is read up to 256 MiB, and a recording holds at most 20,000 frames or 30 seconds. The game's profile is read up to 8 MiB. The event log keeps 500 entries. The tools that connect and read wait 10 seconds at most. |
+| Path traversal (CWE-22) | The agent may name any path that the person could write to, for a capture or the skill. What the program does there is limited: no capture inside the game's folder, no file replaced unless asked, and then only an earlier capture or an empty file. `update` takes one file of a fixed name out of the archive and writes it only beside the program, whatever other names the archive holds. |
+| Download of code without an integrity check (CWE-494) | `update` runs only when it is typed. It downloads only over https with the certificate checked, refuses an archive whose SHA-256 is not the one in the release's `SHA256SUMS`, and puts the new program in place only after it started and named the new version. The checksum comes from the same release, so it is no signature: `gh attestation verify` checks who built a file. |
+| Uncontrolled resource use (CWE-400) | A capture file is read up to 256 MiB, and a recording holds at most 20,000 frames or 30 seconds. The game's profile is read up to 8 MiB. The event log keeps 500 entries. The tools that connect and read wait 10 seconds at most. The version check reads 4 KiB at most and gives up after 5 seconds, once a day at most; `update` reads an archive of 100 MiB at most. |
 | Untrusted data read into structures (CWE-502) | Frames are decoded into the schema's own types. Of the game's profile, one row is read. Nothing that comes from outside is run as code. |
 | A vulnerable dependency (CWE-1395) | cargo-deny fails CI on a crate with a known vulnerability, and `npm audit` on an npm package of the examples. Dependabot sends updates each month. The build uses the lock file (`--locked`). |
 
@@ -194,9 +214,13 @@ of its own, and its server sends a Content Security Policy.
 - The tests run on Windows, macOS and Linux with every change. `tests/live_rules.rs` shows
   that a fresh install reaches no game, that the passphrase goes to the game's address only,
   that an action needs the window, and that the passphrase reaches no answer and no log line,
-  not even when a service echoes it back.
-- Three fuzz targets run on every pull request that changes the Rust code, and each week on
-  `main`: the redactor, the reader of the game's profile and the reader of addresses.
+  not even when a service echoes it back. `tests/version_check.rs` and `tests/update.rs`
+  show, with stand-ins for the sites, that the check asks once a day at most and not at all
+  when it is off, that the agent hears of a new version once, that `update` refuses an
+  archive with the wrong checksum, and that a running program is replaced.
+- Five fuzz targets run on every pull request that changes the Rust code, and each week on
+  `main`: the redactor, the reader of the game's profile, the reader of addresses, the
+  readers of release archives and the reader of the version check's answer.
   [CONTRIBUTING.md](../CONTRIBUTING.md#fuzz-testing) says what each checks.
 - clippy runs with every warning as an error, and CodeQL looks for common vulnerabilities in
   every pull request.

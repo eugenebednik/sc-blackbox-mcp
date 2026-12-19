@@ -52,6 +52,7 @@ export const FACTS = [
  */
 export const FROM_THE_HOST = [
   '/badges/coverage.json',
+  '/latest.json',
   '/favicon.ico',
   '/favicon.svg',
   '/apple-touch-icon.png',

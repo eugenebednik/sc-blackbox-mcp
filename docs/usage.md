@@ -843,8 +843,22 @@ sets the time between two frames; 50 is the game's own pace.
 `sc-blackbox-mcp skill FOLDER` writes the skill, the folder of instructions for your agent,
 into the skills folder you name. Your agent's page has the line for your agent.
 
+`sc-blackbox-mcp update` puts the newest release in the program's place, after checking
+its checksum, and brings the skill up to date. It runs only when you type it, or when your
+agent runs it after you said yes. [install.md](install.md#update) says what it does, step
+by step.
+
+`sc-blackbox-mcp setup --version-check off` switches the daily version check off, and
+`--version-check on` switches it on again. It asks nothing else, so it also works when
+your agent runs it.
+
 `sc-blackbox-mcp --help` lists the commands, and `sc-blackbox-mcp --version` prints the
-version.
+version. When the daily check found a newer one, `--version` says so on a second line:
+
+```
+sc-blackbox-mcp 0.1.0
+SC Blackbox 0.2.0 is out (you have 0.1.0). To update, run: sc-blackbox-mcp update
+```
 
 `sc-blackbox-mcp` with no command is how your agent starts the server. If you type it
 yourself, it says so and waits:
@@ -883,6 +897,9 @@ Find what you see in the left column.
 | `... is inside the game's folder ... Nothing was written.` | The agent tried to write a capture into the game's folder. | Ask for a path in your app's own folder, such as `/home/me/app/captures`. |
 | `The path ... is not absolute. This server does not guess a folder.` | The agent gave a file name without its folder. | Tell it the folder. |
 | `This command asks you a question and may ask you to type the passphrase, so it must run in a terminal window that you opened yourself.` | `setup` was started by a program, such as your agent. | Open a terminal yourself and type `sc-blackbox-mcp setup` there. |
+| `SC Blackbox 0.2.0 is out (you have 0.1.0).`, from your agent, `--version` or `doctor` | A new version is out. | Run `sc-blackbox-mcp update`, then start your agent again. |
+| `The download of ... does not match its checksum in SHA256SUMS. It was not used, and nothing was changed.` from `update` | What came is not the release's file. | Run `sc-blackbox-mcp update` again. If it says this once more, do not install that release, and open an issue. |
+| `This program was built from source with cargo, so update leaves it alone.` | You built the program yourself. | Do the steps that `update` prints: `git pull`, then the `cargo install` line. |
 
 To see what the server itself does, set the environment variable `SC_BLACKBOX_LOG` to
 `debug` in the agent's entry. The server then writes log lines to its error output. Where
@@ -902,10 +919,16 @@ app. You need the game only to try the finished app with it.
 
 ### Does it send my data anywhere?
 
-The program sends nothing anywhere by itself. It has no account, no statistics and no
-check for updates, and it opens no connection to the internet. It talks to your agent on
-your computer, to the fake game on your computer, and, only if you switched live mode on,
-to your game.
+The program sends nothing about you or your game anywhere. It has no account and no
+statistics. It talks to your agent on your computer, to the fake game on your computer,
+and, only if you switched live mode on, to your game.
+
+Its one connection to the internet is the daily version check: once a day at most, when
+your agent starts it, it asks `https://blackbox.development.sc/latest.json` which version
+is newest. The request names the program and its version, and nothing else. Like any
+visit, it shows the site's host your IP address. `sc-blackbox-mcp setup --version-check
+off` switches it off: [install.md](install.md#the-daily-version-check) says more.
+`sc-blackbox-mcp update` reaches GitHub, and only when you type it.
 
 Your agent is another matter. What it reads through the server becomes part of its
 conversation, and an agent with a cloud model sends its conversation to that model. With

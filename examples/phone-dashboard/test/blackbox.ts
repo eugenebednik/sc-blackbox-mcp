@@ -74,7 +74,11 @@ export class Blackbox {
   }
 
   static async start(): Promise<Blackbox> {
-    const child = spawn(findProgram(), [], { stdio: ['pipe', 'pipe', 'pipe'] });
+    // Tests reach no site: the program's daily version check is off.
+    const child = spawn(findProgram(), [], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, SC_BLACKBOX_VERSION_CHECK: 'off' },
+    });
     child.stderr.resume();
     const blackbox = new Blackbox(child);
     await blackbox.request('initialize', {

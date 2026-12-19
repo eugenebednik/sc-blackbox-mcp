@@ -256,14 +256,16 @@ installed.
    [info] Confirmation window (used only with --live-actions): a dialog of macOS (osascript, display dialog) with Cancel as the default button.
    [info] Game: not asked. No game was contacted and the passphrase was sent nowhere.
           To ask your game whether it accepts the passphrase, run in a terminal you opened yourself: sc-blackbox-mcp doctor --game
+   [info] Version check: on. Once a day at most, when your agent starts the server, it asks https://blackbox.development.sc/latest.json for the newest version. No answer yet.
 
    Result: the server works with the fake game. For a real game, run `sc-blackbox-mcp setup` once and start the server with --live.
    ```
 
    It worked if the line about the fake game starts with `[ok]`. The fake game is a
    stand-in for the game that sends made-up data, and it is all you need to build and test
-   an app. The lines marked `[info]` are about your own game, which you have not set up.
-   They need nothing from you.
+   an app. The lines marked `[info]` are about your own game, which you have not set up,
+   and about the [daily version check](#the-daily-version-check). They need nothing from
+   you.
 
 ### Linux
 
@@ -444,22 +446,76 @@ Then go on with [usage.md](usage.md).
 
 ## Update
 
-The program never looks for a new version by itself. New versions are on the Releases
-page.
+When a new version is out, your agent tells you, once in a session: the program checks
+once a day ([the daily version check](#the-daily-version-check)). `sc-blackbox-mcp
+--version` and `sc-blackbox-mcp doctor` say it too. To update, type:
 
-1. Close your agent. On Windows a program that is running cannot be replaced.
-2. Do the list for your system again, from the download to `sc-blackbox-mcp --version`. The
-   new program replaces the old one. On Windows, delete the folder `sc-blackbox-mcp` in
-   your Downloads folder first, and add ` -Force` to the end of the `Move-Item` line so
-   that it may replace the old program.
-3. `sc-blackbox-mcp --version` now prints the new number.
-4. Bring the skill up to date: run the line that adds the skill, from your agent's page,
-   once more. It says which files differ. Run it again with ` --replace` at the end to
-   write the new ones.
-5. Start your agent again.
+```
+sc-blackbox-mcp update
+```
 
-If you built from source: `git pull` in the folder you cloned, then the `cargo install`
-line again.
+Your agent may run it for you, but only after you said yes. It does this, and says each
+step as it goes:
+
+1. It asks GitHub for the newest release. If you have it already, it changes nothing.
+2. It downloads the archive for your system and the release's `SHA256SUMS`, and refuses
+   unless the archive's checksum is the one in `SHA256SUMS`, as in
+   [Check your download](#check-your-download).
+3. It takes the program out of the archive, writes it beside the old one and checks that
+   it starts and prints the new version. Until then nothing was changed.
+4. It puts the new program in the old one's place. On Windows a program that runs cannot
+   be replaced, but it can be renamed: the old one becomes `sc-blackbox-mcp.old.exe`, and
+   the next start of the server, or the next update, removes that file. So you need not
+   close your agent first.
+5. It brings the skill up to date in each skills folder that your agent's page names, if
+   the copy there is the old version's own. A copy that you changed is left alone, and
+   update prints the line that replaces it. If you uploaded the skill into Claude Desktop,
+   upload the new one as step 3 of [its page](agents/claude-desktop.md) says.
+6. It ends with `Done. Next: close your agent and start it again`. Do that, so that your
+   agent starts the new version.
+
+When something fails, update says what happened and what to do, and leaves the old
+program as it was.
+
+If you built from source, update changes nothing and tells you the steps instead: `git
+pull` in the folder you cloned, then the `cargo install` line again.
+
+To update by hand instead, close your agent and do the list for your system again, from
+the download to `sc-blackbox-mcp --version`. On Windows, delete the folder
+`sc-blackbox-mcp` in your Downloads folder first, and add ` -Force` to the end of the
+`Move-Item` line so that it may replace the old program. Then run the line that adds the
+skill, from your agent's page, once more with ` --replace` at the end, and start your
+agent again.
+
+### The daily version check
+
+- **What it asks.** `https://blackbox.development.sc/latest.json`, a small file on the
+  project's own site with the number of the newest version, its address and its day.
+- **What it sends.** The request alone, with the header `User-Agent: sc-blackbox-mcp/`
+  and the version. No ID, no cookie, nothing about you or your game. The site's host sees
+  the request and the IP address it comes from, as with any visit, and no more. The site's
+  [legal page](https://development.sc/legal/) says who that is.
+- **When.** Once a day at most, when your agent starts the server. It runs beside the
+  server, which does not wait for it, and gives up after 5 seconds. When the site cannot
+  be reached, nothing is said and the server works as before.
+- **What it keeps.** `version-check.json`, beside the settings file: when it last asked,
+  and the newest version the site named.
+- **How it reaches the site.** Through your system's own `curl`, which Windows 10 and 11,
+  macOS and most Linux systems have: `%SystemRoot%\System32\curl.exe` on Windows,
+  `/usr/bin/curl` or `/bin/curl` elsewhere. Without it the check stays quiet, and
+  `sc-blackbox-mcp update` says to update by hand.
+- **Switch it off** with either of these:
+
+  ```
+  sc-blackbox-mcp setup --version-check off
+  ```
+
+  or the environment variable `SC_BLACKBOX_VERSION_CHECK=off` where your agent starts the
+  server. Off, the program asks no site and removes `version-check.json`.
+  `sc-blackbox-mcp setup --version-check on` switches it on again.
+
+`sc-blackbox-mcp update` is not part of the check: it reaches GitHub (`api.github.com`
+and `github.com`) only when it is typed.
 
 ## Remove everything
 
@@ -470,7 +526,8 @@ line again.
    ```
 
    It removes your game's passphrase from your system's key store and deletes the
-   program's settings file. If you never ran `sc-blackbox-mcp setup`, it answers, on a Mac:
+   program's settings file and the version check's `version-check.json`. If you never ran
+   `sc-blackbox-mcp setup` and the server never ran either, it answers, on a Mac:
 
    ```
    No passphrase was stored in the macOS Keychain, and the game's profile was not chosen. Nothing to remove.
@@ -481,7 +538,8 @@ line again.
 
 3. Delete the program.
 
-   - Windows, in PowerShell: `Remove-Item "$HOME\.local\bin\sc-blackbox-mcp.exe"`
+   - Windows, in PowerShell: `Remove-Item "$HOME\.local\bin\sc-blackbox-mcp*.exe"`. The
+     `*` takes `sc-blackbox-mcp.old.exe` too, if an update left it there.
    - macOS and Linux: `rm ~/.local/bin/sc-blackbox-mcp`
    - Built from source: `cargo uninstall --root "$HOME/.local" sc-blackbox-mcp`, then delete
      the folder you cloned.
@@ -495,7 +553,8 @@ line again.
 6. If you switched telemetry on in the game only for this, switch it off: in the game,
    Options > Comms, FOIP, VR & Head Tracking, set **Game Telemetry** to **No**.
 
-The program writes nothing else to your computer: no log files, no cache.
+The program writes nothing else to your computer: no log files, and no cache besides
+`version-check.json`.
 
 ## What was tried
 
@@ -511,3 +570,28 @@ with release 0.1.0 the same day.
   change), a download through a browser, the windows that Windows and macOS show for an
   unsigned program, and `setup --forget` with a real key store. Its answer above was printed
   in a test that puts a stand-in in the key store's place.
+
+The parts on `sc-blackbox-mcp update` and the daily version check were written on
+2026-12-19 on a Mac (Apple silicon), before the release that brings them.
+
+- Tried on macOS: `sc-blackbox-mcp update` from a build that called itself 0.0.9, in a
+  scratch home folder: it found release 0.1.0, checked the archive against `SHA256SUMS`,
+  put the release's own program in its place (the same bytes as in the archive) and
+  brought the skill in `.claude/skills` up to date; then `update` again with the newest
+  version, which changed nothing; and `update` from a `cargo build` and from a `cargo
+  install`, which changed nothing and printed the steps for a build from source. The
+  program's own readers took the same program out of each of the four archives of
+  release 0.1.0 as `tar` and `unzip` do, and found each archive's checksum in its
+  `SHA256SUMS`. The
+  daily check, with the system's curl, against `blackbox.development.sc` before
+  `latest.json` was there: the site answered 404, and nothing was said. With a newer
+  version in `version-check.json`: the notice in the first tool answer and not in the
+  second, the line of `--version` on standard error, the lines of `doctor`, and
+  `setup --version-check off` and `on`.
+- Tried by the tests on Windows, macOS and Linux with every change: the checksum refusal,
+  the program put in place while the old one runs (on Windows by renaming the old one
+  first), the removal of what an update leaves, and a whole update with a stand-in for
+  GitHub. The tests reach no site.
+- Not tried: an update on Windows or Linux by a person, an update in a folder where the
+  person may not write, an answer of `latest.json` from the site itself (it is served from
+  the next release of the site on), and a system without curl.
