@@ -17,7 +17,9 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   program for Linux in a container image named by its digest, and the release workflow
   builds every program twice and stops when the two differ.
 - All archives are made on Linux: the Windows archive with Info-ZIP zip in place of
-  7-Zip. Their entries have the time of the commit and the owner 0.
+  7-Zip, which makes it about 3% larger, and the others with GNU tar and gzip at its
+  strongest level, which makes them a little smaller. The programs in them do not change.
+  Their entries have the time of the commit and the owner 0.
 
 ## [0.1.0] - 2026-12-19
 
