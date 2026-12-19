@@ -176,6 +176,11 @@ These files are the server's, and every page names them:
 | `/share.jpg` | The picture a shared link to any page shows, 1200 by 630 points (`SHARE_PICTURE` in `site/settings.mjs`) | `image/jpeg` |
 | `/look/community/made-by-the-community.avif`, `.webp`, `.png` | The "Made by the Community" logo of the Star Citizen Fankit, 288 by 288 points, beside the Fankit's notice at the foot of every page (`COMMUNITY_LOGO`) | `image/avif`, `image/webp`, `image/png` |
 
+When it puts the site up, the server of development.sc also adds one script to each page
+of the site, Cloudflare Web Analytics, which counts visits; the "This site" part of the
+front page says so, and development.sc's legal page says what it measures. The pages this
+repository builds load nothing from another server, and its checks hold them to that.
+
 The logo is CIG's, and this repository does not carry it. The Fankit Agreement lets a
 non-commercial fan site show it unchanged; the server of development.sc serves the
 Fankit's own file, only made smaller. A server that does not have these files answers

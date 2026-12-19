@@ -2350,10 +2350,12 @@ against its checksum and against the record of where it was built:
 
 ## This site
 
-This site is plain files. It sets no cookie, has no tracker and loads nothing from another
-server. Its scripts are the button that copies the sentence at the top and the moving
-picture behind the page. The facts under the sentence are written into the page by the
-site's server, from GitHub, when it puts the site up.
+This site is plain files, and it sets no cookie. Its own scripts are the button that copies
+the sentence at the top and the moving picture behind the page. The facts under the
+sentence are written into the page by the site's server, from GitHub, when it puts the site
+up. The server also adds Cloudflare Web Analytics, which counts visits without cookies and
+without personal data: [Legal and privacy](https://development.sc/legal/) says what it
+measures.
 
 ## Where to get help
 
