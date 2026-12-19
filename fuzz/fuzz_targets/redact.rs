@@ -82,12 +82,14 @@ fn forms(text: &str) -> Vec<String> {
 }
 
 /// Fails when one of `needles` stands in `out` outside the markers that replaced a secret.
-fn assert_removed(out: &str, needles: &[&str], what: &str) {
+/// Each needle comes with its name. The message shows the name only, never a secret: the
+/// input that the fuzzer saves holds everything needed to see it again.
+fn assert_removed(out: &str, needles: &[(&str, &str)], what: &str) {
     for piece in out.split(REMOVED) {
-        for needle in needles {
+        for (name, needle) in needles {
             assert!(
                 !piece.contains(needle),
-                "{what}: {needle:?} is still in {out:?}"
+                "{what}: {name} is still in the output"
             );
         }
     }
@@ -131,7 +133,11 @@ fuzz_target!(|input: Input| {
         secret
     };
     let form = escape(&escape(base, input.escapes[0]), input.escapes[1]);
-    let needles = [form.as_str(), secret, registered.as_str()];
+    let needles = [
+        ("the secret as it stands in the text", form.as_str()),
+        ("the secret", secret),
+        ("the secret with its blanks", registered.as_str()),
+    ];
 
     // 1. Any text around the secret: nothing of what was registered is left.
     let text = format!("{}{form}{}", input.before, input.after);
