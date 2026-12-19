@@ -142,7 +142,9 @@ between two computers when `--game-address` names another one.
    the code and do nothing more, unless a job needs a right of its own, which a comment
    beside it explains. Every action is pinned to a full commit.
 6. **Release and you.** Releases come over HTTPS from GitHub, with checksums and signed build
-   records that `gh attestation verify` checks.
+   records that `gh attestation verify` checks. From the first release after 0.1.0 on, anybody
+   can also build a program from its tag and get the same bytes
+   ([development.md](development.md#rebuild-a-release)).
 
 ### Secure design
 

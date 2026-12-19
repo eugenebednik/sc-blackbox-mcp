@@ -211,7 +211,9 @@ A release starts when a maintainer pushes a tag such as `v0.2.0` with a message.
 1. checks that the tag is the version in `Cargo.toml`, that the commit is on `main`, that
    the tag has a message and that `CHANGELOG.md` has a part for the version;
 2. builds the program for Windows, for macOS on Apple silicon and on Intel, and for Linux,
-   from the tagged commit, with nothing cached;
+   from the tagged commit, with nothing cached. It builds each program a second time in
+   another folder, makes each archive twice on Linux, and stops when two builds differ: the
+   same commit gives the same bytes ([development.md](development.md#rebuild-a-release));
 3. measures the coverage of the tests, and writes the list of the Rust crates in the program
    (an SBOM, in the CycloneDX format);
 4. writes the SHA-256 checksum of each file into `SHA256SUMS`;
