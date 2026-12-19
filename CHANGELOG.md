@@ -8,6 +8,17 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Releases are reproducible: the programs and the archives built from a release's commit
+  have the same bytes wherever they are built with the same tools.
+  [docs/development.md](docs/development.md#rebuild-a-release) says how to rebuild a
+  release and compare it. Each release is built with Rust 1.100.1 and protoc 37.0, the
+  program for Linux in a container image named by its digest, and the release workflow
+  builds every program twice and stops when the two differ.
+- All archives are made on Linux: the Windows archive with Info-ZIP zip in place of
+  7-Zip. Their entries have the time of the commit and the owner 0.
+
 ## [0.1.0] - 2026-12-19
 
 The first release.
