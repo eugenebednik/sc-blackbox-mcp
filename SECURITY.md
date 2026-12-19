@@ -26,7 +26,8 @@ A crate with a known vulnerability counts too, when the weak part can be reached
 the program.
 
 [docs/security-model.md](docs/security-model.md) says what the program promises and what it
-does not, and why the promises hold.
+does not, and why the promises hold. [docs/security-review.md](docs/security-review.md) is
+the latest review of the code against those promises, with what it found.
 
 Anything else that is wrong, such as a wrong answer, a crash or an unclear page, is an
 ordinary bug. Open an issue for it at
