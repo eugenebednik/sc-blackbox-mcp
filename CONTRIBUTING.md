@@ -192,7 +192,16 @@ every pull request, and a pull request that fails a check is not merged.
 | TypeScript: the two examples | TypeScript's strict mode, with `noUncheckedIndexedAccess`, and only the syntax that Node.js runs without a build step (`erasableSyntaxOnly`). Each example's `tsconfig.json` has the settings. | `npm run typecheck`, in the job `examples`. |
 | JavaScript and Python: `scripts/` and `site/` | Plain scripts for Node.js 22.18 or newer and Python 3.8 or newer, with no package beyond what the language brings. Each says at its top what it does and how to run it. | The job `documents` runs them. No tool checks their style: the review does. |
 
-Three rules hold for all of it:
+Four rules hold for all of it:
+
+- Each source file starts with two lines that name its copyright holder and its licence,
+  as SPDX tags in the file's comment syntax, after a `#!` line or the doctype if it has
+  one. `tests/source_headers.rs` fails for a file without them, and says which:
+
+  ```
+  // SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+  // SPDX-License-Identifier: MIT
+  ```
 
 - `unsafe` Rust only where there is no safe way, with a `// SAFETY:` comment that says why
   it is sound, like the one in `src/confirm.rs`.

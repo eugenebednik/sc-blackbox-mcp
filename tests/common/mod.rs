@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! What the integration tests share.
 //!
 //! - [`MemoryStore`] stands in for the system's key store. No test touches the real one.

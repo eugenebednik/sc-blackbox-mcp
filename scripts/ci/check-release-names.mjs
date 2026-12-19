@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Checks that the documents name the files a release really has.
 //
 //   node scripts/ci/check-release-names.mjs

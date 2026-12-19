@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! What a tool is in this server: a name, a description, an argument schema and a handler.
 //!
 //! The argument schemas are written by hand, in a deliberately small subset of JSON Schema,

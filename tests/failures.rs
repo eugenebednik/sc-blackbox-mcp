@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Every failure the fake game can simulate, and what the tools say about each.
 //!
 //! A developer uses these to see how a client must react. So each answer has to name the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 /**
  * Where the game's passphrase comes from, without anybody typing it where it can be seen.
  *

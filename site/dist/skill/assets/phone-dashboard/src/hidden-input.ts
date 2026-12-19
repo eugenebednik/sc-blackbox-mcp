@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 /**
  * Asks for a line in the terminal without showing what is typed or pasted.
  * Used for the game's passphrase, so that it never appears on the screen or in a log.

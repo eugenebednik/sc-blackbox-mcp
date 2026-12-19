@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # Puts the Protocol Buffers compiler (protoc) on the PATH of a CI job.
 #
 # The build needs protoc twice: build.rs compiles the copied SDK schemas with it, and so

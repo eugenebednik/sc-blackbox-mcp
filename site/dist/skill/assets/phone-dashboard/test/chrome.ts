@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 /**
  * Drives a headless Chrome for the tests: opens the page at the size of a phone, reads
  * what it shows and saves pictures of it.

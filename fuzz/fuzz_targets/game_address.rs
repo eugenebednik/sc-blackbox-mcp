@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Fuzz target for the reader of a telemetry address, `parse_address` in `src/env.rs`.
 //!
 //! An agent hands the address as a tool argument, and what the reader makes of it decides

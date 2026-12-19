@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Capture files: record a stream, look into a file, replay it.
 //!
 //! A capture file is the SDK's own format (`sc_telemetry_mock::capture`): the frames of a

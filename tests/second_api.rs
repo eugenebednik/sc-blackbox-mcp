@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The server can grow: a second API is one more module, and the generic tools cover it
 //! without a change.
 //!

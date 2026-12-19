@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # Makes one release archive: the program, and the texts that must go along with it.
 #
 #   scripts/ci/package.sh <system> <built program> <folder for the archive>

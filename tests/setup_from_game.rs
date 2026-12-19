@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! `setup` and `doctor` with the passphrase in the game's own profile.
 //!
 //! The game folder is made up, in a temporary directory; the settings file is in another

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The reference tools, and the agreement between the copied schemas they answer from
 //! and the crate the server is built on.
 

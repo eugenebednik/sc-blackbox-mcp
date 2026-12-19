@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The server as an MCP client sees it: the handshake, the list of tools, the shape of
 //! their schemas and the shape of a failure.
 //!

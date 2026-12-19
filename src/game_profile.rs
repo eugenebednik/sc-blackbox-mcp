@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The game's own copy of the telemetry passphrase, in its profile on this computer.
 //!
 //! The game saves the passphrase in the player's profile. CIG's own tool on this SDK reads

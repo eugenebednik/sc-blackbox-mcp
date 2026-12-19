@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Checks the licences of the npm packages the examples and the site install.
 //
 //   node scripts/ci/check-npm-licences.mjs

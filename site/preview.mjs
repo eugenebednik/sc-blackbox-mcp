@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Shows the built site on this computer, answered the way site/serving.md asks of the
 // real web server: the same kinds of file, the same headers.
 //

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Connecting to a game with the passphrase from the game's own profile.
 //!
 //! The "game" is CIG's mock server, started by the test and reached as target "game". Its

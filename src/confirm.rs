@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The confirmation window for an action sent to a real game.
 //!
 //! CIG's licence (section 4) says: "The player controls each action. [...] Send only

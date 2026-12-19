@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The API reference, read from a descriptor set.
 //!
 //! `build.rs` compiles the copied schema files with their comments into a descriptor set.

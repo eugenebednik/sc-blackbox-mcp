@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The daily version check: when it asks, what it keeps, the switches that keep it from
 //! asking, and how the agent and the person hear of a newer version. The site is a
 //! stand-in: no test reaches the network.

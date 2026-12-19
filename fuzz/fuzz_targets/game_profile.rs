@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Fuzz target for the reader of the game's profile file, `passphrase_row` in
 //! `src/game_profile.rs`.
 //!

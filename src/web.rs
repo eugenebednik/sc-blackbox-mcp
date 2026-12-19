@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The program's only way to a web address: the daily version check
 //! ([`crate::version`]) and `sc-blackbox-mcp update` ([`crate::update`]) use it, and
 //! nothing else does.

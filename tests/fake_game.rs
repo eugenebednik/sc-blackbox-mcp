@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Every telemetry tool, called through the MCP protocol against the built-in fake game.
 //!
 //! The fake game is CIG's own mock server from the SDK, so these tests also show that the

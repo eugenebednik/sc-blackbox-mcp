@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The parts of the SDK that the other test files do not show by name: every method of
 //! the mock's builder, the mock's wait helpers, the client's constants and functions, the
 //! field catalog on every surface, and the contract latch between two streams.

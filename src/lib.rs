@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! sc-blackbox-mcp: an MCP server for developers who build apps and tools for Star Citizen
 //! on CIG's development APIs.
 //!

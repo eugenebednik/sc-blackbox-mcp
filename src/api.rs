@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! API modules and their registry.
 //!
 //! CIG's SDK has one API today, game telemetry. More may follow. Every API is one

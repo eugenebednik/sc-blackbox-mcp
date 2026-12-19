@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! `sc-blackbox-mcp update`, with a stand-in for GitHub and a stand-in for the new
 //! program: what it downloads, what it refuses, how it replaces the program, and what it
 //! does with the skill. No test reaches the network.

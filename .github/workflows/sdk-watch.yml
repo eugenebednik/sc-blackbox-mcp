@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # Looks once a week whether CIG has released a newer SDK than the one this project is
 # built on, or a release with a part that the server does not cover, and opens an issue
 # when it finds one.

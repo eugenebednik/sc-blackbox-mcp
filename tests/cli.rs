@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The commands for people: `setup`, `doctor`, `mock`, and what the command line accepts.
 //!
 //! The commands run here with a terminal that answers from a list, a key store in memory

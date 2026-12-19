@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The fake game: the SDK's mock server, driven by tools.
 //!
 //! `telemetry_mock_start` runs the SDK's `MockServer` on a free port of this computer. It

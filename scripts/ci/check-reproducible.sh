@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # Builds the program a second time, somewhere else, and fails unless it has exactly the
 # bytes of the first build.
 #

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The commands for people: `serve`, `setup`, `doctor`, `mock`, `skill` and `update`.
 //!
 //! - `sc-blackbox-mcp` or `sc-blackbox-mcp serve [--live] [--live-actions]` runs the MCP

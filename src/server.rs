@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The MCP server: tools only, over standard input and output.
 //!
 //! The server offers tools and nothing else a client must support: no elicitation, no

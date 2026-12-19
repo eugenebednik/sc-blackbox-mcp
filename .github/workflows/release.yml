@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # Makes a release when a version tag is pushed.
 # CONTRIBUTING.md, "How a release is made", has the steps for the person who pushes it.
 #

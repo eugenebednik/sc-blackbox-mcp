@@ -9,6 +9,11 @@ Everything that the next section does not list was written for this project: the
 the tests, the guides, the documents, the skill's own texts, the examples' code and the
 scripts. It is under the MIT License in [LICENSE](LICENSE).
 
+Each of its source files says so at its top, with two SPDX tags: the copyright holder,
+`SPDX-FileCopyrightText: 2026 eugenebednik and contributors`, and the licence,
+`SPDX-License-Identifier: MIT`. CIG's files below carry no such lines: they stay as CIG
+made them.
+
 ## CIG's files: the Star Citizen Developer Terms and Licence
 
 Some files are unchanged copies from the Star Citizen SDK by Cloud Imperium Games (CIG),

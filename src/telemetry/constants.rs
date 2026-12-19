@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The client's numbers and rules, straight from the SDK crates.
 //!
 //! `telemetry_client_constants` reports every constant and runs the SDK's `backoff_base`,

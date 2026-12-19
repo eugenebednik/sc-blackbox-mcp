@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The tools that work for every API: `sdk_overview`, `sdk_reference_search`,
 //! `sdk_describe`, `sdk_docs` and `sdk_guide`.
 //!

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # Builds the program for one system exactly as a release does, so that the same commit
 # gives the same bytes wherever it is built. docs/development.md, "Rebuild a release",
 # says how to use it to check a release.

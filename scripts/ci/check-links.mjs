@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Checks that every link inside the repository leads somewhere.
 //
 //   node scripts/ci/check-links.mjs

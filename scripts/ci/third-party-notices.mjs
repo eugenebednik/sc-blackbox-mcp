@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Writes the licence texts of every crate that is built into the program.
 //
 //   node scripts/ci/third-party-notices.mjs THIRD-PARTY-NOTICES.txt

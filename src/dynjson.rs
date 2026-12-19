@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Protobuf messages as JSON, through a descriptor set.
 //!
 //! A message becomes JSON with the schema's own field names and enum value names. No

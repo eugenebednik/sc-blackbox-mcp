@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # What every pull request and every push to main is checked for.
 # CONTRIBUTING.md, "What CI checks", says the same in words for people.
 #

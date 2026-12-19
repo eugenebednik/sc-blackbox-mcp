@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # Says what a pull request or a push changed, so that CI can leave out the jobs the
 # change cannot break. macOS and Windows runners cost many times what a Linux runner
 # costs, so they run only when something they could break was touched.
