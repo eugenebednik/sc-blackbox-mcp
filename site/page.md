@@ -45,18 +45,16 @@ only says how.
 If SC Blackbox is installed already and you came to learn how to use it, go to
 [Using it](#using-it).
 
-The page is long, and its last part is "{{last-part}}". If what you have ends before
-that, your tool gave you only the first part. If it gave you a summary, or a line that
-looks shortened, it did not give you the text, and the commands in the steps must be
-exact. Then take the same text in smaller pieces:
+This page holds the rules and the seven steps. The page for your agent is a separate short
+file: step 1 links it. The page's last part is "{{last-part}}". If what you have ends
+before that, or reads like a summary, your tool did not give you the text, and the
+commands in the steps must be exact. Then take the same text as files:
 
 - <{{address}}/skill/references/install.md> is the rules and the seven steps alone, about
   16,000 characters. Start with it.
-- <{{address}}/agents/claude-code.md> is the page for one agent alone, here Claude Code.
-  Step 1 has the name for each agent.
-- <{{address}}/skill/SKILL.md> is the skill's first file, which the part "Using it" is
-  taken from. <{{address}}/skill/> lists every file of the skill.
-- <{{address}}/install.md> is this whole page as Markdown.
+- <{{address}}/agents/claude-code.md> is the page for one agent, here Claude Code. Step 1
+  has the name for each agent.
+- <{{address}}/install.md> is this page as Markdown.
 - <{{address}}/llms.txt> lists the project's documents, each with its address.
 
 A tool that fetches a page for you may cut it or sum it up. If you have a shell, fetch the
@@ -68,21 +66,16 @@ the line `# Install SC Blackbox: the steps for an agent`. This was not tried on 
 
 ## The page for each agent
 
-Steps 4 and 6 send you here. Each part below is the page for one agent: how the server and
-the skill are added there, how to see that they are there, and how to remove them again.
-Read the one for your agent.
-
-{{agents level 3}}
+Steps 4 and 6 send you to the page for your agent, which the table of step 1 links. Each
+is a short file of its own: how the server and the skill are added there, how to see that
+they are there, and how to remove them again. Read only the one for your agent.
 
 ## Using it
 
-This part is for after the install. It is taken from the skill's first file, `SKILL.md`, so
-an agent that has the skill has read it already. It stands here for an agent that has no
-skill, and for people who want to see how their agent will work. Where it names a file,
-such as `references/building-apps.md`, that is a file of the skill. On this site the
-skill's folder is <{{address}}/skill/>.
-
-{{include skills/sc-blackbox/SKILL.md from "First: is the server there?" level 3}}
+This part is for after the install. The skill's first file says how to work with the
+server: an agent that has the skill has read it already. An agent without the skill, and
+anybody who wants to see how their agent will work, reads it at
+<{{address}}/skill/SKILL.md>. <{{address}}/skill/> lists every file of the skill.
 
 {{include README.md section "What SC Blackbox does and does not do on your computer"}}
 

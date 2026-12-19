@@ -6,8 +6,12 @@
 // The site is the page an agent is sent to with "Install SC Blackbox for me. Follow the
 // instructions at <address>". Nothing on it is written twice: the build takes the
 // install steps from docs/install-for-agents.md, the page for each agent from
-// docs/agents/, the part on using it from the skill, and two paragraphs from README.md.
-// So the site cannot say something other than the documents. site/dist is committed;
+// docs/agents/, the skill from skills/sc-blackbox/, and two paragraphs from README.md.
+// So the site cannot say something other than the documents.
+//
+// The front page holds the rules and the steps, and links the page for each agent: an
+// agent's tool to read a page cuts a long one or sums it up, so the front page stays short
+// enough to be read whole (FRONT_PAGE_LIMIT below), and an agent reads only its own page. site/dist is committed;
 // scripts/ci/check-site.mjs runs this build and fails when site/dist was not what it makes.
 //
 // What it reads:
@@ -67,6 +71,8 @@ const posix = path.posix;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const INSTALL = 'docs/install-for-agents.md';
+/** The most characters the text of the front page may have, so that an agent's tool reads it whole. */
+const FRONT_PAGE_LIMIT = 30000;
 const AGENTS = 'docs/agents';
 const SKILL = 'skills/sc-blackbox';
 const INDEX = 'llms.txt';
@@ -756,8 +762,8 @@ function build() {
     }
   }
 
-  // The front page, as Markdown and as HTML.
-  const onPage = new Map(agents.map((agent) => [agent.file, agent.anchor]));
+  // The front page, as Markdown and as HTML. The pages of the agents are not on it: it links them.
+  const onPage = new Map();
   const composed = compose(PAGE, { onPage });
   const front = frontPage(composed);
   out.set('install.md', composed.markdown);
@@ -908,9 +914,14 @@ function examine(front, lists) {
     stop('install.md must hold the line that says the project is unofficial and the sentence to say, each on one line.');
   }
   for (const agent of agents) {
-    if (!front.ids.has(agent.anchor.slice(1))) {
-      stop(`index.html has no part for the agent page ${agent.file}.`);
+    if (!front.html.includes(`href="${ADDRESS}/agents/${agent.name}.md"`)) {
+      stop(`index.html has no link to the page for the agent of ${agent.file}: step 1 of ${INSTALL} must link it.`);
     }
+  }
+  // A tool that reads a page for an agent may stop at about 40,000 characters, or sum up what
+  // is longer (seen on 2026-12-18). So the text of the front page stays well under that.
+  if (markdown.length > FRONT_PAGE_LIMIT) {
+    stop(`install.md, the text of the front page, has ${markdown.length} characters, more than ${FRONT_PAGE_LIMIT}. Agents may get only part of it: move a part to a page of its own and link it.`);
   }
 
   // The server finds each fact by its marker, so each stands once, empty, and the contract names it.
