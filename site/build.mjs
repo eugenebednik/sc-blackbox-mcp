@@ -42,7 +42,8 @@
 //   {{agents level N}}                         every page of docs/agents/, in the order of step 1
 //   {{files}}                                  the list of the skill's files
 // Inside a line, {{address}}, {{repository}}, {{home}}, {{publisher}}, {{sentence}},
-// {{unofficial}} and {{last-part}} stand for the settings of those names.
+// {{unofficial}} and {{last-part}} stand for the settings of those names, and {{author}}
+// for a link to the author's profile, named by AUTHOR.
 //
 // Under the sentence to say, the front page has a small block of facts about the project
 // (FACTS in site/settings.mjs): a link for each, and an empty element for its value,
@@ -65,7 +66,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { escapeAttribute, escapeHtml, headingsOf, lettersOf, MarkdownError, parse, plain, slug, toHtml } from './markdown.mjs';
-import { ADDRESS, BRANCH, COMMUNITY_LOGO, FACTS, HOME, LEGAL, LOOK, NOTICES, PUBLISHER, RAW, REPOSITORY, SENTENCE, SHARE_PICTURE, UNOFFICIAL } from './settings.mjs';
+import { ADDRESS, AUTHOR, BRANCH, COMMUNITY_LOGO, FACTS, HOME, LEGAL, LOOK, NOTICES, PUBLISHER, RAW, REPOSITORY, SENTENCE, SHARE_PICTURE, UNOFFICIAL } from './settings.mjs';
 
 const posix = path.posix;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -470,7 +471,7 @@ function compose(outline, { onPage = new Map(), folder = null, text = null } = {
   const lastPart = lines.map(headingOf).filter((heading) => heading !== null && heading[1] === '##').pop()?.[2] ?? '';
   const fill = (line) =>
     line.replace(/\{\{([a-z-]+)\}\}/g, (all, name) => {
-      const values = { address: ADDRESS, repository: REPOSITORY, home: HOME, publisher: PUBLISHER, sentence: SENTENCE, unofficial: UNOFFICIAL, 'last-part': lastPart };
+      const values = { address: ADDRESS, repository: REPOSITORY, home: HOME, publisher: PUBLISHER, sentence: SENTENCE, unofficial: UNOFFICIAL, 'last-part': lastPart, author: `[${AUTHOR.name}](${AUTHOR.address})` };
       return values[name] ?? stop(`${outline} has "${all}", which stands for nothing. The first lines of site/build.mjs list what may stand between "{{" and "}}".`);
     });
   const out = [];
@@ -602,6 +603,7 @@ const structuredData = () =>
     description: 'An unofficial MCP server and skill that let an AI coding agent build apps for Star Citizen.',
     url: `${ADDRESS}/`,
     image: SHARE_PICTURE.address,
+    author: { '@type': 'Person', name: AUTHOR.name, url: AUTHOR.address },
     applicationCategory: 'DeveloperApplication',
     operatingSystem: 'Windows, macOS, Linux',
     isAccessibleForFree: true,
