@@ -155,7 +155,7 @@ CARGO_ENCODED_RUSTFLAGS="$(IFS=$'\x1f'; printf '%s' "${flags[*]}")"
 export CARGO_ENCODED_RUSTFLAGS
 
 {
-  echo "Building $program for $target from $(git rev-parse HEAD 2>/dev/null || echo 'a folder without git')"
+  echo "Building $program for $target from $(git rev-parse --verify --quiet HEAD 2>/dev/null || echo 'a folder without a git commit')"
   rustc --version --verbose
   cargo --version
   "$PROTOC" --version
