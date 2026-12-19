@@ -49,10 +49,14 @@ zeroize = "1"
 # rust-version above.
 quick-xml = "0.42"
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+# For `sc-blackbox-mcp update` (src/update.rs): the checksum of a release archive, and the
+# gzip and deflate of the archives, in Rust alone (miniz_oxide). The download itself goes
+# through the system's curl (src/web.rs), so no code for encryption is built in.
+sha2 = "0.11"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
 tempfile = "3"
-sha2 = "0.11"
 
 [profile.release]
 lto = "thin"
