@@ -126,7 +126,7 @@ examples' tests and the site. [CONTRIBUTING.md](CONTRIBUTING.md) says how a chan
 | `skills/sc-blackbox/` | The skill. All but `SKILL.md` and one note are copies: see below. |
 | `docs/` | The documents for people, and under `docs/agents/` one page for each agent. |
 | `docs/architecture.md`, `docs/security-model.md` | How the program is put together; what it promises about security, and why the promises hold. Change them with the code they describe. |
-| `GOVERNANCE.md`, `ROADMAP.md` | Who decides and who does what, and how the project goes on without its maintainer; what the project plans for the next year, and what it will not do. |
+| `GOVERNANCE.md`, `ROADMAP.md` | Who decides and who does what, and how the project goes on without a maintainer; what the project plans for the next year, and what it will not do. |
 | `examples/` | Two example apps, with their own tests. |
 | `fuzz/`, `.clusterfuzzlite/` | The fuzz targets, a crate of its own, and how ClusterFuzzLite builds them for CI. A target calls only this project's code, never CIG's SDK. CONTRIBUTING.md, "Fuzz testing", says how to run them. |
 | `site/` | The site at <https://blackbox.development.sc>. |

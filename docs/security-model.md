@@ -104,7 +104,7 @@ from the code on 2026-12-19. Nobody outside the project has reviewed it.
 | A program poses as the game. | A program listens on another port of this computer, or at another address, and waits for a passphrase. | The passphrase goes only to the game's default port on this computer or the address the person named. A probe sends no passphrase. |
 | Input is malformed or hostile. | Tool arguments, the game's profile file, a capture file, an address, or a frame from the game. | Every argument is checked before use. Addresses are read into a host and a port and nothing else. Capture files and the game's profile are read up to a limit. The readers of addresses and profiles are fuzzed. |
 | A release file or a dependency is not what it should be. | A download is swapped on the way, or a crate has a known vulnerability. | Checksums and signed build records for each release file. cargo-deny, a lock file, Dependabot, actions pinned to a commit, CodeQL and the OpenSSF Scorecard. |
-| A change weakens a rule. | A pull request lets an action skip the window. | Every pull request needs `ci` and the code owner's review. `tests/live_rules.rs` tests each rule. |
+| A change weakens a rule. | A pull request lets an action skip the window. | Every pull request needs `ci` and the approval of a maintainer who did not write it, and nobody may merge past these rules. `tests/live_rules.rs` tests each rule. |
 
 Outside this case are: a program that already runs under the person's account; the agent's
 model and whoever runs it; the game, its telemetry service and CIG's SDK; and the network

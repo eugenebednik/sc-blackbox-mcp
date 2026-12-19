@@ -41,7 +41,7 @@ at <responsibledisclosure@cloudimperiumgames.com>.
 what to include. Do not describe it anywhere in this project.
 
 If you cannot tell on which side the problem is, report it here, privately, as the next
-section says. The maintainer tells you when it belongs to CIG.
+section says. You are told when it belongs to CIG.
 
 ## How to report
 
@@ -49,7 +49,8 @@ section says. The maintainer tells you when it belongs to CIG.
    <https://github.com/eugenebednik/sc-blackbox-mcp/security/advisories/new>. A form opens.
 2. Fill it in. Say which version you have (`sc-blackbox-mcp --version` prints it), on which
    system, the steps that show the problem, and what somebody could do with it.
-3. Press **Submit report**. Only you and the maintainer can read the report.
+3. Press **Submit report**. The report is private: it does not appear on the public pages of
+   the repository.
 
 Leave every real passphrase out of the report, and every capture or log of a real game.
 Show the problem with the fake game where you can. The fake game is the stand-in for the
@@ -64,25 +65,26 @@ sent yet.
 
 ## What to expect
 
-This project has one maintainer, who works on it in their own time. A report goes through
-these steps:
+The maintainers work on this project in their own time. Your report is handled by the
+project's security contact, [eugenebednik](https://github.com/eugenebednik), who owns the
+repository on GitHub. [GOVERNANCE.md](GOVERNANCE.md#who-does-what) says who has which role.
+A report goes through these steps:
 
-1. Within seven days you get an answer that says whether the maintainer could repeat the
-   problem, and what happens next. If it is not a security problem of this project, the
+1. Within seven days you get an answer that says whether the security contact could repeat
+   the problem, and what happens next. If it is not a security problem of this project, the
    answer says so and why, and where it belongs instead: an issue, or CIG.
-2. The maintainer works out how serious it is: what somebody could do with it, and who is
-   at risk. Questions and answers stay in the report, where only you and the maintainer can
-   read them.
+2. The security contact works out how serious it is: what somebody could do with it, and
+   who is at risk. Questions and answers stay in the report, which stays private.
 3. The correction is made in private, in the temporary private fork that GitHub offers for
    a report, with a test that shows the problem is gone. You may be asked to try it.
 4. The correction comes as a new release. Only the newest release is corrected, so there is
    no corrected copy of an older one.
-5. When the release is out, the maintainer tells you, and publishes the report as a
+5. When the release is out, the security contact tells you, and publishes the report as a
    security advisory on the repository's page. It names you as the finder, by your GitHub
    account, unless you ask not to be named.
 6. Please keep the problem to yourself until then.
-7. If the problem puts players or the game at risk, the maintainer also reports it to CIG,
-   as section 5 of CIG's licence for the SDK asks.
+7. If the problem puts players or the game at risk, the security contact also reports it to
+   CIG, as section 5 of CIG's licence for the SDK asks.
 
 No report has come in yet, so these steps have not been gone through.
 

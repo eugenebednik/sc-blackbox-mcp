@@ -167,7 +167,7 @@ built, for example "Build me an app that shows my ship's speed and fuel on my ph
 - [docs/security-model.md](docs/security-model.md): what the program promises about
   security, what it does not, and why the promises hold.
 - [GOVERNANCE.md](GOVERNANCE.md): who decides, who does what, and how the project goes on
-  without its maintainer.
+  without a maintainer.
 - [ROADMAP.md](ROADMAP.md): what the project plans for the next year, and what it will not
   do.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each version.

@@ -1,11 +1,11 @@
 # Roadmap
 
 This page says what SC Blackbox means to do, and what it will not do, from December 2026 to
-the end of 2027. It is a plan, not a promise: the project has one maintainer, who works on it
-in their own time, and the game and CIG's SDK can change what is possible. CIG is Cloud
+the end of 2027. It is a plan, not a promise: the project's two maintainers work on it in
+their own time, and the game and CIG's SDK can change what is possible. CIG is Cloud
 Imperium Games, the company that makes Star Citizen and the SDK.
 
-The maintainer changes this page when the plan changes, with a pull request like any other.
+The maintainers change this page when the plan changes, with a pull request like any other.
 To suggest something, open an issue of the kind "Feature or new API" at
 <https://github.com/eugenebednik/sc-blackbox-mcp/issues/new/choose>.
 
@@ -55,7 +55,7 @@ OpenSSF Best Practices badge.
 ## What the project will not do
 
 These follow from CIG's licence for the SDK, from what the documents already promise, and
-from the maintainer's decisions.
+from the maintainers' decisions.
 
 - **No account and no statistics.** The program will not get telemetry of its own, a
   login, or anything else that sends data about you. The planned check for a new version

@@ -205,7 +205,7 @@ must send. [development.md](development.md#the-site) has the details.
 
 ## The release pipeline
 
-A release starts when the maintainer pushes a tag such as `v0.2.0` with a message.
+A release starts when a maintainer pushes a tag such as `v0.2.0` with a message.
 `.github/workflows/release.yml` then:
 
 1. checks that the tag is the version in `Cargo.toml`, that the commit is on `main`, that
@@ -220,7 +220,7 @@ A release starts when the maintainer pushes a tag such as `v0.2.0` with a messag
 6. publishes the release with these files.
 
 Only the two jobs that attest and publish may write anything. Every other job only reads.
-[CONTRIBUTING.md](../CONTRIBUTING.md#how-a-release-is-made) has the steps for the
+[CONTRIBUTING.md](../CONTRIBUTING.md#how-a-release-is-made) has the steps for a
 maintainer, and [install.md](install.md#check-your-download) says how you check a
 download.
 

@@ -49,7 +49,7 @@ One page for each agent: how the server and the skill are added, how to see that
 - [Changelog](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/CHANGELOG.md): What changed in each version.
 - [Code of Conduct](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/CODE_OF_CONDUCT.md): How everyone who takes part behaves, and where a report goes.
 - [Security](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/SECURITY.md): Where a report goes, and what happens with it.
-- [Governance](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/GOVERNANCE.md): How decisions are made, who does what, and how the project goes on without its maintainer.
+- [Governance](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/GOVERNANCE.md): How decisions are made, who does what, and how the project goes on without a maintainer.
 - [Roadmap](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/ROADMAP.md): What the project plans for the next year, and what it will not do.
 - [Which licence covers what](https://raw.githubusercontent.com/eugenebednik/sc-blackbox-mcp/main/LICENSING.md): The MIT License for this project's own files, and CIG's licence for CIG's files.
 

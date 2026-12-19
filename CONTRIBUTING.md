@@ -302,7 +302,7 @@ release**.
 Two jobs can fail for a reason that is not in your change. `dependencies` fails when a
 vulnerability was published yesterday in a crate that the project already uses. `rust`
 fails when a new release of Rust brings a new clippy warning. In both cases say so in the
-pull request. The maintainer corrects it on `main`, and you update your branch.
+pull request. A maintainer corrects it on `main`, and you update your branch.
 
 If your change adds a crate or an npm package, its licence must be one that `deny.toml`
 lists (for npm: `scripts/ci/check-npm-licences.mjs`). The server makes no web requests, so
@@ -448,26 +448,26 @@ If this is your first change here, add your GitHub account name to
    goes into the branch `main` of `eugenebednik/sc-blackbox-mcp`.
 2. Fill in the form that opens. It asks what changes, how you tested it, and has a short
    list to tick.
-3. CI runs. On your first pull request here, GitHub waits until the maintainer has allowed
+3. CI runs. On your first pull request here, GitHub waits until a maintainer has allowed
    it to run.
-4. The maintainer reads your change and approves it or asks for changes. If you push again
+4. A maintainer reads your change and approves it or asks for changes. If you push again
    after an approval, the change needs a new approval.
 5. If `main` has moved on in the meantime, the pull request shows the button
    **Update branch**. Press it. CI runs again.
-6. When `ci` has passed and the change is approved, the maintainer merges it. The merge is
+6. When `ci` has passed and the change is approved, a maintainer merges it. The merge is
    a squash: your commits become one commit on `main`, and the pull request's title is its
    first line. So write the title as a sentence that says what changes.
 
-These steps were not tried from a fork yet: the maintainer's own pull requests come from
+These steps were not tried from a fork yet: the maintainers' own pull requests come from
 branches of this repository.
 
-This project has one maintainer, who works on it in their own time. If you hear nothing for
+The maintainers work on this project in their own time. If you hear nothing for
 two weeks, write a comment on the pull request.
 
 ## How a pull request is reviewed
 
-Every pull request is reviewed on GitHub before it is merged. The reviewer is a code owner:
-today that is the maintainer. The reviewer reads the whole change, and runs it where
+Every pull request is reviewed on GitHub before it is merged. The reviewer is a code owner
+who did not write the change: one of the two maintainers. The reviewer reads the whole change, and runs it where
 reading is not enough. Each point the reviewer raises is a comment on the line it is about.
 You answer each one, with a change or with a reason.
 
@@ -495,9 +495,9 @@ A change is accepted when every point holds and the reviewer approves it on GitH
 rules on `main` then let it be merged. A new push removes the approval, and the reviewer
 looks again.
 
-The maintainer's own pull requests are held to the same list. GitHub does not let the
-author of a pull request approve it, and there is no second maintainer yet, so these are
-merged with the administrators' bypass, as [How main is protected](#how-main-is-protected)
+The maintainers' own pull requests are held to the same list. GitHub does not let the
+author of a pull request approve it, so a pull request by one maintainer is reviewed by the
+other. Nobody may merge past the rules, as [How main is protected](#how-main-is-protected)
 says.
 
 ## Who decides
@@ -507,12 +507,12 @@ The maintainers, [enigm4ticcode](https://github.com/enigm4ticcode) and
 `.github/CODEOWNERS` names both for every file. enigm4ticcode leads the project, and
 eugenebednik develops it with them.
 
-If you disagree with a decision, say why in the issue or the pull request. The maintainer
-reads it and decides. What the maintainer cannot decide is rules 1 to 4 above: they are
+If you disagree with a decision, say why in the issue or the pull request. The maintainers
+read it and decide. What the maintainers cannot decide is rules 1 to 4 above: they are
 CIG's terms for everybody who builds on the SDK.
 
 [GOVERNANCE.md](GOVERNANCE.md) has the whole of it: how decisions are made, who has which
-role, how somebody becomes a maintainer, and how the project goes on if the maintainer is
+role, how somebody becomes a maintainer, and how the project goes on if a maintainer is
 gone.
 
 ## How main is protected
