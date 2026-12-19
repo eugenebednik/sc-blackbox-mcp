@@ -110,6 +110,20 @@ Then skip step 3. If it prints a second line, `SC Blackbox ... is out (you have 
 newer version is out: tell the person, and with their yes run `sc-blackbox-mcp update`,
 which replaces the program after checking its checksum.
 
+If it prints `sc-blackbox-mcp 0.1.0`, that version is older than `update` and never prints
+that line. Tell the person that a newer version is out, and with their yes put it over the
+old one with step 3a, then go on with step 4:
+
+- If the first install left the folder `sc-blackbox-download` here, remove it first, so
+  that step 3a starts in an empty folder: `rm -r sc-blackbox-download`, on Windows
+  `Remove-Item -Recurse sc-blackbox-download`.
+- On Windows a program that runs cannot be replaced, but it can be renamed. Before the
+  `Move-Item` line, rename the old one:
+  `Rename-Item "$HOME\.local\bin\sc-blackbox-mcp.exe" sc-blackbox-mcp.old.exe`. The new
+  version removes that file when it next starts.
+- In step 6 the old skill is there: the line answers `Nothing was written`, and with the
+  person's yes you run it again with `--replace`.
+
 When the shell does not find it, it says so, for example
 `zsh:1: command not found: sc-blackbox-mcp`. Then look where these steps put it: the same
 line with `"$HOME/.local/bin/sc-blackbox-mcp"` in place of the short name. If that prints
@@ -131,9 +145,9 @@ If the person asked for the build from source, go to 3b and ask its question ins
 
 ### 3a. The ready-made program
 
-No release existed when this page was written. So the download lines were not tried; the
-check and the unpacking were tried on a Mac with a stand-in archive of the same layout.
-Nothing here was tried on Windows or Linux.
+With release 0.1.0, these steps were followed as written on a Mac with Apple silicon, by
+an agent installing the program for a person, and they worked. Nothing here was tried on
+Windows or Linux by a person; the tests run on both with every change.
 
 | System | `FILE` |
 |---|---|
