@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The `sc-blackbox-mcp` program. See the library documentation for what it does.
 //!
 //! This file only wires the real services: the system's key store, the confirmation

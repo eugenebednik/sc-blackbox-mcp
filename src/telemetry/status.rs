@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! What the SDK's statuses, errors and codes mean, and what to do about each.
 //!
 //! Every variant of the SDK's `ConnectionStatus`, `ClientError` and `TriggerGameActionStatus`

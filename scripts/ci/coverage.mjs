@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Says how much of the Rust code the tests run, from the summary that cargo-llvm-cov writes.
 //
 //   cargo llvm-cov --locked --json --summary-only --output-path target/coverage-summary.json

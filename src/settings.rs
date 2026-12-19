@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! What `sc-blackbox-mcp setup` remembers between runs. Never a passphrase.
 //!
 //! Three things are kept, in one small JSON file in the user's own settings folder:

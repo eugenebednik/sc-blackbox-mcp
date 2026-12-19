@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Fuzz target for the readers of a release archive, `tar_entry`, `zip_entry` and
 //! `take_out` in `src/update.rs`.
 //!

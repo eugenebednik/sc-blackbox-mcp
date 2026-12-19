@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 /** The one function of the package `qrcode-terminal` that this example uses. The package has no types of its own. */
 declare module 'qrcode-terminal' {
   const qrcode: {

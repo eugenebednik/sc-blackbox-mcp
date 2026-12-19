@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 /**
  * How numbers become text, by the display rules of the SDK's field catalog.
  *

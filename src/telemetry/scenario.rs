@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Made-up frames for the fake game.
 //!
 //! The SDK's own sample frames carry one value (a heart rate), which is right for the SDK's

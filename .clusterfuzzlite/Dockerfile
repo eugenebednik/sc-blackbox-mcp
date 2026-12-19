@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # The image in which ClusterFuzzLite builds the fuzz targets (.github/workflows/fuzz.yml).
 #
 # OSS-Fuzz's builder for Rust has a nightly Rust and cargo-fuzz. It is pinned to one

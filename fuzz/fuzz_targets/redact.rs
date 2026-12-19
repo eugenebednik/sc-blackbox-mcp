@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Fuzz target for the redactor, `src/redact.rs`.
 //!
 //! Once a secret is registered, no text that passes through the redactor holds it: not as

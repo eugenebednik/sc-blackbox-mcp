@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Fuzz target for the reader of the site's answer to the daily version check,
 //! `read_latest` and `Version::parse` in `src/version.rs`.
 //!

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The connection: the SDK's game task, and what this server keeps beside it.
 //!
 //! `telemetry_connect` starts the SDK client's own task (`stream::spawn`), the same one

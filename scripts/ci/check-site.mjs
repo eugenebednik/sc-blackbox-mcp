@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Builds the site again and fails when site/dist was not what the build makes.
 //
 //   node scripts/ci/check-site.mjs

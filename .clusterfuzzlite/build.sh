@@ -1,4 +1,7 @@
 #!/bin/bash -eu
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # Builds the fuzz targets in fuzz/ for ClusterFuzzLite. It runs inside the image of
 # .clusterfuzzlite/Dockerfile, in the project's folder, and leaves one program for each
 # target in $OUT.

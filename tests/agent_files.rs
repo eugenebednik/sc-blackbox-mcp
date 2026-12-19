@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The files for agents at the top of the repository.
 //!
 //! `AGENTS.md` is the one place where instructions for agents are written. An agent that

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Reading: the newest frame, the SDK's field catalog, samples over time, events and the
 //! tracked contract.
 //!

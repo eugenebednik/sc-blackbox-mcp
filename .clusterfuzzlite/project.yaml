@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # ClusterFuzzLite builds and runs the fuzz targets in fuzz/ as a Rust project. For Rust,
 # address is the only sanitizer it offers.
 language: rust

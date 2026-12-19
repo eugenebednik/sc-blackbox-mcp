@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The copies of CIG's SDK files: unchanged, with the licence and the notice beside them,
 //! and the same files the pinned crates were built from.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 /**
  * A small telemetry client: connects, lists the actions the service allows, and prints a
  * few values from the stream once a second.

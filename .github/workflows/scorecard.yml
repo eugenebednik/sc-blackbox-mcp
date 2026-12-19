@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # OpenSSF Scorecard: an outside check of how this repository is kept. It looks at, among
 # other things, whether main is protected, whether the workflows ask for more rights than
 # they need, whether actions are pinned, and whether dependencies are kept up to date.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Build script.
 //!
 //! 1. Compiles the copied SDK schemas of every API into a descriptor set with comments kept

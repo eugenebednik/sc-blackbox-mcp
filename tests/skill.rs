@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The skill for agents: what is inside the program, and the command that writes it out.
 //!
 //! The skill's folder in the repository, `skills/sc-blackbox`, is embedded at build time.

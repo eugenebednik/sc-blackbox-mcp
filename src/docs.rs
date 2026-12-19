@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The SDK's own documents, served by heading.
 //!
 //! A [`Document`] is the unchanged text of one SDK file. [`Document::headings`] finds its

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Finding the passphrase in the game's own profile.
 //!
 //! Every game folder here is made up, in a temporary directory, and the finder is handed

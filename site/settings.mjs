@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // The settings of the site. What could differ from one site to another is here and
 // nowhere else in site/.
 

@@ -8,6 +8,11 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Each source file of the project starts with two SPDX lines: its copyright holder and
+  its licence, the MIT License. A test fails for a file without them.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

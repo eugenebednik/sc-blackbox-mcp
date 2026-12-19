@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The daily version check, and the notice that a newer version is out.
 //!
 //! Once a day at most, when the server starts, the program asks the project's own site

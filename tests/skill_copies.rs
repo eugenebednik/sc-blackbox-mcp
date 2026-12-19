@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The copies inside the skill.
 //!
 //! The skill in `skills/sc-blackbox` carries its documents and one example app, so that an

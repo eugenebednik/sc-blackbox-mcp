@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // The one script of the site: a button that copies the sentence to say to an agent.
 //
 // The page works without it. The sentence stands in the page as text, and one click or

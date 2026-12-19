@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Looks whether CIG has released a newer Star Citizen SDK than the one this project is
 // built on, and whether CIG's newest release has a part that the server does not cover.
 //

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Reads the Markdown that this repository's documents are written in, and writes HTML.
 //
 // It knows what those documents use and nothing more: headings with "#", paragraphs,

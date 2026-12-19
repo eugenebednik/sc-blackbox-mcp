@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The skill that travels inside the program, and the command that writes it out.
 //!
 //! A skill is a folder of instructions an agent reads when a task calls for it. This

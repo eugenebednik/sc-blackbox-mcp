@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! `sc-blackbox-mcp update`: puts the newest release of this program in its own place. It
 //! runs only when it is typed, by the person or by their agent after the person said yes.
 //! Nothing starts it by itself.

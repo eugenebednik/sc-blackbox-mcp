@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Telemetry frames as JSON, and back.
 //!
 //! A frame is shown with the schema's own field names and enum value names, through the

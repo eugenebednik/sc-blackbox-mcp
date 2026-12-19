@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The last line of defence for the game's passphrase: nothing that leaves the process
 //! may hold it.
 //!

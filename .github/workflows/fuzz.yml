@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+# SPDX-License-Identifier: MIT
+
 # Fuzz testing with ClusterFuzzLite. A fuzz target is a program that feeds made-up input
 # to code that reads text from outside, and fails when that code panics or breaks one of
 # its rules. The targets are in fuzz/fuzz_targets/. CONTRIBUTING.md, "Fuzz testing", says

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! Actions: the game's list of triggerable actions, and triggering one.
 //!
 //! Against the fake game an action is sent at once: nothing real happens.

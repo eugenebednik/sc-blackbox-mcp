@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The telemetry API module: CIG's game telemetry service.
 //!
 //! The game hosts a gRPC service on the player's computer. This module offers everything

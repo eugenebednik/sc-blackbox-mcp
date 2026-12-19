@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 /**
  * Draws the two PNG icons from public/icon.svg, with headless Chrome.
  * Run it again after changing the SVG: node test/make-icons.ts

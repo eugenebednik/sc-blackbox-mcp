@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The passphrase of a real game: where it is kept and how it is read.
 //!
 //! The passphrase never passes through the assistant. It is no tool argument, and no tool

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 // Tests of scripts/ci/sdk-watch.mjs. They need no internet: CIG's releases, the SDK and
 // the issues are made up, in temporary folders that are removed again.
 //

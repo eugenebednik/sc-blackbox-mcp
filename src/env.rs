@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! What the person switched on when starting the server, and the services tools share.
 //!
 //! An [`Env`] is built once, by `main` for the real program and by each test for itself.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 eugenebednik and contributors
+// SPDX-License-Identifier: MIT
+
 //! The rules for a real game: what a fresh install cannot do, what `--live` allows, what
 //! `--live-actions` allows, and where the passphrase may and may not go.
 //!
