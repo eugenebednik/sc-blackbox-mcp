@@ -167,8 +167,8 @@ pub fn take_out(archive: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-/// The file `name` of a tar archive.
-fn tar_entry(tar: &[u8], name: &str) -> Result<Vec<u8>, String> {
+/// The file `name` of a tar archive (POSIX ustar, pax or GNU), as it is.
+pub fn tar_entry(tar: &[u8], name: &str) -> Result<Vec<u8>, String> {
     let broken = || "the archive is not a whole tar archive".to_owned();
     let mut offset = 0;
     // A long name comes in an entry of its own before the file (GNU and pax).
@@ -203,7 +203,9 @@ fn tar_entry(tar: &[u8], name: &str) -> Result<Vec<u8>, String> {
             }
             b'0' | b'\0' | b'7' => {
                 let entry = next_name.take().unwrap_or_else(|| {
-                    let prefix = if &header[257..262] == b"ustar" {
+                    // POSIX ustar ("ustar\0") has a prefix of the name; GNU tar's own
+                    // format ("ustar  ") keeps other fields there.
+                    let prefix = if &header[257..263] == b"ustar\0" {
                         field(345..500)
                     } else {
                         String::new()
@@ -262,7 +264,7 @@ fn pax_path(data: &[u8]) -> Option<String> {
 }
 
 /// The file `name` of a zip archive: found in the central directory, stored or deflated.
-fn zip_entry(zip: &[u8], name: &str) -> Result<Vec<u8>, String> {
+pub fn zip_entry(zip: &[u8], name: &str) -> Result<Vec<u8>, String> {
     let broken = || "the archive is not a whole zip archive".to_owned();
     let u16_at = |at: usize| -> Option<usize> {
         zip.get(at..at + 2)
@@ -1017,6 +1019,15 @@ mod tests {
         cut.truncate(zip.len() / 2);
         assert!(take_out("sc-blackbox-mcp-windows-x86_64.zip", &cut).is_err());
         assert!(take_out("sc-blackbox-mcp.cdx.json", b"{}").is_err());
+    }
+
+    #[test]
+    fn in_gnu_tars_own_format_the_name_has_no_prefix() {
+        // GNU tar writes "ustar  \0" and keeps other fields where ustar has the prefix.
+        let mut tar = tar_of(&[("sc-blackbox-mcp", b"program")]);
+        tar[257..265].copy_from_slice(b"ustar  \0");
+        tar[345..357].copy_from_slice(b"15136713120\0");
+        assert_eq!(tar_entry(&tar, "sc-blackbox-mcp"), Ok(b"program".to_vec()));
     }
 
     #[test]

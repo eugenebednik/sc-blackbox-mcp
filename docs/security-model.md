@@ -218,8 +218,9 @@ of its own, and its server sends a Content Security Policy.
   show, with stand-ins for the sites, that the check asks once a day at most and not at all
   when it is off, that the agent hears of a new version once, that `update` refuses an
   archive with the wrong checksum, and that a running program is replaced.
-- Three fuzz targets run on every pull request that changes the Rust code, and each week on
-  `main`: the redactor, the reader of the game's profile and the reader of addresses.
+- Five fuzz targets run on every pull request that changes the Rust code, and each week on
+  `main`: the redactor, the reader of the game's profile, the reader of addresses, the
+  readers of release archives and the reader of the version check's answer.
   [CONTRIBUTING.md](../CONTRIBUTING.md#fuzz-testing) says what each checks.
 - clippy runs with every warning as an error, and CodeQL looks for common vulnerabilities in
   every pull request.

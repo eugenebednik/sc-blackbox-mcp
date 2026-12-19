@@ -580,6 +580,9 @@ The parts on `sc-blackbox-mcp update` and the daily version check were written o
   brought the skill in `.claude/skills` up to date; then `update` again with the newest
   version, which changed nothing; and `update` from a `cargo build` and from a `cargo
   install`, which changed nothing and printed the steps for a build from source. The
+  program's own readers took the same program out of each of the four archives of
+  release 0.1.0 as `tar` and `unzip` do, and found each archive's checksum in its
+  `SHA256SUMS`. The
   daily check, with the system's curl, against `blackbox.development.sc` before
   `latest.json` was there: the site answered 404, and nothing was said. With a newer
   version in `version-check.json`: the notice in the first tool answer and not in the

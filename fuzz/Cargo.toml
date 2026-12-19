@@ -47,3 +47,17 @@ path = "fuzz_targets/game_address.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "release_archive"
+path = "fuzz_targets/release_archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "latest_version"
+path = "fuzz_targets/latest_version.rs"
+test = false
+doc = false
+bench = false
