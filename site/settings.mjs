@@ -46,7 +46,16 @@ export const FACTS = [
  * does not build. site/serving.md says where each comes from. A link to one of them is
  * not looked for in site/dist.
  */
-export const FROM_THE_HOST = ['/badges/coverage.json'];
+export const FROM_THE_HOST = [
+  '/badges/coverage.json',
+  '/favicon.ico',
+  '/favicon.svg',
+  '/apple-touch-icon.png',
+  '/share.jpg',
+  '/look/community/made-by-the-community.avif',
+  '/look/community/made-by-the-community.webp',
+  '/look/community/made-by-the-community.png',
+];
 
 /** The home page that this site is a part of. */
 export const HOME = 'https://development.sc';
@@ -58,11 +67,36 @@ export const HOME = 'https://development.sc';
 export const UNOFFICIAL =
   'This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.';
 
-/** The two notices that stand at the foot of every page under development.sc. */
+/**
+ * The notice that stands at the foot of every page under development.sc: section 2g of the
+ * Star Citizen Fankit Agreement asks for it, word for word, wherever its assets are used.
+ */
 export const NOTICES = [
-  'An unofficial Star Citizen fan project. Not affiliated with, endorsed or supported by Cloud Imperium Games or Roberts Space Industries.',
-  'Star Citizen®, Squadron 42®, Roberts Space Industries® and all game content, names and pictures belong to Cloud Imperium Rights LLC and Cloud Imperium Rights Ltd.',
+  'This site is not endorsed by or affiliated with the Cloud Imperium or Roberts Space Industries group of companies. All game content and materials are copyright Cloud Imperium Rights LLC and Cloud Imperium Rights Ltd. Star Citizen®, Squadron 42®, Roberts Space Industries®, and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC. All rights reserved.',
 ];
+/** The legal page of development.sc. It covers this site too. */
+export const LEGAL = 'https://development.sc/legal/';
+/**
+ * The Fankit's "Made by the Community" logo, beside the notice. It is CIG's, not this
+ * repository's: the server of development.sc serves it (site/serving.md), unchanged.
+ */
+export const COMMUNITY_LOGO = {
+  sources: [
+    ['/look/community/made-by-the-community.avif', 'image/avif'],
+    ['/look/community/made-by-the-community.webp', 'image/webp'],
+  ],
+  fallback: '/look/community/made-by-the-community.png',
+  size: 288,
+  alt: 'Made by the Community: the logo of Star Citizen fan projects',
+};
+/** The picture a shared link to a page shows. The server serves it too (site/serving.md). */
+export const SHARE_PICTURE = {
+  address: `${ADDRESS}/share.jpg`,
+  type: 'image/jpeg',
+  width: 1200,
+  height: 630,
+  alt: 'The name SC Blackbox under a pale nebula, with the line: Lets your AI coding agent build apps for Star Citizen. In the corner, the Made by the Community logo of Star Citizen fan projects.',
+};
 
 /**
  * The look. Every colour, font and measure is in the one stylesheet. To put the home

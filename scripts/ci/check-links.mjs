@@ -47,9 +47,10 @@ const SKILL_ON_SITE = `${SITE_FOLDER}/skill`;
  * Files of the look that the web server provides and the site does not carry (LOOK in
  * site/settings.mjs; site/serving.md says which). A page's link to one of them is left alone.
  */
-const FROM_THE_SERVER = new Set(
-  [...LOOK.stylesheets, ...LOOK.scripts].filter((file) => !existsSync(`site/look${file}`)),
-);
+const FROM_THE_SERVER = new Set([
+  ...[...LOOK.stylesheets, ...LOOK.scripts].filter((file) => !existsSync(`site/look${file}`)),
+  ...FROM_THE_HOST,
+]);
 
 /** Folders with CIG's unchanged files, at any depth. */
 const CIG_COPY = /(^|\/)sdk\//;

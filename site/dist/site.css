@@ -545,8 +545,33 @@ th code {
   margin-top: var(--space-1);
 }
 
-.foot .notice:first-of-type {
-  margin-top: var(--space-2);
+/* The Fankit's notice, with its logo beside it: the logo is never faded, filtered,
+   rounded, clipped or shadowed, only made smaller, and stays square. */
+.foot__fan {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.foot__mark,
+.foot__mark img {
+  display: block;
+  flex: none;
+  width: 6rem;
+  height: 6rem;
+}
+
+.foot__fan .notice {
+  margin: 0;
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+
+@media (max-width: 30rem) {
+  .foot__fan {
+    flex-direction: column;
+  }
 }
 
 /* ------------------------------------------------------------------ wide windows
@@ -597,5 +622,11 @@ th code {
 
   .foot {
     margin-left: calc(var(--rail) + var(--axis-gap));
+  }
+
+  .foot__mark,
+  .foot__mark img {
+    width: 7rem;
+    height: 7rem;
   }
 }

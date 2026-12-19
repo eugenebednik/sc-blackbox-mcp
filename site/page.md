@@ -1,5 +1,5 @@
 {{title SC Blackbox: install instructions for your AI coding agent}}
-{{description The page an AI coding agent follows to install and use SC Blackbox, an unofficial MCP server and skill for building apps for Star Citizen. Say to your agent: {{sentence}}}}
+{{description How an AI coding agent installs and uses SC Blackbox, an unofficial MCP server and skill for building apps for Star Citizen on CIG's SDK.}}
 
 # SC Blackbox
 

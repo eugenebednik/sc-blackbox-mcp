@@ -168,8 +168,20 @@ that runs no script, keeps no cookie and often says little about itself.
 
 ## What belongs to the server
 
-The pages name no icon and no picture for links shared elsewhere. A browser asks for
-`/favicon.ico` by itself. Whether the server has one is up to the server.
+These files are the server's, and every page names them:
+
+| Address | What it is | Kind |
+|---|---|---|
+| `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png` | The site's icons | `image/x-icon`, `image/svg+xml`, `image/png` |
+| `/share.jpg` | The picture a shared link to any page shows, 1200 by 630 points (`SHARE_PICTURE` in `site/settings.mjs`) | `image/jpeg` |
+| `/look/community/made-by-the-community.avif`, `.webp`, `.png` | The "Made by the Community" logo of the Star Citizen Fankit, 288 by 288 points, beside the Fankit's notice at the foot of every page (`COMMUNITY_LOGO`) | `image/avif`, `image/webp`, `image/png` |
+
+The logo is CIG's, and this repository does not carry it. The Fankit Agreement lets a
+non-commercial fan site show it unchanged; the server of development.sc serves the
+Fankit's own file, only made smaller. A server that does not have these files answers
+`404`: a page then shows the logo's words instead of the logo, and a shared link has no
+picture. The notice itself is text on every page (`NOTICES`), and the legal page of
+development.sc (`LEGAL`) covers this site too.
 
 `/badges/coverage.json` and the values of the facts on the front page are the server's
 too: [The facts on the front page](#the-facts-on-the-front-page) says where they come from.
@@ -181,7 +193,7 @@ folder from its own files, with `Cache-Control: no-cache` like every other file 
 server that does not have them answers `404` for them, and the pages keep their dark ground. `LOOK` in `site/settings.mjs` says
 which stylesheets and scripts a page loads, and every colour, font and measure is a
 custom property at the top of `site/look/site.css`. Behind the content of each page is one
-empty element, `<div class="backdrop">`, for a background.
+empty element, `<div class="drift">` (`LOOK.background`), for a background.
 
 ## Try it
 

@@ -1,5 +1,5 @@
 {{title SC Blackbox: the skill, file by file}}
-{{description Every file of the SC Blackbox skill with its address: the instructions that tell an AI coding agent how to build an app for Star Citizen with the SC Blackbox server.}}
+{{description Every file of the SC Blackbox skill with its address: the instructions an AI coding agent follows to build an app for Star Citizen.}}
 
 # The SC Blackbox skill, file by file
 

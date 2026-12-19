@@ -61,7 +61,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { escapeAttribute, escapeHtml, headingsOf, lettersOf, MarkdownError, parse, plain, slug, toHtml } from './markdown.mjs';
-import { ADDRESS, BRANCH, FACTS, HOME, LOOK, NOTICES, PUBLISHER, RAW, REPOSITORY, SENTENCE, UNOFFICIAL } from './settings.mjs';
+import { ADDRESS, BRANCH, COMMUNITY_LOGO, FACTS, HOME, LEGAL, LOOK, NOTICES, PUBLISHER, RAW, REPOSITORY, SENTENCE, SHARE_PICTURE, UNOFFICIAL } from './settings.mjs';
 
 const posix = path.posix;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -573,11 +573,38 @@ const factsHtml = () =>
   FACTS.map((fact) => `<li><a href="${escapeAttribute(fact.address)}">${escapeHtml(fact.label)}</a> ${factMarker(fact.name)}</li>`).join('\n') +
   '\n</ul>\n</aside>';
 
+/** The Fankit's logo, as the server of development.sc serves it: never changed, only made smaller. */
+const logoHtml = () =>
+  '<picture class="foot__mark">\n' +
+  COMMUNITY_LOGO.sources.map(([file, type]) => `      <source srcset="${escapeAttribute(file)}" type="${escapeAttribute(type)}">\n`).join('') +
+  `      <img src="${escapeAttribute(COMMUNITY_LOGO.fallback)}" width="${COMMUNITY_LOGO.size}" height="${COMMUNITY_LOGO.size}" alt="${escapeAttribute(COMMUNITY_LOGO.alt)}" loading="lazy" decoding="async">\n` +
+  '    </picture>';
+
 const footHtml = () => {
   const { markdown } = compose(FOOT);
   const notices = NOTICES.map((notice) => `<p class="notice">${escapeHtml(notice)}</p>`).join('\n    ');
-  return `<footer class="foot">\n    ${toHtml(parse(markdown, FOOT))}\n    ${notices}\n  </footer>`;
+  return `<footer class="foot">\n    ${toHtml(parse(markdown, FOOT))}\n    <div class="foot__fan">\n    ${logoHtml()}\n    ${notices}\n    </div>\n  </footer>`;
 };
+
+/** What search engines read about the project, on the front page only. */
+const structuredData = () =>
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'SC Blackbox',
+    alternateName: 'sc-blackbox-mcp',
+    description: 'An unofficial MCP server and skill that let an AI coding agent build apps for Star Citizen.',
+    url: `${ADDRESS}/`,
+    image: SHARE_PICTURE.address,
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Windows, macOS, Linux',
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    license: `${REPOSITORY}/blob/${BRANCH}/LICENSING.md`,
+    downloadUrl: `${REPOSITORY}/releases`,
+    sameAs: [REPOSITORY],
+    inLanguage: 'en',
+  }).replace(/</g, '\\u003c');
 
 /** A whole page of the site. `inside` is its address from the top of the site. */
 function pageOf({ inside, title, description, main, markdown = null }) {
@@ -595,9 +622,21 @@ function pageOf({ inside, title, description, main, markdown = null }) {
     `<meta property="og:url" content="${escapeAttribute(address)}">`,
     `<meta property="og:title" content="${escapeAttribute(title)}">`,
     `<meta property="og:description" content="${escapeAttribute(description)}">`,
+    `<meta property="og:image" content="${escapeAttribute(SHARE_PICTURE.address)}">`,
+    `<meta property="og:image:type" content="${escapeAttribute(SHARE_PICTURE.type)}">`,
+    `<meta property="og:image:width" content="${SHARE_PICTURE.width}">`,
+    `<meta property="og:image:height" content="${SHARE_PICTURE.height}">`,
+    `<meta property="og:image:alt" content="${escapeAttribute(SHARE_PICTURE.alt)}">`,
+    '<meta name="twitter:card" content="summary_large_image">',
+    `<meta name="twitter:image:alt" content="${escapeAttribute(SHARE_PICTURE.alt)}">`,
     '<meta name="color-scheme" content="dark">',
+    '<meta name="theme-color" content="#05070a">',
+    '<link rel="icon" href="/favicon.ico" sizes="32x32">',
+    '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
     ...LOOK.stylesheets.map((file) => `<link rel="stylesheet" href="${escapeAttribute(file)}">`),
     ...LOOK.scripts.map((file) => `<script src="${escapeAttribute(file)}" defer></script>`),
+    ...(inside === '' ? [`<script type="application/ld+json">${structuredData()}</script>`] : []),
   ];
   return (
     '<!doctype html>\n<html lang="en">\n<head>\n' +
@@ -800,6 +839,9 @@ function examine(front, lists) {
     if (!html.includes(`<p>${escapeHtml(UNOFFICIAL)}</p>`)) {
       stop(`${name} does not carry the line that says the project is unofficial, word for word and in a paragraph of its own.`);
     }
+    if (!html.includes(`<a href="${LEGAL}">`)) {
+      stop(`${name} has no link to the legal page, ${LEGAL}, at its foot (site/foot.md).`);
+    }
     for (const notice of NOTICES) {
       if (!html.includes(`<p class="notice">${escapeHtml(notice)}</p>`)) {
         stop(`${name} does not carry the notice "${notice.slice(0, 40)}..." at its foot.`);
@@ -812,8 +854,8 @@ function examine(front, lists) {
       [/<style\b/, 'a <style> block: styles belong in the stylesheet'],
       [/\sstyle\s*=/, 'a style="..." on an element'],
       [/\son[a-z]+\s*=/, 'an onclick="..." or the like'],
-      [/<script\b(?![^>]*\ssrc=)/, 'a script written into the page'],
-      [/<(img|iframe|object|embed|form|input|video|audio|base)\b/i, 'a picture, a frame, a form or the like'],
+      [/<script\b(?![^>]*\s(?:src=|type="application\/ld\+json"))/, 'a script written into the page'],
+      [/<(iframe|object|embed|form|input|video|audio|base)\b/i, 'a frame, a form or the like'],
       [/\shidden\b/, 'something hidden'],
       [/<!--/, 'a comment: everything on a page must be there to be read'],
     ];
@@ -822,8 +864,21 @@ function examine(front, lists) {
         stop(`${name} has ${what}. The pages of this site carry text, links, one stylesheet and one script, and nothing else.`);
       }
     }
+    // The one picture is the Fankit's logo at the foot; the one data block is on the front page.
+    for (const match of html.matchAll(/<img\b[^>]*>/gi)) {
+      if (!match[0].includes(`src="${COMMUNITY_LOGO.fallback}"`)) {
+        stop(`${name} has a picture other than the Fankit's logo at its foot: ${match[0]}`);
+      }
+    }
+    const data = (html.match(/<script type="application\/ld\+json">/g) ?? []).length;
+    if (data > (name === 'index.html' ? 1 : 0)) {
+      stop(`${name} has ${data} blocks of structured data. Only the front page has one.`);
+    }
     for (const match of html.matchAll(/<(script|link)\b[^>]*>/g)) {
       const tag = match[0];
+      if (tag.includes('type="application/ld+json"') || /rel="(?:icon|apple-touch-icon)"/.test(tag)) {
+        continue;
+      }
       const loaded = /\s(?:src|href)="([^"]*)"/.exec(tag)?.[1] ?? '';
       if (match[1] === 'script' || /rel="stylesheet"/.test(tag)) {
         if (!loaded.startsWith('/') || loaded.startsWith('//')) {
