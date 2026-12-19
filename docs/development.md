@@ -99,6 +99,17 @@ Line coverage of the Rust code: 92.5% (9,846 of 10,639 lines).
 
 `cargo llvm-cov --locked` alone prints a table with a line for each file instead.
 
+Branch coverage is the share of the branches of that code that the tests take: both ways
+of each `if`, each arm of each `match`. cargo-llvm-cov measures it only with a nightly
+Rust. The job `branch-coverage` of CI uses a nightly of a fixed day, the one its `NIGHTLY`
+names, and prints both totals; like `coverage`, it blocks nothing. To measure it yourself:
+
+```
+rustup toolchain install nightly-2026-12-15 --component llvm-tools-preview
+cargo +nightly-2026-12-15 llvm-cov --locked --branch --json --summary-only --output-path target/branch-coverage-summary.json
+node scripts/ci/coverage.mjs target/branch-coverage-summary.json
+```
+
 That run was on macOS with Rust 1.100.1 from Homebrew and cargo-llvm-cov 0.9.4, installed
 into a scratch folder. Homebrew's Rust has no rustup, so the two lines above were not run:
 the environment variables `LLVM_COV` and `LLVM_PROFDATA` named the `llvm-cov` and

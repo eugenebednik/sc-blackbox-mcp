@@ -9,7 +9,10 @@
 //
 // It prints the line coverage, such as
 //   Line coverage of the Rust code: 81.4% (9,876 of 12,130 lines).
-// and adds the same line to the summary of the job when it runs on GitHub.
+// and adds the same line to the summary of the job when it runs on GitHub. When the summary
+// counts branches too, as cargo llvm-cov --branch writes it with a nightly Rust, it prints a
+// second line for them:
+//   Branch coverage of the Rust code: 80.2% (1,234 of 1,539 branches).
 //
 // With a second argument it also writes that file in the form shields.io reads for a
 // badge, an "endpoint":
@@ -32,9 +35,11 @@ if (summaryFile === undefined) {
 }
 
 let lines;
+let branches;
 try {
   const summary = JSON.parse(readFileSync(summaryFile, 'utf8'));
   lines = summary.data[0].totals.lines;
+  branches = summary.data[0].totals.branches;
   if (!Number.isInteger(lines.count) || !Number.isInteger(lines.covered) || lines.count === 0) {
     throw new Error('it counts no lines');
   }
@@ -53,6 +58,18 @@ const line =
 console.log(line);
 if (process.env.GITHUB_STEP_SUMMARY) {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+}
+
+// Without --branch the summary counts no branches, and this line is left out.
+if (Number.isInteger(branches?.count) && Number.isInteger(branches?.covered) && branches.count > 0) {
+  const share = (100 * branches.covered) / branches.count;
+  const branchLine =
+    `Branch coverage of the Rust code: ${(Math.floor(share * 10) / 10).toFixed(1)}% ` +
+    `(${branches.covered.toLocaleString('en-US')} of ${branches.count.toLocaleString('en-US')} branches).`;
+  console.log(branchLine);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${branchLine}\n`);
+  }
 }
 
 if (badgeFile !== undefined) {

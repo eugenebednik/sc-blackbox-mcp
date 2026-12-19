@@ -6,8 +6,8 @@
 #
 # The rule for the main branch requires one check only: the job named "ci" at the end.
 # It needs every other job, so a new job is covered as soon as it is added to that list.
-# One job is left out of it on purpose: "coverage" reports how much of the Rust code the
-# tests run, and is no gate. A low number fails nothing.
+# Two jobs are left out of it on purpose: "coverage" and "branch-coverage" report how
+# much of the Rust code the tests run, and are no gate. A low number fails nothing.
 #
 # Cost: macOS and Windows runners count many times over in a private repository. So the
 # Rust build is cached, a new push to a pull request cancels the run before it, and
@@ -237,6 +237,45 @@ jobs:
         run: cargo llvm-cov --locked --json --summary-only --output-path target/coverage-summary.json
       - name: Print the total
         run: node scripts/ci/coverage.mjs target/coverage-summary.json
+
+  # Branch coverage: which branches of the Rust code in src/ the tests take, each way of
+  # each if and match. cargo-llvm-cov measures it only with a nightly Rust, so this job
+  # uses one, pinned to a day. Like "coverage", it reports and blocks nothing, and it is
+  # not in the list of the job "ci". The release still builds with the stable Rust of
+  # scripts/ci/build-release.sh: this nightly only measures.
+  branch-coverage:
+    name: branch coverage (Linux, nightly)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NIGHTLY: nightly-2026-12-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust (a nightly of a fixed day, with the LLVM tools that measure coverage)
+        run: |
+          rustup toolchain install "$NIGHTLY" --profile minimal --component llvm-tools-preview --no-self-update
+          rustup default "$NIGHTLY"
+          rustc --version
+      - name: Install protoc
+        run: bash scripts/ci/install-protoc.sh
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Run the tests and measure which branches of the Rust code they take
+        run: cargo llvm-cov --locked --branch --json --summary-only --output-path target/branch-coverage-summary.json
+      - name: Print the totals
+        run: node scripts/ci/coverage.mjs target/branch-coverage-summary.json
 
   examples:
     name: examples against the fake game
