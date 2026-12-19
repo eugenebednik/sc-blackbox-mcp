@@ -21,6 +21,9 @@ A security problem is a way to make the program break one of its promises:
 A crate with a known vulnerability counts too, when the weak part can be reached through
 the program.
 
+[docs/security-model.md](docs/security-model.md) says what the program promises and what it
+does not, and why the promises hold.
+
 Anything else that is wrong, such as a wrong answer, a crash or an unclear page, is an
 ordinary bug. Open an issue for it at
 <https://github.com/eugenebednik/sc-blackbox-mcp/issues/new/choose>.
@@ -61,16 +64,26 @@ sent yet.
 
 ## What to expect
 
-This project has one maintainer, who works on it in their own time.
+This project has one maintainer, who works on it in their own time. A report goes through
+these steps:
 
-- Within seven days you get an answer that says whether the maintainer could repeat the
-  problem, and what happens next.
-- The correction comes as a new release. Only the newest release is corrected, so there is
-  no corrected copy of an older one.
-- When the release is out, the maintainer tells you, and publishes the report on the
-  repository's page. It names your GitHub account as the finder, if you want that.
-- Please keep the problem to yourself until then.
-- If the problem puts players or the game at risk, the maintainer also reports it to CIG,
-  as section 5 of CIG's licence for the SDK asks.
+1. Within seven days you get an answer that says whether the maintainer could repeat the
+   problem, and what happens next. If it is not a security problem of this project, the
+   answer says so and why, and where it belongs instead: an issue, or CIG.
+2. The maintainer works out how serious it is: what somebody could do with it, and who is
+   at risk. Questions and answers stay in the report, where only you and the maintainer can
+   read them.
+3. The correction is made in private, in the temporary private fork that GitHub offers for
+   a report, with a test that shows the problem is gone. You may be asked to try it.
+4. The correction comes as a new release. Only the newest release is corrected, so there is
+   no corrected copy of an older one.
+5. When the release is out, the maintainer tells you, and publishes the report as a
+   security advisory on the repository's page. It names you as the finder, by your GitHub
+   account, unless you ask not to be named.
+6. Please keep the problem to yourself until then.
+7. If the problem puts players or the game at risk, the maintainer also reports it to CIG,
+   as section 5 of CIG's licence for the SDK asks.
+
+No report has come in yet, so these steps have not been gone through.
 
 Nobody is paid for a report. The project is free and takes no money.
