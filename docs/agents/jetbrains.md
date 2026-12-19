@@ -31,7 +31,7 @@ sc-blackbox-mcp --version
 ```
 
 ```
-sc-blackbox-mcp 0.1.0
+sc-blackbox-mcp 0.3.0
 ```
 
 If the program is not on this computer, get it first. The steps are in

@@ -574,7 +574,8 @@ Only the maintainer makes a release. Release 0.1.0 was made with these steps on 
 
 1. With a pull request, set the new version in `Cargo.toml`, and run `cargo test`. It
    writes the version into `Cargo.lock`, and it fails for each other file that still has
-   the old version, naming the file: the plugin files and the skill. Set it there too. In
+   the old version, naming the file: the plugin files, the skill, and the output that the
+   install pages show. Set it there too. In
    the same pull request, move what [CHANGELOG.md](CHANGELOG.md) has under `Unreleased`
    into a new part `## [0.2.0] - YYYY-MM-DD`, with the version and the day of the release,
    and add its link at the foot of the file.

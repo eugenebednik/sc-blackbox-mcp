@@ -208,6 +208,49 @@ fn every_manifest_names_this_version_and_this_plugin() {
     assert_eq!(marketplace["plugins"][0]["source"], "./");
 }
 
+#[test]
+fn the_install_pages_show_this_version_in_the_output_they_show() {
+    // The output that a page tells the reader to expect: `sc-blackbox-mcp 0.3.0` alone on its
+    // line, or followed by ` for` and the system. Sentences that say what was tried with an
+    // older release are not output, and keep their version.
+    let version = env!("CARGO_PKG_VERSION");
+    let mut files = vec![
+        "docs/install.md".to_owned(),
+        "docs/install-for-agents.md".to_owned(),
+    ];
+    for entry in fs::read_dir(repository().join("docs").join("agents"))
+        .expect("the pages for agents")
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".md") {
+            files.push(format!("docs/agents/{name}"));
+        }
+    }
+    let mut old = Vec::new();
+    for file in &files {
+        for (index, line) in read(file).lines().enumerate() {
+            let Some(rest) = line.trim().strip_prefix("sc-blackbox-mcp ") else {
+                continue;
+            };
+            let shown = rest.split(' ').next().unwrap_or_default();
+            let is_a_version = shown.split('.').count() == 3
+                && shown
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()));
+            let is_output = rest == shown || rest.starts_with(&format!("{shown} for "));
+            if is_a_version && is_output && shown != version {
+                old.push(format!("{file}, line {}: {}", index + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        old.is_empty(),
+        "Cargo.toml has version {version}. These lines show the output of another:\n  {}\n",
+        old.join("\n  ")
+    );
+}
+
 /// Every version that a text names as the oldest Rust: "Rust 1.89 or newer" in a sentence,
 /// and "Rust-1.89%20or%20newer" in the address of the badge. Line breaks count as spaces.
 fn minimum_rust_named(text: &str) -> Vec<String> {
