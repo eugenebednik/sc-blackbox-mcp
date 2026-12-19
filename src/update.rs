@@ -104,7 +104,8 @@ fn download(tag: &str, name: &str) -> String {
 }
 
 /// Whether cargo built the program at `program` from source: it is in a `target` folder
-/// of a build, or cargo installed it (`cargo install` keeps a list of what it installed
+/// of a build, or in a folder where cargo keeps what it builds (cargo's lock file
+/// `.cargo-lock` is in it), or cargo installed it (`cargo install` keeps a list of what it installed
 /// beside the `bin` folder).
 pub fn built_from_source(program: &Path) -> bool {
     let Some(folder) = program.parent() else {
@@ -116,9 +117,10 @@ pub fn built_from_source(program: &Path) -> bool {
             .map(str::to_owned)
     };
     let profile = name_of(Some(folder));
-    let in_a_build = matches!(profile.as_deref(), Some("debug" | "release"))
+    let in_a_build = (matches!(profile.as_deref(), Some("debug" | "release"))
         && (name_of(folder.parent()).as_deref() == Some("target")
-            || name_of(folder.parent().and_then(Path::parent)).as_deref() == Some("target"));
+            || name_of(folder.parent().and_then(Path::parent)).as_deref() == Some("target")))
+        || folder.join(".cargo-lock").is_file();
     let installed_by_cargo = profile.as_deref() == Some("bin")
         && folder.parent().is_some_and(|root| {
             [".crates2.json", ".crates.toml"].iter().any(|list| {
@@ -900,6 +902,12 @@ mod tests {
             "cargo installed it"
         );
         assert!(!built_from_source(Path::new("sc-blackbox-mcp")));
+        // A build into a folder of another name (CARGO_TARGET_DIR).
+        let elsewhere = root.join("builds").join("release");
+        fs::create_dir_all(&elsewhere).expect("a folder");
+        assert!(!built_from_source(&elsewhere.join("sc-blackbox-mcp")));
+        fs::write(elsewhere.join(".cargo-lock"), b"").expect("written");
+        assert!(built_from_source(&elsewhere.join("sc-blackbox-mcp")));
     }
 
     /// A tar archive with these files, as `tar` writes one.

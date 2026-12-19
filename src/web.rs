@@ -167,18 +167,16 @@ fn failure(code: Option<i32>, said: &str) -> FetchError {
         .unwrap_or("no message")
         .trim_start_matches("curl: ");
     let line = crate::tool::clip(line, 200);
+    // "(22) The requested URL returned error: 404". With HTTP/2 some versions of curl end
+    // with code 56 instead, and the same words.
+    let status = line
+        .split_once("returned error: ")
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .and_then(|word| word.parse::<u16>().ok());
+    if let Some(status) = status {
+        return FetchError::Status(status);
+    }
     match code {
-        Some(22) => {
-            // "The requested URL returned error: 404"
-            let status = line
-                .rsplit(' ')
-                .next()
-                .and_then(|word| word.parse::<u16>().ok());
-            match status {
-                Some(status) => FetchError::Status(status),
-                None => FetchError::Unreachable(line),
-            }
-        }
         Some(28) => FetchError::TimedOut,
         Some(63) => FetchError::TooLarge,
         Some(1) => FetchError::NotHttps,
@@ -287,6 +285,11 @@ mod tests {
                 Some(22),
                 "curl: (22) The requested URL returned error: 404\n"
             ),
+            FetchError::Status(404)
+        );
+        // macOS's curl 8.7.1 over HTTP/2, as tried against blackbox.development.sc.
+        assert_eq!(
+            failure(Some(56), "curl: (56) The requested URL returned error: 404"),
             FetchError::Status(404)
         );
         assert_eq!(

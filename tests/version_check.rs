@@ -352,7 +352,8 @@ fn setup_switches_the_check_off_and_on_and_keeps_the_other_choices() {
             ..Record::default()
         })
         .expect("saved");
-    let services = services(settings.clone(), None);
+    let services_with = services;
+    let services = services_with(settings.clone(), None);
 
     // Off: works where no person is at a terminal too, as it asks nothing.
     let mut terminal = ScriptedTerminal::new(&[], &[]);
@@ -385,6 +386,17 @@ fn setup_switches_the_check_off_and_on_and_keeps_the_other_choices() {
         .printed()
         .contains("It sends nothing about you or your game."));
     assert_eq!(Switch::read(None, &settings), Switch::On);
+
+    // On, while the variable switches it off: the choice is kept, and the line says why the
+    // check still does not run.
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    let with_variable = services_with(settings.clone(), Some("off"));
+    assert!(cli::set_version_check(
+        &mut terminal,
+        &with_variable,
+        OnOff::On
+    ));
+    assert!(terminal.printed().starts_with("The choice is kept: the daily version check is on. But here the environment variable SC_BLACKBOX_VERSION_CHECK switches it off"), "{}", terminal.printed());
 
     // The command line: the switch stands alone.
     let parsed = Cli::try_parse_from(["sc-blackbox-mcp", "setup", "--version-check", "off"])

@@ -503,15 +503,20 @@ pub fn set_version_check(terminal: &mut dyn Terminal, services: &Services, switc
             }
             terminal.say("  To switch it on again: sc-blackbox-mcp setup --version-check on");
         }
+        OnOff::On
+            if crate::version::environment_says_off(services.version_check_env.as_deref()) =>
+        {
+            terminal.say(&format!(
+                "The choice is kept: the daily version check is on. But here the environment variable {VERSION_CHECK_ENV} switches it off, so it stays off where that variable is set."
+            ));
+            terminal.say(&format!(
+                "  Next: remove {VERSION_CHECK_ENV} where you set it, if you want the check."
+            ));
+        }
         OnOff::On => {
             terminal.say(&format!(
                 "The daily version check is on. Once a day at most, when your agent starts the server, the program asks {LATEST_URL} which version is newest. It sends nothing about you or your game."
             ));
-            if crate::version::environment_says_off(services.version_check_env.as_deref()) {
-                terminal.say(&format!(
-                    "  Note: the environment variable {VERSION_CHECK_ENV} is set to switch it off here. Where it is set, the check stays off."
-                ));
-            }
             terminal.say("  To switch it off: sc-blackbox-mcp setup --version-check off");
         }
     }
