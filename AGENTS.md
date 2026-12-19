@@ -126,6 +126,7 @@ examples' tests and the site. [CONTRIBUTING.md](CONTRIBUTING.md) says how a chan
 | `skills/sc-blackbox/` | The skill. All but `SKILL.md` and one note are copies: see below. |
 | `docs/` | The documents for people, and under `docs/agents/` one page for each agent. |
 | `examples/` | Two example apps, with their own tests. |
+| `fuzz/`, `.clusterfuzzlite/` | The fuzz targets, a crate of its own, and how ClusterFuzzLite builds them for CI. A target calls only this project's code, never CIG's SDK. CONTRIBUTING.md, "Fuzz testing", says how to run them. |
 | `site/` | The site at <https://blackbox.development.sc>. |
 | `.claude-plugin/`, `plugin.json`, `mcp.json`, `gemini-extension.json`, `gemini-extension.md` | The packaging for agents that install plugins. `.claude-plugin/icon.png` is the icon of development.sc (its `site/shared/icons/favicon.svg`) drawn at 1024 pixels with `rsvg-convert -w 1024 -h 1024`. |
 

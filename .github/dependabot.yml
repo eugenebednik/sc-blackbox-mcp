@@ -1,6 +1,7 @@
 # Updates of what the project depends on: one pull request a month for each kind
-# (Rust crates, GitHub Actions, npm packages), with every update of that kind in it.
-# Dependabot opens them on the first day of the month.
+# (Rust crates, GitHub Actions, npm packages, the image the fuzz targets are built in),
+# with every update of that kind in it. Dependabot opens them on the first day of the
+# month.
 #
 # "cooldown" makes it wait until a new version has been out for a week, so that a release
 # that is withdrawn again in its first days never gets here.
@@ -56,4 +57,22 @@ updates:
       # .github/workflows/ci.yml), so that the type check knows only what that Node has.
       # Raise both together, by hand.
       - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # The image in which ClusterFuzzLite builds the fuzz targets (.clusterfuzzlite/Dockerfile).
+  # It is pinned to a digest, and this moves the digest when OSS-Fuzz publishes a new image
+  # under the same tag.
+  - package-ecosystem: docker
+    directory: /.clusterfuzzlite
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      fuzzing-image:
+        patterns: ["*"]
+    ignore:
+      # The image stays on its line v1, the one that ClusterFuzzLite's actions (also v1)
+      # are made for. Only its digest moves.
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]

@@ -1,0 +1,129 @@
+# Fuzz testing with ClusterFuzzLite. A fuzz target is a program that feeds made-up input
+# to code that reads text from outside, and fails when that code panics or breaks one of
+# its rules. The targets are in fuzz/fuzz_targets/. CONTRIBUTING.md, "Fuzz testing", says
+# what each one checks and how to run them on your own computer.
+#
+# - A pull request that changes the Rust code, the fuzz targets or this setup is fuzzed
+#   for 5 minutes, all targets together. A crash fails the job, and the input that caused
+#   it is attached to the run as an artifact named "crashes-" and the target's name.
+# - Each Tuesday, and when it is started by hand, main is fuzzed for 30 minutes. The
+#   inputs that reached new code are kept as artifacts named "cifuzz-corpus-" and the
+#   target's name, and later runs start from them, those of pull requests too.
+# - On the first day of each month, the kept inputs are cut down to the fewest that still
+#   reach the same code. A run can upload an artifact name only once, so this is a run of
+#   its own.
+#
+# ClusterFuzzLite fetches the repository itself, builds the image of
+# .clusterfuzzlite/Dockerfile and runs .clusterfuzzlite/build.sh in it. It finds the
+# artifacts of earlier runs through GitHub's API, so its jobs may read actions as well as
+# the code.
+#
+# These jobs are not in the list of the job "ci" in ci.yml, so they do not decide whether a
+# pull request can be merged. When one fails, open it: the last lines say what crashed.
+#
+# Every action is pinned to a full commit; the comment beside it is its version.
+# Dependabot keeps them up to date (.github/dependabot.yml).
+
+name: Fuzz
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'fuzz/**'
+      - '.clusterfuzzlite/**'
+      - 'build.rs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/ci/install-protoc.sh'
+      - '.github/workflows/fuzz.yml'
+  schedule:
+    # Tuesdays at 04:41 UTC: fuzz main. Not at the full hour, when GitHub starts many runs
+    # late.
+    - cron: '41 4 * * 2'
+    # The first of each month at 03:41 UTC: cut down the kept inputs. An hour before the
+    # other, for a month that starts on a Tuesday.
+    - cron: '41 3 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One group for each pull request, so a new push replaces the run before it. Every other
+  # run gets a group of its own and is never cancelled.
+  group: fuzz-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pull-request:
+    name: fuzz the change (5 minutes)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # To read the inputs that earlier runs kept, which are artifacts.
+      actions: read
+    steps:
+      - name: Build the fuzz targets
+        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          language: rust
+          github-token: ${{ github.token }}
+          sanitizer: address
+      - name: Fuzz the targets for 5 minutes together
+        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          github-token: ${{ github.token }}
+          fuzz-seconds: 300
+          mode: code-change
+          sanitizer: address
+
+  batch:
+    name: fuzz main (30 minutes)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && github.event.schedule == '41 4 * * 2')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Build the fuzz targets
+        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          language: rust
+          github-token: ${{ github.token }}
+          sanitizer: address
+      - name: Fuzz the targets for 30 minutes together, and keep what reached new code
+        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          github-token: ${{ github.token }}
+          fuzz-seconds: 1800
+          mode: batch
+          sanitizer: address
+
+  prune:
+    name: cut down the kept inputs
+    if: github.event_name == 'schedule' && github.event.schedule == '41 3 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Build the fuzz targets
+        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          language: rust
+          github-token: ${{ github.token }}
+          sanitizer: address
+      - name: Keep the fewest inputs that reach the same code
+        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          github-token: ${{ github.token }}
+          fuzz-seconds: 600
+          mode: prune
+          sanitizer: address
