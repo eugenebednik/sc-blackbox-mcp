@@ -1071,7 +1071,7 @@ fn the_code_that_reads_the_games_profile_has_nothing_to_write_with() {
     // of the game by accident either.
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let finder = shipped_code(&root.join("src/game_profile.rs"));
-    assert!(finder.contains("fs::read("), "the module was read");
+    assert!(finder.contains("File::open("), "the module was read");
     for writes in [
         "fs::write",
         "File::create",
@@ -1095,8 +1095,9 @@ fn the_code_that_reads_the_games_profile_has_nothing_to_write_with() {
         );
     }
 
-    // The only files this program writes are its own settings file, a capture file the
-    // caller names, and a sample capture: each in the one module that owns it.
+    // The program writes its own settings file and the version check's file, a capture or
+    // a sample capture at the path the caller names, the skill into the folder the person
+    // names, and with `update` the new program: each in the module that owns it.
     let mut files = Vec::new();
     source_files(&root.join("src"), &mut files);
     let mut writers: Vec<String> = files

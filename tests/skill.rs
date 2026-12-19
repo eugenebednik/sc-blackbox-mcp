@@ -284,6 +284,116 @@ fn a_file_in_the_way_of_a_folder_stops_everything_before_the_first_write() {
     assert!(!folder.join("SKILL.md").exists());
 }
 
+/// A link at each place where the skill's command reads or writes: the command refuses it,
+/// writes nothing, and leaves alone what the link leads to.
+#[cfg(unix)]
+#[test]
+fn a_link_where_the_skill_goes_is_refused_and_nothing_is_written_through_it() {
+    use std::os::unix::fs::symlink;
+
+    let scratch = tempfile::tempdir().expect("scratch");
+    let outside = scratch.path().join("outside");
+    fs::create_dir_all(&outside).expect("a folder outside the skill");
+    let victim = outside.join("victim.md");
+    fs::write(&victim, "the person's own file").expect("written");
+
+    let refused = |named: &Path, at: &Path| {
+        for replace in [false, true] {
+            match write_skill(named, replace) {
+                Err(SkillError::Link { path }) => assert_eq!(path, at),
+                other => panic!("expected a refusal of the link at {at:?}, got {other:?}"),
+            }
+        }
+        assert_eq!(
+            fs::read_to_string(&victim).expect("read"),
+            "the person's own file"
+        );
+        assert_eq!(
+            fs::read_dir(&outside).expect("listed").count(),
+            1,
+            "nothing was made where a link leads"
+        );
+    };
+
+    // A file of the skill that is a link to a file outside it.
+    let named = scratch.path().join("first");
+    let folder = write_skill(&named, false).expect("written").folder;
+    let skill_md = folder.join("SKILL.md");
+    fs::remove_file(&skill_md).expect("removed");
+    symlink(&victim, &skill_md).expect("a link");
+    refused(&named, &skill_md);
+
+    // A link that leads to no file yet.
+    let named = scratch.path().join("second");
+    let folder = write_skill(&named, false).expect("written").folder;
+    let install = folder.join("references").join("install.md");
+    fs::remove_file(&install).expect("removed");
+    symlink(outside.join("made-through-a-link.md"), &install).expect("a link");
+    refused(&named, &install);
+
+    // A folder in the skill that is a link to a folder outside it.
+    let named = scratch.path().join("third");
+    let folder = write_skill(&named, false).expect("written").folder;
+    let references = folder.join("references");
+    fs::remove_dir_all(&references).expect("removed");
+    symlink(&outside, &references).expect("a link");
+    refused(&named, &references);
+
+    // The skill's own folder.
+    let named = scratch.path().join("fourth");
+    fs::create_dir_all(&named).expect("a skills folder");
+    let folder = named.join(SKILL_NAME);
+    symlink(&outside, &folder).expect("a link");
+    refused(&named, &folder);
+    refused(&folder, &folder);
+
+    // The command says what happened and what to do.
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    assert!(!cli::skill(&mut terminal, &named, true));
+    let printed = terminal.printed();
+    assert!(
+        printed.starts_with(&format!(
+            "Nothing was written. {} is a link to another place (a symbolic link or a junction). The skill command writes through no link, so that it cannot change a file outside the skill's folder.",
+            folder.display()
+        )),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("Next: remove the link, or name a folder with no link in it, and run the command again."),
+        "{printed}"
+    );
+}
+
+/// With `--replace`, a file of the skill is replaced by a new file, never written into: a
+/// second name of the same file (a hard link) keeps what it held.
+#[cfg(unix)]
+#[test]
+fn a_replaced_file_is_a_new_file() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let named = scratch.path().join("skills");
+    let folder = write_skill(&named, false).expect("written").folder;
+    let skill_md = folder.join("SKILL.md");
+    fs::write(&skill_md, "my own notes").expect("changed");
+    let second_name = scratch.path().join("second-name.md");
+    fs::hard_link(&skill_md, &second_name).expect("a second name");
+
+    let report = write_skill(&named, true).expect("replaced");
+    assert_eq!(report.replaced, ["SKILL.md"]);
+    assert_eq!(
+        fs::read(&skill_md).expect("read"),
+        skill_file("SKILL.md").expect("embedded")
+    );
+    assert_eq!(
+        fs::read_to_string(&second_name).expect("read"),
+        "my own notes"
+    );
+    assert_eq!(
+        report.left_alone,
+        Vec::<String>::new(),
+        "no temporary file is left in the folder"
+    );
+}
+
 #[test]
 fn a_tilde_the_shell_did_not_expand_is_refused() {
     assert!(matches!(

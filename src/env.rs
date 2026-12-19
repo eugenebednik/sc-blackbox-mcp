@@ -107,14 +107,25 @@ impl Env {
             .unwrap_or_else(|| DEFAULT_GAME_ADDRESS.to_owned())
     }
 
-    /// Whether the game's passphrase may be sent to `address`: the game's default port on
-    /// this computer, or exactly the address the person named with `--game-address`.
+    /// Whether the game's passphrase may be sent to `address`: exactly
+    /// [`DEFAULT_GAME_ADDRESS`], `127.0.0.1:2942`, or exactly the address the person named
+    /// with `--game-address`.
     ///
     /// Any other address is refused, also on this computer: a caller that could pick the
-    /// port could point the passphrase at a listener of its own.
+    /// port could point the passphrase at a listener of its own. Another address of this
+    /// computer, such as `[::1]` or `127.0.0.2`, is not the game's address either, and
+    /// where `localhost` leads depends on how the system resolves the name. Those count
+    /// only when the person named them.
     pub fn allows_game_address(&self, address: &GameAddress) -> bool {
-        self.is_named_game_address(address)
-            || (address.is_loopback() && address.port() == DEFAULT_GAME_PORT)
+        self.is_named_game_address(address) || address.is_default_game_address()
+    }
+
+    /// The address the person named with `--game-address`, when it is not the game's
+    /// default: the passphrase may go there too.
+    pub fn other_named_game_address(&self) -> Option<String> {
+        self.named_game_address()
+            .filter(|address| !address.is_default_game_address())
+            .map(|address| address.to_string())
     }
 
     /// Whether `address` may be probed. A probe sends no passphrase, so every address on
@@ -163,6 +174,12 @@ impl GameAddress {
     /// The port.
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// Whether this is [`DEFAULT_GAME_ADDRESS`], `127.0.0.1:2942`, and no other way of
+    /// writing an address of this computer.
+    pub fn is_default_game_address(&self) -> bool {
+        self.host == Host::V4(Ipv4Addr::LOCALHOST) && self.port == DEFAULT_GAME_PORT
     }
 
     /// Whether the address names this computer: a loopback IP address, or `localhost`.
@@ -398,22 +415,55 @@ mod tests {
     #[test]
     fn the_passphrase_goes_only_to_the_default_address_or_the_named_one() {
         let mut env = env();
-        for text in ["127.0.0.1:2942", "localhost:2942", "[::1]:2942"] {
+        for text in [
+            "127.0.0.1:2942",
+            "http://127.0.0.1:2942/",
+            " 127.0.0.1:02942 ",
+        ] {
             assert!(env.allows_game_address(&address(text)), "{text}");
         }
-        // Another port on this computer could be a listener that is not the game.
-        for text in ["127.0.0.1:50000", "localhost:2943", "192.168.1.20:2942"] {
+        // Another port on this computer could be a listener that is not the game, and so
+        // could another address of this computer at the game's port: only the person may
+        // name one.
+        for text in [
+            "127.0.0.1:50000",
+            "localhost:2942",
+            "LOCALHOST:2942",
+            "[::1]:2942",
+            "127.0.0.2:2942",
+            "127.255.255.254:2942",
+            "localhost:2943",
+            "192.168.1.20:2942",
+        ] {
             assert!(!env.allows_game_address(&address(text)), "{text}");
         }
         assert_eq!(env.default_game_address(), DEFAULT_GAME_ADDRESS);
         assert_eq!(address(DEFAULT_GAME_ADDRESS).port(), DEFAULT_GAME_PORT);
+        assert!(address(DEFAULT_GAME_ADDRESS).is_default_game_address());
+        assert_eq!(env.other_named_game_address(), None);
 
         env.game_address = Some("192.168.1.20:4000".to_owned());
         assert!(env.allows_game_address(&address("192.168.1.20:4000")));
         assert!(env.allows_game_address(&address("http://192.168.1.20:4000/")));
+        assert!(env.allows_game_address(&address("127.0.0.1:2942")));
         assert!(!env.allows_game_address(&address("192.168.1.20:4001")));
         assert!(!env.allows_game_address(&address("192.168.1.21:4000")));
+        assert!(!env.allows_game_address(&address("localhost:2942")));
         assert_eq!(env.default_game_address(), "192.168.1.20:4000");
+        assert_eq!(
+            env.other_named_game_address().as_deref(),
+            Some("192.168.1.20:4000")
+        );
+
+        // An address of this computer counts when the person named it, exactly as named.
+        env.game_address = Some("localhost:2942".to_owned());
+        assert!(env.allows_game_address(&address("localhost:2942")));
+        assert!(!env.allows_game_address(&address("[::1]:2942")));
+        env.game_address = Some("[::1]:2942".to_owned());
+        assert!(env.allows_game_address(&address("[::1]:2942")));
+        assert!(!env.allows_game_address(&address("localhost:2942")));
+        env.game_address = Some("127.0.0.1:2942".to_owned());
+        assert_eq!(env.other_named_game_address(), None);
     }
 
     #[test]

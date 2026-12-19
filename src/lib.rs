@@ -29,6 +29,8 @@
 //! - [`game_profile`], [`settings`]: the game's own copy of the passphrase in its profile
 //!   on this computer, and the person's choice to use it.
 //! - [`cli`]: the commands for people: `setup`, `doctor`, `mock`, `skill`, `update`.
+//! - [`files`]: how a file that a caller names is made or replaced without following a
+//!   link, and how a place on another computer is told.
 //! - [`skill`]: the skill for agents, embedded from `skills/sc-blackbox`, and the code that
 //!   writes it into an agent's skills folder.
 //! - [`version`], [`update`], [`web`]: the daily version check and its notice, the
@@ -59,6 +61,7 @@ pub mod confirm;
 pub mod docs;
 pub mod dynjson;
 pub mod env;
+pub mod files;
 pub mod game_profile;
 pub mod generic;
 pub mod redact;

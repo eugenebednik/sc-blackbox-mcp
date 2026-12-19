@@ -240,7 +240,7 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
         ),
         ArgSpec::string(
             "capture_path",
-            "With frames \"capture\": the absolute path of a capture file to replay.",
+            "With frames \"capture\": the absolute path of a capture file to replay, in a folder on this computer.",
         ),
         ArgSpec::string(
             "frames_json",

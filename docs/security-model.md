@@ -36,8 +36,9 @@ The program keeps these promises. Each one is built into the code, and
    `sc-blackbox-mcp setup` in a terminal of your own, and the program writes it nowhere but
    into your system's key store.
 4. **The passphrase goes only to the game.** It is sent to `127.0.0.1:2942`, the game's own
-   address, or to exactly the address you named with `--game-address`. The agent cannot
-   change where it goes.
+   address, or to exactly the address you named with `--game-address`. Any other way of
+   writing an address of your computer, such as `localhost`, `[::1]` or `127.0.0.2`, is
+   refused unless you named it. The agent cannot change where it goes.
 5. **It connects only where this list says.**
    - The fake game, at `127.0.0.1`.
    - With `--live`, the game's telemetry service: at `127.0.0.1:2942`, or at the address
@@ -53,9 +54,12 @@ The program keeps these promises. Each one is built into the code, and
      GitHub, `api.github.com` and `github.com`, for the newest release.
 
    It connects to nothing else. It sends nothing about you or your game to any of these,
-   and it has no account, no statistics and no telemetry of its own.
+   and it has no account, no statistics and no telemetry of its own. It reads and writes
+   capture files only on your computer: a path on another computer is refused before any
+   file there is read or written.
 6. **It writes only what you or your agent ask for.** That is the skill, into the folder you
-   name; a capture file, a recording of telemetry, at the path your agent names; and with
+   name; a capture file, a recording of telemetry, at the path your agent names on your
+   computer, and only as a file whose name ends in `.bin`; and with
    `setup`, the passphrase in the key store and a small settings file without it; with
    `update`, the new program in the old one's place and the new skill over an unchanged
    copy of the old one. Beside the settings file, the version check keeps
@@ -111,7 +115,7 @@ from the code on 2026-12-19. Nobody outside the project has reviewed it.
 | Threat | For example | What counters it |
 |---|---|---|
 | The agent asks for more than the person allowed. | The model misreads the task, or a text it read, such as a web page, a document or a capture, tells it to do something else. It calls tools to reach the game, send an action, get the passphrase or write a file somewhere. | The switches are set at start, and no tool can change them. No tool takes the passphrase. Each action needs the window. The redactor cleans every answer. None of this depends on the agent doing as it is told. |
-| A program poses as the game. | A program listens on another port of this computer, or at another address, and waits for a passphrase. | The passphrase goes only to the game's default port on this computer or the address the person named. A probe sends no passphrase. |
+| A program poses as the game. | A program listens on another port of this computer, or at another address, and waits for a passphrase. | The passphrase goes only to `127.0.0.1:2942`, the game's default address, or exactly to the address the person named. Another address of this computer counts only when the person named it. A probe sends no passphrase. |
 | Input is malformed or hostile. | Tool arguments, the game's profile file, a capture file, an address, or a frame from the game. | Every argument is checked before use. Addresses are read into a host and a port and nothing else. Capture files and the game's profile are read up to a limit. The readers of addresses and profiles are fuzzed. |
 | A release file or a dependency is not what it should be. | A download is swapped on the way, or a crate has a known vulnerability. | Checksums and signed build records for each release file. cargo-deny, a lock file, Dependabot, actions pinned to a commit, CodeQL and the OpenSSF Scorecard. |
 | A change weakens a rule. | A pull request lets an action skip the window. | Every pull request needs `ci` and the approval of a maintainer who did not write it, and nobody may merge past these rules. `tests/live_rules.rs` tests each rule. |
@@ -133,11 +137,15 @@ between two computers when `--game-address` names another one.
 ```
 
 1. **Agent and program.** Everything that comes from the agent is untrusted. Each call is
-   checked before a tool does anything, and everything that goes back passes the redactor.
+   checked before a tool does anything, and everything that goes back passes the redactor,
+   but for the notice of a newer version, as "Complete mediation" below says.
 2. **Person and program.** Only the person can let the program reach the game or send an
-   action: with the switches at start, and with Confirm in the window. The window belongs to
-   the program's own process. On Linux it is `zenity`, used only from `/usr/bin` or `/bin`
-   and only when it belongs to root, never from a folder that `PATH` names.
+   action: with the switches at start, and with Confirm in the window. On Windows the window
+   belongs to the program's own process. On macOS and Linux it is another program, which
+   the server starts for each action, with the window's text as arguments and without the
+   passphrase's environment variable: on macOS `osascript`, only as `/usr/bin/osascript`;
+   on Linux `zenity`, used only from `/usr/bin` or `/bin` and only when it belongs to root
+   and nobody else may change it, never from a folder that `PATH` names.
 3. **Program and the network.** The program connects only where promise 5 says. A
    connection to a game needs `--live` and an allowed address. What the game sends is shown
    as data and never run. The version check and `update` reach the web only through the
@@ -151,11 +159,16 @@ between two computers when `--game-address` names another one.
    attestation verify`, in [Check your download](install.md#check-your-download), shows who
    built a file. Text from outside is cleaned of the
    passphrase first and cut to length after, so that a cut cannot leave half of it.
-4. **Program and files.** The game's profile is only read, and only up to 8 MiB. The settings
-   file holds no passphrase. A capture is written only at a full path, never inside the
-   game's folder, and replaces no file unless the agent asks; even then only an earlier
-   capture or an empty file. The skill command writes only the skill's own files, and
-   replaces one only with `--replace`.
+4. **Program and files.** The game's profile is only read, and only up to 8 MiB, counted as
+   it is read. The settings file holds no passphrase. A capture is read and written only at
+   a full path on this computer. It is written only to a file whose name ends in `.bin`,
+   never inside the game's folder, and replaces no file unless the agent asks; even then
+   only an earlier capture or an empty file. No write follows a link: a new capture is
+   made only where nothing is, and a capture that replaces another is a new file renamed
+   over it. The skill command writes only the skill's own files, refuses a link where the
+   skill's folder, a folder in it or one of its files would be, makes a new file only
+   where nothing is, and replaces one only with `--replace`, again by a new file renamed
+   over it.
 5. **Project and outside code.** Crates come only from crates.io, and CIG's from CIG's
    repository at a release tag: `deny.toml` refuses every other source. A workflow may read
    the code and do nothing more, unless a job needs a right of its own, which a comment
@@ -173,7 +186,7 @@ the program applies each.
 | Principle | How the program applies it |
 |---|---|
 | Fail-safe defaults | The fake game is the default. `--live` and `--live-actions` are off until the person sets them. Cancel is the window's default, no answer is Cancel, and no window means nothing is sent. An `https://` address is refused. The packaging for agents that install plugins does not switch live mode on, and `tests/agent_files.rs` checks that. |
-| Complete mediation | Each action is checked, in a fixed order, every time: `--live`, `--live-actions`, the game's own list, the window, the same connection. Each send of the passphrase checks the address. Each answer and each log line passes the redactor. |
+| Complete mediation | Each action is checked, in a fixed order, every time: `--live`, `--live-actions`, the game's own list, the window, the same connection. Each send of the passphrase checks the address. Each answer and each log line passes the redactor. One line is added to an answer after the redactor: the notice, once in a session, that a newer version is out. It is built from the version number that the project's site names, and the site never gets the passphrase, so the line cannot hold it. |
 | Least privilege | No tool can change a switch. The program reads the game's profile and never writes to it. A probe sends no passphrase. In CI, every job may only read, and in the release workflow only the two jobs that attest and publish may write. |
 | Separation of privilege | An action needs three things from the person: `--live`, `--live-actions`, and Confirm for that one action. |
 | Economy of mechanism | One program, which speaks MCP over its standard input and output and offers tools only. Its connections are the few that promise 5 lists. |
@@ -191,14 +204,14 @@ how each is countered. CWE is MITRE's list of kinds of weakness, and each has a 
 
 | Weakness | How it is countered |
 |---|---|
-| Memory errors: out-of-bounds write and read, use after free, NULL pointer (CWE-787, CWE-125, CWE-416, CWE-476) | The program is written in Rust, which prevents them in safe code. It has one `unsafe` block, the call of the Windows message box in `src/confirm.rs`, with a comment that says why it is sound. `#![forbid(unsafe_op_in_unsafe_fn)]` is set. The fuzz targets run with AddressSanitizer. |
+| Memory errors: out-of-bounds write and read, use after free, NULL pointer (CWE-787, CWE-125, CWE-416, CWE-476) | The program is written in Rust, which prevents them in safe code. It has three small `unsafe` blocks, each a call of the system with a comment that says why it is sound: the Windows message box in `src/confirm.rs`, and in `src/files.rs` the question of where the folder of a capture is, `GetDriveTypeW` on Windows and `statfs` on macOS and Linux. `#![forbid(unsafe_op_in_unsafe_fn)]` is set. The fuzz targets run with AddressSanitizer. |
 | OS command and code injection (CWE-78, CWE-77, CWE-94) | No shell is used. The window's helper programs and curl are started by a fixed path, curl only with https addresses that the program itself writes. The text of the window is handed over as an argument, never as part of a script. An action name must be visible ASCII of at most 128 characters, and the window shows the action and the address as visible ASCII only. |
 | Improper input validation (CWE-20) | Each tool's arguments are checked against its schema, and the handler checks ranges and allowed values. An address must be a host and a port and nothing else. An action must be in the game's own list. A capture path must be a full path. Sizes and durations have limits. |
 | Exposure of sensitive information, in logs and in storage (CWE-200, CWE-532, CWE-312) | The passphrase is held in a type that never prints it and whose memory is wiped. It is kept in the system's key store, never in the settings file. The redactor removes it from every answer, log line and panic message, also when it was escaped or cut. Tests check this, and a fuzz target checks the redactor. |
 | Hard-coded credentials (CWE-798) | The repository holds no credential. Every passphrase in the tests is made up. GitHub's secret scanning with push protection is on. |
 | Missing authorization for a critical function (CWE-862, CWE-306) | An action needs the two switches and the window. A connection to a game needs `--live`. |
-| The agent chooses where the program connects (CWE-918) | The passphrase goes only to the game's default address or the one the person named. A probe reaches only this computer, or the named address. |
-| Path traversal (CWE-22) | The agent may name any path that the person could write to, for a capture or the skill. What the program does there is limited: no capture inside the game's folder, no file replaced unless asked, and then only an earlier capture or an empty file. `update` takes one file of a fixed name out of the archive and writes it only beside the program, whatever other names the archive holds. |
+| The agent chooses where the program connects (CWE-918) | The passphrase goes only to `127.0.0.1:2942`, the game's default address, or exactly to the one the person named. A probe reaches only this computer, or the named address. A capture's path that leads to another computer is refused before any file there is read or written. |
+| Path traversal (CWE-22) | The agent may name the path of a capture. Captures are read and written only on this computer: a path that starts with two slashes or backslashes is refused on its text, before anything looks at it, and a path on a network drive or on a file system mounted from the network before any file there is opened. A capture is written only as a file whose name ends in `.bin` and does not start with a dot, so it never becomes a file of another kind, such as a script or a settings file. What the program does there is limited too: no capture inside the game's folder, no file replaced unless asked, and then only an earlier capture or an empty file. No write follows a link: a new file is made only where nothing is, and a file is replaced by a new one renamed over it. The skill command, which a person runs, refuses a link in the skill's folder. `update` takes one file of a fixed name out of the archive and writes it only beside the program, whatever other names the archive holds. |
 | Download of code without an integrity check (CWE-494) | `update` runs only when it is typed. It downloads only over https with the certificate checked, refuses an archive whose SHA-256 is not the one in the release's `SHA256SUMS`, and puts the new program in place only after it started and named the new version. The checksum comes from the same release, so it is no signature: `gh attestation verify` checks who built a file. |
 | Uncontrolled resource use (CWE-400) | A capture file is read up to 256 MiB, and a recording holds at most 20,000 frames or 30 seconds. The game's profile is read up to 8 MiB. The event log keeps 500 entries. The tools that connect and read wait 10 seconds at most. The version check reads 4 KiB at most and gives up after 5 seconds, once a day at most; `update` reads an archive of 100 MiB at most. |
 | Untrusted data read into structures (CWE-502) | Frames are decoded into the schema's own types. Of the game's profile, one row is read. Nothing that comes from outside is run as code. |

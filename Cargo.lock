@@ -1643,6 +1643,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "keyring",
+ "libc",
  "prost",
  "prost-reflect",
  "quick-xml",

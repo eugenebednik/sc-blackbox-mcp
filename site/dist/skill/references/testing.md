@@ -139,7 +139,9 @@ A replay sends its frames at the fake game's interval.
 | `telemetry_capture_frame` | Shows one frame of a file as JSON. |
 | `telemetry_mock_start` with `frames: "capture"` | Replays a file. |
 
-Paths must be absolute. An existing file is refused unless `overwrite` is true.
+Paths must be absolute, and in a folder on this computer: a path to a folder that another
+computer shares is refused. A capture is written only to a file whose name ends in `.bin`
+and does not start with a dot. An existing file is refused unless `overwrite` is true.
 `telemetry_capture_record` with `frames` set to 40 answered:
 
 ```

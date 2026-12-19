@@ -10,12 +10,16 @@
 //!
 //! [`write_skill`] writes the folder to a place the person names. It never changes a file
 //! that holds something else unless it is told to, and it never touches a file that is not
-//! part of the skill.
+//! part of the skill. It writes through no link: a link where the skill's folder, a folder
+//! in it or one of its files would be is refused before anything is written.
 
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
+
+use crate::files;
 
 include!(concat!(env!("OUT_DIR"), "/skill.rs"));
 
@@ -42,6 +46,13 @@ pub struct Written {
 pub enum SkillError {
     /// The shell did not expand `~`, so the path names no real place.
     Tilde,
+    /// A link (a symbolic link, or a junction on Windows) is where the skill's folder, a
+    /// folder in it or one of its files would be. The skill is not written through a link,
+    /// so that it cannot change a file outside its folder.
+    Link {
+        /// The link.
+        path: PathBuf,
+    },
     /// Files of the skill are there with other content, and replacing was not asked for.
     Differs {
         /// The skill's own folder.
@@ -81,10 +92,45 @@ pub fn skill_folder(named: &Path) -> PathBuf {
     }
 }
 
+/// What is at a path, looked at without following a link.
+enum Present {
+    Nothing,
+    Folder,
+    File,
+    Link,
+    /// A pipe, a device or another kind of file that is not a regular one.
+    Other,
+}
+
+fn look(path: &Path) -> Result<Present, SkillError> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            let kind = metadata.file_type();
+            Ok(if kind.is_symlink() {
+                Present::Link
+            } else if kind.is_dir() {
+                Present::Folder
+            } else if kind.is_file() {
+                Present::File
+            } else {
+                Present::Other
+            })
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Present::Nothing),
+        Err(error) => Err(SkillError::Io {
+            path: path.to_path_buf(),
+            error,
+        }),
+    }
+}
+
 /// Writes the skill into `named` (see [`skill_folder`]).
 ///
 /// Everything is checked before the first file is written: when one file of the skill is
-/// there with other content and `replace` is false, nothing is written at all.
+/// there with other content and `replace` is false, nothing is written at all, and nothing
+/// either when a link is where the skill's folder, a folder in it or one of its files
+/// would be. A new file is made only where nothing is. With `replace`, a file is replaced
+/// by a new one beside it that is renamed over it, never by writing into it.
 pub fn write_skill(named: &Path, replace: bool) -> Result<Written, SkillError> {
     if named.starts_with("~") {
         return Err(SkillError::Tilde);
@@ -95,37 +141,64 @@ pub fn write_skill(named: &Path, replace: bool) -> Result<Written, SkillError> {
         folder: folder.clone(),
         ..Written::default()
     };
-    let mut to_write: Vec<(&str, PathBuf, &[u8])> = Vec::new();
+    let mut to_write: Vec<(PathBuf, &[u8], bool)> = Vec::new();
     for (name, bytes) in EMBEDDED_SKILL {
-        let path = name
-            .split('/')
-            .fold(folder.clone(), |path, part| path.join(part));
-        // Systems answer differently when a file is where a folder must be, so look first.
-        if let Some(in_the_way) = path
-            .ancestors()
-            .skip(1)
-            .take_while(|ancestor| ancestor.starts_with(&folder))
-            .find(|ancestor| ancestor.is_file())
-        {
-            return Err(SkillError::Io {
-                path: in_the_way.to_path_buf(),
-                error: io::Error::new(
-                    io::ErrorKind::NotADirectory,
-                    "it is a file, and the skill needs a folder of that name",
-                ),
-            });
+        // The skill's folder, each folder below it on the way to the file, then the file.
+        let mut path = folder.clone();
+        let mut there = look(&path)?;
+        let mut folder_missing = false;
+        for part in name.split('/') {
+            match there {
+                Present::Link => return Err(SkillError::Link { path }),
+                Present::File | Present::Other => {
+                    // Systems answer differently when a file is where a folder must be.
+                    return Err(SkillError::Io {
+                        path,
+                        error: io::Error::new(
+                            io::ErrorKind::NotADirectory,
+                            "it is a file, and the skill needs a folder of that name",
+                        ),
+                    });
+                }
+                Present::Nothing => {
+                    folder_missing = true;
+                    break;
+                }
+                Present::Folder => {
+                    path.push(part);
+                    there = look(&path)?;
+                }
+            }
         }
-        match fs::read(&path) {
-            Ok(present) if present == *bytes => report.unchanged.push((*name).to_owned()),
-            Ok(_) => {
-                report.replaced.push((*name).to_owned());
-                to_write.push((name, path, bytes));
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+        if folder_missing {
+            // A folder on the way is missing, so the file is too.
+            report.written.push((*name).to_owned());
+            to_write.push((path_of(&folder, name), bytes, false));
+            continue;
+        }
+        match there {
+            Present::Link => return Err(SkillError::Link { path }),
+            Present::Nothing => {
                 report.written.push((*name).to_owned());
-                to_write.push((name, path, bytes));
+                to_write.push((path, bytes, false));
             }
-            Err(error) => return Err(SkillError::Io { path, error }),
+            Present::Folder | Present::Other => {
+                return Err(SkillError::Io {
+                    path,
+                    error: io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "it is not a regular file, and the skill needs a file of that name",
+                    ),
+                })
+            }
+            Present::File => match fs::read(&path) {
+                Ok(present) if present == *bytes => report.unchanged.push((*name).to_owned()),
+                Ok(_) => {
+                    report.replaced.push((*name).to_owned());
+                    to_write.push((path, bytes, true));
+                }
+                Err(error) => return Err(SkillError::Io { path, error }),
+            },
         }
     }
     if !replace && !report.replaced.is_empty() {
@@ -135,19 +208,30 @@ pub fn write_skill(named: &Path, replace: bool) -> Result<Written, SkillError> {
         });
     }
 
-    for (_, path, bytes) in to_write {
+    for (path, bytes, is_there) in to_write {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|error| SkillError::Io {
                 path: parent.to_path_buf(),
                 error,
             })?;
         }
-        fs::write(&path, bytes).map_err(|error| SkillError::Io { path, error })?;
+        let written = if is_there {
+            files::replace(&path, |file| file.write_all(bytes)).map(|_| ())
+        } else {
+            files::create_new(&path).and_then(|mut file| file.write_all(bytes))
+        };
+        written.map_err(|error| SkillError::Io { path, error })?;
     }
 
     collect_others(&folder, "", &mut report.left_alone);
     report.left_alone.sort();
     Ok(report)
+}
+
+/// The path of the skill's file `name` in `folder`.
+fn path_of(folder: &Path, name: &str) -> PathBuf {
+    name.split('/')
+        .fold(folder.to_path_buf(), |path, part| path.join(part))
 }
 
 /// Adds every file below `folder` that is not part of the skill.

@@ -13,7 +13,7 @@
 //! computer.
 
 use std::{
-    fs::{File, OpenOptions},
+    fs::File,
     io::{BufWriter, Read, Write},
     path::{Path, PathBuf},
     sync::Arc,
@@ -39,6 +39,7 @@ use super::{
     Telemetry,
 };
 use crate::{
+    files,
     redact::Redactor,
     tool::{clip, ArgSpec, Args, Reply, ToolDef, ToolError, ToolResult},
 };
@@ -55,9 +56,27 @@ const MAX_RECORD_MS: u64 = 30_000;
 /// What every answer about a capture of a real game says.
 pub const CAPTURE_PRIVACY: &str = "This file holds the player's own telemetry from their game. It stays on this PC: do not upload it, send it or commit it to a repository.";
 
-/// Checks a capture path: absolute, and not a directory.
+/// What every refusal of a path on another computer says next.
+const USE_THIS_COMPUTER: &str = "Give the full path of a file in a folder on this computer, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin. To use a capture from another computer, copy it to this computer first.";
+
+/// Checks a capture path: absolute, on this computer, and not a folder.
+///
+/// A path that starts with two slashes or backslashes is refused on its text alone, before
+/// anything looks at it: looking would already reach another computer, and on Windows make
+/// the system sign in to it. A path on a network drive (Windows) or on a file system
+/// mounted from the network (macOS, Linux) is refused before any file there is opened.
 pub fn check_capture_path(path: &str) -> Result<PathBuf, ToolError> {
-    let path = PathBuf::from(path.trim());
+    let text = path.trim();
+    if files::names_another_computer(text) {
+        return Err(ToolError::new(
+            format!(
+                "The path `{}` starts with two slashes or backslashes, so it names a folder on another computer or a Windows device path. This server reads and writes captures only on this computer, so it did not look at that path.",
+                clip(text, 120)
+            ),
+            USE_THIS_COMPUTER,
+        ));
+    }
+    let path = PathBuf::from(text);
     if !path.is_absolute() {
         return Err(ToolError::new(
             format!(
@@ -67,6 +86,15 @@ pub fn check_capture_path(path: &str) -> Result<PathBuf, ToolError> {
             "Give the full path, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin.",
         ));
     }
+    if let Some(place) = files::on_another_computer(&path) {
+        return Err(ToolError::new(
+            format!(
+                "{} is on {place}: a folder of another computer. This server reads and writes captures only on this computer, so nothing was read or written there.",
+                clip(&path.display().to_string(), 120)
+            ),
+            USE_THIS_COMPUTER,
+        ));
+    }
     if path.is_dir() {
         return Err(ToolError::new(
             format!("`{}` is a folder, not a file.", path.display()),
@@ -74,6 +102,31 @@ pub fn check_capture_path(path: &str) -> Result<PathBuf, ToolError> {
         ));
     }
     Ok(path)
+}
+
+/// Checks the name of a capture file about to be written: it ends in `.bin`, in any case,
+/// and does not start with a dot. A colon is refused too: on Windows it would name a
+/// hidden stream of another file. So a capture, whose frames carry texts the agent may
+/// have chosen through the fake game, never becomes a file of another kind, such as a
+/// script, a settings file or a hidden file that other programs read.
+fn check_capture_name(path: &Path) -> Result<(), ToolError> {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let fits = name.to_ascii_lowercase().ends_with(".bin")
+        && !name.starts_with('.')
+        && !name.contains(':');
+    if fits {
+        return Ok(());
+    }
+    Err(ToolError::new(
+        format!(
+            "`{}` is not a name this server writes a capture to: the name of a capture file ends in .bin, does not start with a dot and holds no colon. Nothing was written.",
+            clip(&name, 80)
+        ),
+        "Name the file like <project>/captures/flight.bin, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin.",
+    ))
 }
 
 /// One of the SDK's capture errors as a tool error. Both variants are handled.
@@ -172,10 +225,12 @@ fn game_folder_holding(path: &Path) -> Option<PathBuf> {
     })
 }
 
-/// Checks a path that a capture is about to be written to. It must not be inside the
-/// game's folder, and with `overwrite` an existing file is replaced only when it is
-/// empty or reads as a capture, so a mistaken path cannot replace a player's file.
+/// Checks a path that a capture is about to be written to. Its name must end in `.bin`
+/// ([`check_capture_name`]), it must not be inside the game's folder, its folder must
+/// exist, and with `overwrite` an existing file is replaced only when it is empty or reads
+/// as a capture, so a mistaken path cannot replace a player's file.
 fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
+    check_capture_name(path)?;
     if let Some(folder) = game_folder_holding(path) {
         return Err(ToolError::new(
             format!(
@@ -185,6 +240,14 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
             ),
             "Write captures into the app's own folder, for example <project>/captures/flight.bin, never into the game's folder.",
         ));
+    }
+    if let Some(parent) = path.parent() {
+        if !parent.is_dir() {
+            return Err(ToolError::new(
+                format!("The folder {} does not exist.", parent.display()),
+                "Create the folder first, or choose a path in a folder that exists.",
+            ));
+        }
     }
     if !overwrite {
         return Ok(());
@@ -207,25 +270,11 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
     ))
 }
 
-/// Opens a file for a new capture. Without `overwrite` an existing file is refused.
-fn create(path: &Path, overwrite: bool) -> Result<File, ToolError> {
-    check_write_target(path, overwrite)?;
-    if let Some(parent) = path.parent() {
-        if !parent.is_dir() {
-            return Err(ToolError::new(
-                format!("The folder {} does not exist.", parent.display()),
-                "Create the folder first, or choose a path in a folder that exists.",
-            ));
-        }
-    }
-    let mut options = OpenOptions::new();
-    options.write(true);
-    if overwrite {
-        options.create(true).truncate(true);
-    } else {
-        options.create_new(true);
-    }
-    options.open(path).map_err(|error| {
+/// Makes the file for a new capture, where nothing is yet. It is made at once, without
+/// following a link ([`files::create_new`]), and written through the handle returned.
+fn create(path: &Path) -> Result<File, ToolError> {
+    check_write_target(path, false)?;
+    files::create_new(path).map_err(|error| {
         if error.kind() == std::io::ErrorKind::AlreadyExists {
             ToolError::new(
                 format!("{} exists already. Nothing was written.", path.display()),
@@ -237,6 +286,20 @@ fn create(path: &Path, overwrite: bool) -> Result<File, ToolError> {
     })
 }
 
+/// Writes `frames` as a capture in place of the file at `path`, after the checks of
+/// `overwrite`. The frames go into a new file beside it, which is renamed over it at the
+/// end ([`files::replace`]): a link put at the path is replaced, never followed. Returns
+/// the size of the new file.
+fn replace(path: &Path, frames: &[TelemetryStreamResponse]) -> Result<u64, ToolError> {
+    check_write_target(path, true)?;
+    files::replace(path, |file| {
+        let mut out = BufWriter::new(file);
+        capture::write(&mut out, frames)?;
+        out.flush()
+    })
+    .map_err(|error| describe_capture_error(path, &CaptureError::Io(error)))
+}
+
 fn file_size(path: &Path) -> u64 {
     std::fs::metadata(path).map_or(0, |metadata| metadata.len())
 }
@@ -244,6 +307,7 @@ fn file_size(path: &Path) -> u64 {
 async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let connection = state.require_connection()?;
     let path = check_capture_path(&args.required_str("path")?)?;
+    check_capture_name(&path)?;
     let overwrite = args.flag("overwrite", false)?;
     let frames_wanted = args.u64_in("frames", MAX_RECORD_FRAMES, 1, MAX_RECORD_FRAMES)?;
     let duration = Duration::from_millis(args.u64_in("duration_ms", 5000, 100, MAX_RECORD_MS)?);
@@ -266,14 +330,14 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         })?
         .into_inner();
 
-    // Without overwrite the file is created now and each frame is written as it arrives,
-    // with the SDK's write_frame. With overwrite the frames are kept and the SDK's
-    // write_file replaces the file at the end, so a failed recording keeps the old file.
+    // Without overwrite the file is made now, and each frame is written into it as it
+    // arrives, with the SDK's write_frame. With overwrite the frames are kept, and a new
+    // file replaces the old one at the end, so a failed recording keeps the old file.
     let mut writer = if overwrite {
         check_write_target(&path, true)?;
         None
     } else {
-        Some(BufWriter::new(create(&path, false)?))
+        Some(BufWriter::new(create(&path)?))
     };
     let mut kept: Vec<TelemetryStreamResponse> = Vec::new();
     let mut written: u64 = 0;
@@ -320,22 +384,23 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         }
     }
     drop(stream);
-    match writer {
-        Some(mut writer) => writer
-            .flush()
-            .map_err(|error| describe_capture_error(&path, &CaptureError::Io(error)))?,
-        None => {
-            if written > 0 {
-                capture::write_file(&path, &kept)
-                    .map_err(|error| describe_capture_error(&path, &error))?;
+    let bytes = match writer {
+        Some(writer) => {
+            let file = writer.into_inner().map_err(|error| {
+                describe_capture_error(&path, &CaptureError::Io(error.into_error()))
+            })?;
+            if written == 0 {
+                // Leave no empty file behind: the one made above, and nothing else.
+                files::remove_if_still_ours(&path, file);
+                0
+            } else {
+                file.metadata().map_or(0, |metadata| metadata.len())
             }
         }
-    }
+        None if written > 0 => replace(&path, &kept)?,
+        None => 0,
+    };
     if written == 0 {
-        if !overwrite {
-            // Leave no empty file behind.
-            let _ = std::fs::remove_file(&path);
-        }
         return Err(stream_error.unwrap_or_else(|| {
             ToolError::new(
                 format!(
@@ -350,7 +415,7 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let mut out = Map::new();
     out.insert("path".into(), json!(path.display().to_string()));
     out.insert("frames".into(), json!(written));
-    out.insert("bytes".into(), json!(file_size(&path)));
+    out.insert("bytes".into(), json!(bytes));
     out.insert("recorded_from".into(), json!(target.as_str()));
     out.insert(
         "seconds".into(),
@@ -573,6 +638,7 @@ async fn frame_tool(_state: Arc<Telemetry>, args: Args) -> ToolResult {
 
 async fn write_sample_tool(_state: Arc<Telemetry>, args: Args) -> ToolResult {
     let path = check_capture_path(&args.required_str("path")?)?;
+    check_capture_name(&path)?;
     let overwrite = args.flag("overwrite", false)?;
     let source = args.str("source")?.unwrap_or_else(|| "flight".to_owned());
     let (sample, from) = if source == "sdk_sample" {
@@ -598,23 +664,20 @@ async fn write_sample_tool(_state: Arc<Telemetry>, args: Args) -> ToolResult {
         )
     };
 
-    if overwrite {
-        check_write_target(&path, true)?;
-        // The SDK's write_file creates or replaces the file.
-        capture::write_file(&path, &sample)
-            .map_err(|error| describe_capture_error(&path, &error))?;
+    let bytes = if overwrite {
+        replace(&path, &sample)?
     } else {
-        // The SDK's write, into a file that must not exist yet.
-        let mut file = create(&path, false)?;
-        capture::write(&mut file, &sample)
-            .map_err(|error| describe_capture_error(&path, &CaptureError::Io(error)))?;
-        file.flush()
-            .map_err(|error| describe_capture_error(&path, &CaptureError::Io(error)))?;
-    }
+        // The SDK's write, into a file made just now, through its handle.
+        let io = |error| describe_capture_error(&path, &CaptureError::Io(error));
+        let mut out = BufWriter::new(create(&path)?);
+        capture::write(&mut out, &sample).map_err(io)?;
+        let file = out.into_inner().map_err(|error| io(error.into_error()))?;
+        file.metadata().map_or(0, |metadata| metadata.len())
+    };
     let mut out = Map::new();
     out.insert("path".into(), json!(path.display().to_string()));
     out.insert("frames".into(), json!(sample.len()));
-    out.insert("bytes".into(), json!(file_size(&path)));
+    out.insert("bytes".into(), json!(bytes));
     out.insert("from".into(), json!(from));
     if let (Some(first), Some(last)) = (
         sample.first().and_then(sample_frame_heart_rate),
@@ -638,7 +701,14 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
     let path_arg = |what: &str| {
         ArgSpec::string(
             "path",
-            format!("The absolute path of the capture file {what}."),
+            format!("The absolute path of the capture file {what}, in a folder on this computer."),
+        )
+        .required()
+    };
+    let written_path = || {
+        ArgSpec::string(
+            "path",
+            "The absolute path of the capture file to write, in a folder on this computer. The file's name ends in .bin and does not start with a dot, for example /home/me/project/captures/flight.bin.",
         )
         .required()
     };
@@ -656,7 +726,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                  player's own data and stays on this PC. Needs telemetry_connect first.",
                 move |args| record_tool(state.clone(), args),
             )
-            .arg(path_arg("to write"))
+            .arg(written_path())
             .arg(ArgSpec::integer(
                 "frames",
                 "Stop after this many frames, from 1 to 20000. Default: no limit but the time.",
@@ -716,7 +786,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                  game's folder.",
                 move |args| write_sample_tool(state.clone(), args),
             )
-            .arg(path_arg("to write"))
+            .arg(written_path())
             .arg(ArgSpec::integer(
                 "frames",
                 "How many frames. For a scenario: at most its length, default all of it. For sdk_sample: from 1 to 5000, default 10.",
@@ -748,22 +818,29 @@ mod tests {
         std::fs::create_dir_all(root.join("LIVE/Bin64")).expect("Bin64");
         let attributes = profile.join("attributes.xml");
         std::fs::write(&attributes, b"<Attributes/>").expect("profile file");
-        for (path, overwrite) in [
-            (attributes.clone(), true),
-            (root.join("LIVE/user.cfg"), false),
+        let empty = profile.join("empty.bin");
+        std::fs::write(&empty, b"").expect("an empty file");
+
+        let new = root.join("LIVE/flight.bin");
+        for error in [
+            create(&new).expect_err("a new file inside the game folder"),
+            check_write_target(&empty, true).expect_err("an empty file inside the game folder"),
         ] {
-            let error = create(&path, overwrite).expect_err("inside the game folder");
             assert!(
                 error.error.contains("inside the game's folder"),
                 "{}",
                 error.error
             );
         }
+        // A file of the game is not even a name a capture is written to.
+        let error = check_write_target(&attributes, true).expect_err("not a .bin file");
+        assert!(error.error.contains("ends in .bin"), "{}", error.error);
+
         assert_eq!(
             std::fs::read(&attributes).expect("still there"),
             b"<Attributes/>"
         );
-        assert!(!root.join("LIVE/user.cfg").exists());
+        assert!(!new.exists());
         std::fs::remove_dir_all(&root).expect("clean up");
     }
 
@@ -772,20 +849,114 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("sc-blackbox-overwrite-{}", std::process::id()));
         std::fs::create_dir_all(&root).expect("folder");
-        let notes = root.join("notes.txt");
+        let frames = sample_frames(3);
+        let notes = root.join("notes.bin");
         std::fs::write(&notes, b"my own notes").expect("notes");
-        let error = create(&notes, true).expect_err("not a capture");
+        let error = replace(&notes, &frames).expect_err("not a capture");
         assert!(error.error.contains("is not a capture"), "{}", error.error);
         assert_eq!(std::fs::read(&notes).expect("kept"), b"my own notes");
         let empty = root.join("empty.bin");
         std::fs::write(&empty, b"").expect("empty");
-        create(&empty, true).expect("an empty file may be replaced");
+        replace(&empty, &frames).expect("an empty file may be replaced");
+        assert_eq!(read_capture_now(&empty).expect("a capture now"), frames);
         let earlier = root.join("earlier.bin");
-        let mut file = std::fs::File::create(&earlier).expect("capture");
-        capture::write(&mut file, &sample_frames(2)).expect("write a capture");
-        drop(file);
-        create(&earlier, true).expect("an earlier capture may be replaced");
+        capture::write_file(&earlier, &sample_frames(2)).expect("write a capture");
+        let bytes = replace(&earlier, &frames).expect("an earlier capture may be replaced");
+        assert_eq!(bytes, file_size(&earlier));
+        assert_eq!(read_capture_now(&earlier).expect("the new capture"), frames);
         std::fs::remove_dir_all(&root).expect("clean up");
+    }
+
+    #[test]
+    fn a_capture_is_written_only_as_a_bin_file() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        for name in [
+            "flight.bin",
+            "FLIGHT.BIN",
+            "flight.Bin",
+            "2026-12-19 flight.bin",
+        ] {
+            check_capture_name(&folder.path().join(name)).expect(name);
+        }
+        for name in [
+            "notes.txt",
+            "flight.bin.sh",
+            "Makefile",
+            "flight",
+            ".bin",
+            ".hidden.bin",
+            ".bashrc",
+            "notes.txt:stream.bin",
+        ] {
+            let path = folder.path().join(name);
+            let error = check_capture_name(&path).expect_err(name);
+            assert!(
+                error
+                    .error
+                    .contains("the name of a capture file ends in .bin, does not start with a dot and holds no colon. Nothing was written."),
+                "{name}: {}",
+                error.error
+            );
+            assert!(
+                error.next.contains("<project>/captures/flight.bin"),
+                "{}",
+                error.next
+            );
+            let error = create(&path).expect_err(name);
+            assert!(error.error.contains("ends in .bin"), "{}", error.error);
+            assert!(!path.exists(), "{name} was not made");
+        }
+    }
+
+    #[test]
+    fn a_path_on_another_computer_is_refused_before_anything_looks_at_it() {
+        for text in [
+            r"\\host\share\flight.bin",
+            "//host/share/flight.bin",
+            r"\\?\UNC\host\share\flight.bin",
+            r"\\.\pipe\flight.bin",
+            r"\\?\C:\captures\flight.bin",
+            r" \\host\share\flight.bin",
+        ] {
+            let error = check_capture_path(text).expect_err(text);
+            assert!(
+                error
+                    .error
+                    .contains("starts with two slashes or backslashes, so it names a folder on another computer or a Windows device path."),
+                "{text}: {}",
+                error.error
+            );
+            assert!(
+                error.error.contains("did not look at that path"),
+                "{}",
+                error.error
+            );
+            assert!(
+                error.next.contains("a folder on this computer"),
+                "{}",
+                error.next
+            );
+        }
+        // The text decides, before anything looks at the place. This is a folder of this
+        // computer: had anything looked at it, the answer would be that it is a folder.
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        #[cfg(windows)]
+        let text = format!(r"\\?\{}", folder.path().display());
+        #[cfg(not(windows))]
+        let text = format!("/{}", folder.path().display());
+        let error = check_capture_path(&text).expect_err("two slashes in front");
+        assert!(
+            error.error.contains("starts with two slashes"),
+            "{}",
+            error.error
+        );
+        // Written as usual, it is a folder of this computer.
+        let error = check_capture_path(&folder.path().display().to_string()).expect_err("a folder");
+        assert!(
+            error.error.ends_with("is a folder, not a file."),
+            "{}",
+            error.error
+        );
     }
 
     #[test]

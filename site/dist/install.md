@@ -483,7 +483,8 @@ only programs on your computer can reach. It reaches your real game only when yo
 with `--live`: then it connects to the game's telemetry service at `127.0.0.1:2942` on your
 computer, and to the address you named with `--game-address`, if you named one. It sends
 your game's passphrase, the secret text a program needs to read your telemetry, to no other
-address. To find out why a connection fails, it may also try another port of your own
+address: not even to `localhost` or another address of your computer, unless you named it.
+To find out why a connection fails, it may also try another port of your own
 computer, without the passphrase. Two commands that you run yourself in a terminal,
 `sc-blackbox-mcp setup` and `sc-blackbox-mcp doctor --game`, ask your game whether it
 accepts the passphrase.
@@ -498,9 +499,11 @@ part of it. No tool takes it, and no answer, log line or error shows it.
 **What it writes.** Only what you or your agent ask for:
 
 - the skill, into a folder `sc-blackbox` inside the one named in
-  `sc-blackbox-mcp skill FOLDER`. It replaces no file there unless you add `--replace`;
-- a capture file, a recording of telemetry, at the full path that your agent names. It
-  replaces no file unless the agent asks for that;
+  `sc-blackbox-mcp skill FOLDER`. It replaces no file there unless you add `--replace`,
+  and it writes through no link;
+- a capture file, a recording of telemetry, at the full path that your agent names, on
+  your computer and only as a file whose name ends in `.bin`. It replaces no file unless
+  the agent asks for that;
 - with `sc-blackbox-mcp setup`: the passphrase you type, in your system's key store (the
   Keychain on macOS, Credential Manager on Windows, the Secret Service on Linux), and a
   small settings file without the passphrase. `sc-blackbox-mcp setup --forget` removes

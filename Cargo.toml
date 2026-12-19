@@ -55,6 +55,12 @@ sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 sha2 = "0.11"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
+# For `statfs` on macOS and Linux (src/files.rs): a capture is read and written only on this
+# computer, never on a file system mounted from the network. libc is already among the
+# crates the program is built with (tokio and keyring use it), so it adds no crate.
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tempfile = "3"
 
