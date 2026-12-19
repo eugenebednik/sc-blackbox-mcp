@@ -876,17 +876,18 @@ function examine(front, lists) {
         stop(`${name} has a picture other than the Fankit's logo at its foot: ${match[0]}`);
       }
     }
-    const data = (html.match(/<script type="application\/ld\+json">/g) ?? []).length;
+    const data = (html.match(/<script type="application\/ld\+json">/gi) ?? []).length;
     if (data > (name === 'index.html' ? 1 : 0)) {
       stop(`${name} has ${data} blocks of structured data. Only the front page has one.`);
     }
-    for (const match of html.matchAll(/<(script|link)\b[^>]*>/g)) {
+    // Tag and attribute names in any case: HTML does not tell <SCRIPT> from <script>.
+    for (const match of html.matchAll(/<(script|link)\b[^>]*>/gi)) {
       const tag = match[0];
-      if (tag.includes('type="application/ld+json"') || /rel="(?:icon|apple-touch-icon)"/.test(tag)) {
+      if (/type="application\/ld\+json"/i.test(tag) || /rel="(?:icon|apple-touch-icon)"/i.test(tag)) {
         continue;
       }
-      const loaded = /\s(?:src|href)="([^"]*)"/.exec(tag)?.[1] ?? '';
-      if (match[1] === 'script' || /rel="stylesheet"/.test(tag)) {
+      const loaded = /\s(?:src|href)="([^"]*)"/i.exec(tag)?.[1] ?? '';
+      if (match[1].toLowerCase() === 'script' || /rel="stylesheet"/i.test(tag)) {
         if (!loaded.startsWith('/') || loaded.startsWith('//')) {
           stop(`${name} loads "${loaded}". A page of this site loads only files of this site, named from its top with "/".`);
         }
