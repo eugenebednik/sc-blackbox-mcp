@@ -132,13 +132,14 @@ when one does not, and when this table leaves out a name of `FACTS` in
 | `checks` | `passing` when the last finished run of CI on `main` succeeded, `failing` when it failed. Anything else, such as a cancelled run, leaves it empty. | `passing` | `GET https://api.github.com/repos/eugenebednik/sc-blackbox-mcp/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=1`: `workflow_runs[0].conclusion`, which is `success` or `failure` |
 | `coverage` | The `message` of the newest release's `coverage.json`: the share of lines of the Rust code that the tests run | `88%` | `https://github.com/eugenebednik/sc-blackbox-mcp/releases/latest/download/coverage.json` |
 | `scorecard` | The OpenSSF Scorecard score, with one decimal, and "of 10" | `7.4 of 10` | `GET https://api.scorecard.dev/projects/github.com/eugenebednik/sc-blackbox-mcp`: `score` |
+| `best-practices` | The level of the OpenSSF Best Practices badge: `passing`, `silver` or `gold`. Anything else, such as `in_progress`, leaves it empty. | `passing` | `GET https://www.bestpractices.dev/projects/18380.json`: `badge_level` |
 | `stars` | The number of stars | `12` | `GET https://api.github.com/repos/eugenebednik/sc-blackbox-mcp`: `stargazers_count` |
 | `issues` | The number of open issues, pull requests not counted | `3` | `GET https://api.github.com/search/issues?q=repo:eugenebednik/sc-blackbox-mcp+type:issue+state:open`: `total_count`. The repository's `open_issues_count` counts open pull requests too. |
 | `last-commit` | The day of the newest commit on `main` | `2026-12-20` | `GET https://api.github.com/repos/eugenebednik/sc-blackbox-mcp/commits/main`: the day of `commit.committer.date` |
 
 A day is written as year, month and day, `2026-12-20`, in UTC. A number of a thousand or
 more has a comma: `1,234`. Each fact's name in the page is a link to where a person sees
-the same number on GitHub or at Scorecard.
+the same number on GitHub, at Scorecard or at OpenSSF Best Practices.
 
 ### `/badges/coverage.json`
 

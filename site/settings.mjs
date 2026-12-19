@@ -39,6 +39,7 @@ export const FACTS = [
   { name: 'checks', label: 'Checks', address: `${REPOSITORY}/actions/workflows/ci.yml?query=branch%3Amain` },
   { name: 'coverage', label: 'Test coverage', address: `${REPOSITORY}/blob/main/docs/development.md#coverage` },
   { name: 'scorecard', label: 'Security score', address: 'https://scorecard.dev/viewer/?uri=github.com/eugenebednik/sc-blackbox-mcp' },
+  { name: 'best-practices', label: 'Best practices', address: 'https://www.bestpractices.dev/projects/18380' },
   { name: 'stars', label: 'Stars', address: `${REPOSITORY}/stargazers` },
   { name: 'issues', label: 'Open issues', address: `${REPOSITORY}/issues` },
   { name: 'last-commit', label: 'Last change', address: `${REPOSITORY}/commits/main` },
