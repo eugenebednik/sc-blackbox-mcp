@@ -93,8 +93,10 @@ class Server:
 
     def __init__(self, program):
         environment = dict(os.environ)
-        # Nothing here needs a real game, so its passphrase stays out of the child.
+        # Nothing here needs a real game, so its passphrase stays out of the child, and
+        # nothing here reaches the network: the daily version check is off.
         environment.pop("SC_BLACKBOX_TELEMETRY_PASSPHRASE", None)
+        environment["SC_BLACKBOX_VERSION_CHECK"] = "off"
         self.child = subprocess.Popen(
             [program],
             stdin=subprocess.PIPE,

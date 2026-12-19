@@ -36,6 +36,9 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
+  # CI never reaches the network for the program: every program a job starts, the
+  # examples' tests and check-docs.py included, has its daily version check off.
+  SC_BLACKBOX_VERSION_CHECK: "off"
 
 jobs:
   changes:

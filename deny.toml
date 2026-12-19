@@ -90,16 +90,18 @@ license-files = [{ path = "../../LICENSE", hash = 0x38faef66 }]
 [bans]
 # Two versions of one crate in the build are common and harmless here.
 multiple-versions = "allow"
-# The program's only use of the network is the telemetry service it was told to connect
-# to. It sends nothing anywhere else and has no use for a client for web addresses. If one
-# of these crates shows up, a change brought it in: find out why before going on.
+# The program uses the network for the telemetry service it was told to connect to, and
+# for two web addresses: the daily version check and `sc-blackbox-mcp update`. Both go
+# through the system's own curl (src/web.rs), so the program builds in no client for web
+# addresses and no code for encryption. If one of these crates shows up, a change brought
+# it in: find out why before going on.
 deny = [
-    { crate = "reqwest", reason = "the program makes no web requests" },
-    { crate = "ureq", reason = "the program makes no web requests" },
-    { crate = "isahc", reason = "the program makes no web requests" },
-    { crate = "curl", reason = "the program makes no web requests" },
-    { crate = "attohttpc", reason = "the program makes no web requests" },
-    { crate = "minreq", reason = "the program makes no web requests" },
+    { crate = "reqwest", reason = "web addresses go through the system's curl (src/web.rs)" },
+    { crate = "ureq", reason = "web addresses go through the system's curl (src/web.rs)" },
+    { crate = "isahc", reason = "web addresses go through the system's curl (src/web.rs)" },
+    { crate = "curl", reason = "web addresses go through the system's curl (src/web.rs)" },
+    { crate = "attohttpc", reason = "web addresses go through the system's curl (src/web.rs)" },
+    { crate = "minreq", reason = "web addresses go through the system's curl (src/web.rs)" },
 ]
 
 [sources]
