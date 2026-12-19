@@ -305,31 +305,26 @@ These are the rules for the branch `main`:
   pull request removes the approval, and a new one is needed.
 - A pull request is merged as a squash only: one commit on `main` for each pull request.
 - Nobody force-pushes to `main`, and nobody deletes it.
-- The same holds for administrators. Nobody is on the list of those who may bypass the
-  rules.
+- Administrators may merge a pull request without the approval or the check: GitHub's
+  bypass, for pull requests only. They, too, never push to `main` directly.
 
 The file [.github/rulesets/main.json](.github/rulesets/main.json) holds exactly these
 rules, in the form that GitHub imports.
 
-**The rules have not been applied yet.** The file only lies in the repository until the
-maintainer imports it: on the repository's page, **Settings**, then **Rules**, then
-**Rulesets**, then **New ruleset**, then **Import a ruleset**, and choose the file. The
-import was not tried.
+The rules are in force since 18 December 2026. GitHub does not let the author of a pull
+request approve it, and the maintainer is the only person who may write to the
+repository: the maintainer's own pull requests are merged with the administrators'
+bypass, once the check `ci` has passed.
 
-One thing follows from these rules, and the maintainer has to settle it before importing.
-GitHub does not let the author of a pull request approve it, and only an approval from
-somebody who may write to the repository counts. With one such person, that person's own
-pull requests cannot be merged. The file makes no exception for it, because the rules are
-to hold for administrators too.
-
-Some settings of the repository go with the rules. No file switches them on, so the
-maintainer does it by hand:
+Some settings of the repository go with the rules. No file switches them on: they were
+switched on by hand, and are written here so that they stay on.
 
 - Under **Settings**, **General**, **Pull Requests**: allow squash merging only, and
   switch on **Automatically delete head branches**.
-- Under **Settings**, **Advanced Security**: enable **Private vulnerability reporting**.
-  [SECURITY.md](SECURITY.md) sends people to it. GitHub offers it for a public repository
-  only, so this is done on the day the repository becomes public.
+- Under **Settings**, **Advanced Security**: **Private vulnerability reporting**, which
+  [SECURITY.md](SECURITY.md) sends people to, **Secret scanning** with **Push
+  protection**, **Dependabot alerts** and **Dependabot security updates**, and **Code
+  scanning** with CodeQL's default setup.
 - Under **Settings**, **Actions**, **General**: leave **Require approval for first-time
   contributors** chosen, and leave the workflow permissions at read only. Both are what
   GitHub sets for a new repository.
