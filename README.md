@@ -31,8 +31,9 @@ needs it.
 
 It is not a tool for playing. It cannot play for you or automate anything in the game. It
 knows one part of the SDK, the game telemetry of release sc-5.0.4, which a game patch can
-change. So far it has been run only on macOS and only against the fake game: not on Windows
-or Linux, and not with a real game. The ready-made programs are not signed.
+change. Its tests run on Windows, macOS and Linux with every change, but so far a person
+has used it only on macOS and only against the fake game: not yet on Windows or Linux, and
+not with a real game. The ready-made programs are not signed.
 
 The contact for support and for questions about your data is the issue tracker:
 <https://github.com/eugenebednik/sc-blackbox-mcp/issues>. It is public: never post your

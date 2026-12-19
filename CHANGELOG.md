@@ -8,7 +8,7 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-18
+## [0.1.0] - 2026-12-19
 
 The first release.
 

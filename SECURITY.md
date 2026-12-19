@@ -56,7 +56,8 @@ If no form opens at that address, private reporting is not switched on. That is 
 on this project's side. Open an issue of the kind "Problem in a document" and write only
 that the form named in SECURITY.md does not open. Write nothing about what you found.
 
-These steps were not tried: the repository was not on GitHub when this page was written.
+Private reporting was checked to be switched on on 18 December 2026. The form has not been
+sent yet.
 
 ## What to expect
 
