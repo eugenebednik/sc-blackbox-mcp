@@ -28,7 +28,7 @@ sc-blackbox-mcp --version
 ```
 
 ```
-sc-blackbox-mcp 0.1.0
+sc-blackbox-mcp 0.3.0
 ```
 
 If the program is not on this computer, get it first. The steps are in
@@ -142,8 +142,10 @@ claude plugin marketplace add eugenebednik/sc-blackbox-mcp
 claude plugin install sc-blackbox@sc-blackbox
 ```
 
-When it is switched on, the plugin asks for the path of the program. Leave the answer as it
-is when `sc-blackbox-mcp` is on your `PATH`. The plugin does not bring the program itself.
+The plugin has one setting: the path of the program. Its default, `sc-blackbox-mcp`, works
+when the program is on your `PATH`, so the install's note that the setting is not set yet
+needs nothing. Otherwise give the full path with `/plugin configure sc-blackbox@sc-blackbox`
+in Claude Code. The plugin does not bring the program itself.
 To remove it: `claude plugin uninstall sc-blackbox@sc-blackbox`, then
 `claude plugin marketplace remove sc-blackbox`.
 
@@ -151,8 +153,11 @@ The plugin's entry starts the program with no arguments, and it cannot take `--l
 entry is in the plugin's own files, which an update writes again. For a real game, remove
 the plugin, add the server by steps 1 to 3 above, and add `--live` to that entry.
 
-These lines need the repository to be public, which it was not when this page was written,
-so they were not run. What was run is the check of the plugin's files:
+These lines were run on 19 December 2026 with release 0.3.0 and Claude Code 2.1.353, in a
+Claude Code setup of their own, with the program on the `PATH`. The first ended with
+`✔ Successfully added marketplace: sc-blackbox`, the second installed the plugin's version
+0.3.0, and `claude mcp list` then showed `plugin:sc-blackbox:sc-blackbox` as `✔ Connected`.
+The check of the plugin's files was run too:
 
 ```
 claude plugin validate .

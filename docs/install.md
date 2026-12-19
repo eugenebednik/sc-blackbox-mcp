@@ -104,7 +104,7 @@ These steps were written on a Mac and were not tried on Windows.
    ```
 
    ```
-   sc-blackbox-mcp 0.1.0
+   sc-blackbox-mcp 0.3.0
    ```
 
    The number is that of the release you downloaded.
@@ -224,7 +224,7 @@ installed.
    ```
 
    ```
-   sc-blackbox-mcp 0.1.0
+   sc-blackbox-mcp 0.3.0
    ```
 
    The number is that of the release you downloaded.
@@ -244,7 +244,7 @@ installed.
    ```
 
    ```
-   sc-blackbox-mcp 0.1.0 for aarch64-apple-darwin (SDK release sc-5.0.4)
+   sc-blackbox-mcp 0.3.0 for aarch64-apple-darwin (SDK release sc-5.0.4)
    This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.
 
    [ok]   Fake game: started, connected, listed actions and read 3 frames.
@@ -301,7 +301,7 @@ These steps were not tried: this page was written on a Mac.
    ```
 
    ```
-   sc-blackbox-mcp 0.1.0
+   sc-blackbox-mcp 0.3.0
    ```
 
    The number is that of the release you downloaded.

@@ -8,6 +8,15 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The install pages and the pages for each agent show `sc-blackbox-mcp 0.3.0` where they
+  show what the program prints; they still showed 0.1.0. A test now fails when that output
+  names another version than `Cargo.toml`.
+- The plugin's section in [docs/agents/claude-code.md](docs/agents/claude-code.md) says what
+  happened when its lines were run against the public repository: the plugin installs and
+  its server connects. It said the lines had never been run.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added
