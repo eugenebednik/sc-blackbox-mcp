@@ -662,6 +662,7 @@ async fn the_program_never_writes_a_passphrase_from_the_profile_to_an_answer_or_
     .save(&Settings {
         passphrase_from_game: true,
         game_folder: Some(made_up.folder.clone()),
+        ..Settings::default()
     })
     .expect("the choice is saved");
 

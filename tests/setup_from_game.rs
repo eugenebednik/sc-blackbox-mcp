@@ -18,8 +18,8 @@ use std::{
 
 use clap::Parser;
 use common::{
-    counted, fixed_places, only_named, profile_xml, scratch_settings, MadeUpGame, MemoryStore,
-    ScriptedConfirm, ScriptedTerminal,
+    counted, fixed_places, no_network, only_named, profile_xml, scratch_settings, MadeUpGame,
+    MemoryStore, ScriptedConfirm, ScriptedTerminal,
 };
 use sc_blackbox_mcp::{
     cli::{self, Cli, Command, Services},
@@ -61,6 +61,7 @@ impl Stage {
             .save(&Settings {
                 passphrase_from_game: true,
                 game_folder: game_folder.map(Path::to_path_buf),
+                ..Settings::default()
             })
             .expect("the choice is saved");
     }
@@ -79,6 +80,10 @@ fn new_stage(game_address: &str, places: PlacesFn) -> Stage {
         settings,
         game_places,
         game_folder: None,
+        web: no_network(),
+        version_check_env: Some("off".to_owned()),
+        program: Err("the tests replace no program".to_owned()),
+        home: None,
     };
     Stage {
         store,
@@ -157,6 +162,7 @@ async fn setup_finds_the_games_own_passphrase_asks_one_question_and_stores_nothi
             Settings {
                 passphrase_from_game: true,
                 game_folder: Some(made_up.folder.clone()),
+                ..Settings::default()
             }
         );
         let kept = std::fs::read_to_string(stage.settings_path()).expect("the settings file");
@@ -568,6 +574,7 @@ async fn for_a_game_on_another_device_setup_takes_only_a_folder_that_was_named()
         Settings {
             passphrase_from_game: true,
             game_folder: Some(shared.folder.clone()),
+            ..Settings::default()
         }
     );
     assert!(!printed.contains("shared-made-up") && !printed.contains(IN_PROFILE));
