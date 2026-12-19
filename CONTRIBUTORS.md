@@ -14,4 +14,4 @@ only: no real name, no email address, no employer.
 If you would rather not be listed, leave the line out. Nobody adds you without asking.
 
 Somebody whose report or review led to a change, without a pull request of their own, is
-asked by the maintainer and added if they agree.
+asked by a maintainer and added if they agree.
