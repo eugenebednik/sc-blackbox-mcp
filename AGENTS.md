@@ -138,8 +138,10 @@ examples' tests and the site. [CONTRIBUTING.md](CONTRIBUTING.md) says how a chan
    real game needs `--live`. An action reaches a real game only with `--live-actions` and
    after the person confirmed that one action in a window on their screen. The passphrase
    of a real game is never a tool argument and never part of an answer, a log line or an
-   error. The server sends nothing anywhere by itself. A capture file stays on the computer.
-   `src/lib.rs` names the code for each.
+   error. The server sends nothing about the person or their game anywhere: its only
+   request of its own is the daily version check to the project's site, which can be
+   switched off, and only `sc-blackbox-mcp update`, typed by a person, downloads anything.
+   A capture file stays on the computer. `src/lib.rs` names the code for each.
 2. **Tests use the stand-ins.** No test touches the real key store, shows the real
    confirmation window, reads a real game folder or leaves anything behind. A stand-in for
    the confirmation window exists only in test code.

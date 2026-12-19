@@ -13,7 +13,11 @@ A security problem is a way to make the program break one of its promises:
   in the confirmation window.
 - The passphrase of a real game turns up where it must never be: in a tool's answer, a
   log line, an error message or a file.
-- It sends something somewhere by itself.
+- It sends something about the person or their game anywhere. Or it reaches an address
+  by itself other than the daily version check's `https://blackbox.development.sc/latest.json`,
+  or reaches that one while the check is switched off.
+- `sc-blackbox-mcp update` puts a program in place whose archive does not have the
+  checksum in the release's `SHA256SUMS`, or changes a file it does not say it changes.
 - It reads, writes or runs something on the computer that the tool in use does not say it
   does.
 - A file of a release is not what this project built.

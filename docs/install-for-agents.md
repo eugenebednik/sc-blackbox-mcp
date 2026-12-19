@@ -22,7 +22,9 @@ You install two things:
 1. **The program `sc-blackbox-mcp`**, one file. It is an MCP server: a helper program that
    an agent starts and talks to. Your agent starts it by itself, over the program's standard
    input and output ("stdio"). It opens no port that another computer can reach, and sends
-   nothing anywhere by itself.
+   nothing about the person or their game anywhere. Once a day at most it asks the
+   project's site which version is newest; `sc-blackbox-mcp setup --version-check off`
+   switches that off.
 2. **The skill `sc-blackbox`**, a folder of instructions that tells you how to build an app
    with the server. The program carries it and writes it out.
 

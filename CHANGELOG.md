@@ -8,6 +8,19 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A daily version check, on as it comes. Once a day at most, when your agent starts the
+  server, the program asks `https://blackbox.development.sc/latest.json` which version is
+  newest. It sends nothing about you or your game. When a newer version is out, your agent
+  tells you once in the session, and `--version` and `doctor` say it too.
+  `sc-blackbox-mcp setup --version-check off`, or the environment variable
+  `SC_BLACKBOX_VERSION_CHECK=off`, switches it off.
+- The command `update`. It downloads the newest release for your system, refuses unless
+  its checksum is the one in the release's `SHA256SUMS`, puts the new program in place
+  (on Windows too, while the old one runs) and brings the skill up to date. It runs only
+  when you type it.
+
 ### Changed
 
 - Releases are reproducible: the programs and the archives built from a release's commit
@@ -20,6 +33,8 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   7-Zip, which makes it about 3% larger, and the others with GNU tar and gzip at its
   strongest level, which makes them a little smaller. The programs in them do not change.
   Their entries have the time of the commit and the owner 0.
+- The pages that said the program sends nothing anywhere by itself now name the version
+  check, and say how to switch it off.
 
 ## [0.1.0] - 2026-12-19
 

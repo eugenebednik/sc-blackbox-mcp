@@ -229,7 +229,9 @@ come from the licence under which CIG lets everybody use its SDK,
    needs `--live`. An action reaches a real game only with `--live-actions`, and only after
    the person confirmed that one action in a window on their own screen. Nothing skips that
    window. The passphrase of a real game never passes through the agent. The server sends
-   nothing anywhere by itself. A capture of a real game stays on the person's computer.
+   nothing about the person or their game anywhere: its only request of its own is the daily
+   version check to the project's site, which can be switched off. A capture of a real game
+   stays on the person's computer.
    Sections 4 and 5 of the licence ask for this: the player controls each action, and
    telemetry stays on the player's device.
 2. The project stays free and keeps its own name. It has no fee, no advertising, no
@@ -306,8 +308,9 @@ fails when a new release of Rust brings a new clippy warning. In both cases say 
 pull request. A maintainer corrects it on `main`, and you update your branch.
 
 If your change adds a crate or an npm package, its licence must be one that `deny.toml`
-lists (for npm: `scripts/ci/check-npm-licences.mjs`). The server makes no web requests, so
-`deny.toml` also refuses the usual crates for them. Ask in an issue before you add
+lists (for npm: `scripts/ci/check-npm-licences.mjs`). The server reaches web addresses only
+through the system's curl (`src/web.rs`), so `deny.toml` also refuses the usual crates for
+them. Ask in an issue before you add
 something that either check refuses. `osv-scanner.toml` lists the few advisories that the
 OpenSSF Scorecard should not count, each with its reason and the day it counts again.
 

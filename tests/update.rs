@@ -14,7 +14,10 @@ use std::{
 use common::{ScriptedTerminal, ScriptedWeb};
 use sc_blackbox_mcp::{
     skill::{skill_file, write_skill, SKILL_NAME},
-    update::{archive_for, sha256_hex, update, Ran, Updater, LATEST_RELEASE, SKILLS_FOLDERS},
+    update::{
+        archive_for, put_in_place, remove_left_over, sha256_hex, update, Ran, Updater,
+        LATEST_RELEASE, SKILLS_FOLDERS,
+    },
     version::Version,
     web::FetchError,
     VERSION,
@@ -464,4 +467,53 @@ fn the_skills_folders_are_the_ones_the_agents_pages_name() {
         "update looks where the agents' pages put the skill"
     );
     assert!(VERSION.split('.').count() == 3);
+}
+
+#[test]
+fn a_program_that_runs_is_replaced_and_what_is_left_goes_at_the_next_start() {
+    // The built program, copied and started, as an agent starts it. On Windows its file
+    // cannot be replaced or removed while it runs, only renamed.
+    let scratch = tempfile::tempdir().expect("a temporary folder");
+    let exe = if cfg!(windows) { ".exe" } else { "" };
+    let program = scratch.path().join(format!("sc-blackbox-mcp{exe}"));
+    fs::copy(env!("CARGO_BIN_EXE_sc-blackbox-mcp"), &program).expect("copied");
+    let mut running = std::process::Command::new(&program)
+        .env("SC_BLACKBOX_VERSION_CHECK", "off")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("the copy starts");
+
+    let new = scratch.path().join(format!("sc-blackbox-mcp.new{exe}"));
+    fs::write(&new, NEW_PROGRAM).expect("written");
+    let left = put_in_place(&new, &program, cfg!(windows)).expect("replaced while it runs");
+    assert_eq!(fs::read(&program).expect("read"), NEW_PROGRAM);
+    if cfg!(windows) {
+        let old = scratch.path().join("sc-blackbox-mcp.old.exe");
+        assert_eq!(
+            left.as_deref(),
+            Some(old.as_path()),
+            "the old one still runs"
+        );
+        assert!(old.is_file());
+    } else {
+        assert_eq!(left, None);
+    }
+
+    // The old program ends; the next start removes what is left of it.
+    drop(running.stdin.take());
+    running.wait().expect("it ends");
+    remove_left_over(&program);
+    let left: Vec<String> = fs::read_dir(scratch.path())
+        .expect("a folder")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(left, [format!("sc-blackbox-mcp{exe}")]);
 }

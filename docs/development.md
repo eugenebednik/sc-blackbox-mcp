@@ -460,7 +460,10 @@ A change must not weaken these. `src/lib.rs` names the code for each.
   or setting skips the window.
 - The passphrase of a real game is never an argument of a tool and never part of an
   answer, a log line or an error.
-- The server sends nothing anywhere by itself.
+- The server sends nothing about the person or their game anywhere. Its only request of
+  its own is the daily version check to the project's site, which can be switched off
+  (`src/version.rs`). Only `sc-blackbox-mcp update`, typed by a person, downloads
+  anything.
 - A capture file is written only where the person asked for it.
 
 [live-mode.md](live-mode.md) says why.
