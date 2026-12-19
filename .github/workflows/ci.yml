@@ -192,6 +192,26 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      # The phone dashboard checks that its instruments fit on a phone. Its words are in
+      # the device's own font (system-ui): San Francisco on an iPhone, Roboto on Android.
+      # On this runner system-ui is DejaVu Sans, which is wider than both, so Chrome is
+      # given Roboto, the font of an Android phone, to measure with.
+      - name: Give Chrome the font of a phone
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends fonts-roboto
+          mkdir -p ~/.config/fontconfig
+          cat > ~/.config/fontconfig/fonts.conf <<'EOF'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <alias><family>sans-serif</family><prefer><family>Roboto</family></prefer></alias>
+            <alias><family>system-ui</family><prefer><family>Roboto</family></prefer></alias>
+          </fontconfig>
+          EOF
+          fc-cache -f >/dev/null
+          echo "sans-serif is now: $(fc-match sans-serif)"
+          echo "system-ui is now: $(fc-match system-ui)"
       # Without Chrome the phone dashboard skips the tests of its page and still passes.
       # Here they must run, so a runner without Chrome is an error.
       - name: Find Chrome for the tests of the phone dashboard's page

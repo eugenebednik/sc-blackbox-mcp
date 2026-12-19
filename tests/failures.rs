@@ -59,7 +59,7 @@ async fn a_stream_that_ends_aborts_or_breaks_is_named_for_what_it_is() {
     client
         .ok(
             "telemetry_mock_start",
-            json!({"frames": "sdk_sample", "sample_count": 3, "interval_ms": 5, "after_frames": "end_stream"}),
+            json!({"frames": "sdk_sample", "sample_count": 3, "interval_ms": 100, "after_frames": "end_stream"}),
         )
         .await;
     client.ok("telemetry_connect", json!({})).await;
@@ -72,8 +72,9 @@ async fn a_stream_that_ends_aborts_or_breaks_is_named_for_what_it_is() {
     assert!(ended["last_error"].is_null());
     assert!(text(&ended, "meaning").contains("ended cleanly"));
     assert!(text(&ended, "next").contains("end_stream"));
-    // The SDK's frames channel keeps only the newest frame, so at 5 ms a frame can be
-    // replaced before it is read: at least one of the three was seen.
+    // The SDK's frames channel keeps only the newest frame, so a frame can be replaced
+    // before it is read on a busy machine: at least one of the three was seen. At 100 ms
+    // apart, a slow runner still reads one before the stream ends.
     let seen = ended["frames_received"].as_u64().expect("frames_received");
     assert!((1..=3).contains(&seen), "{ended}");
 
@@ -625,18 +626,20 @@ async fn the_fake_game_takes_other_frames_and_refuses_what_it_cannot_send() {
         "GAME_EVENT_TYPE_ACTOR_DEAD",
         "GAME_EVENT_TYPE_ACTOR_RESPAWN",
     ];
+    // No event is ever logged twice or out of order, although the last frame was sent
+    // again and again.
+    let mut rest = all.iter();
+    assert!(
+        types.iter().all(|seen| rest.any(|known| known == seen)),
+        "{types:?}"
+    );
     if on_foot["frames_missed"].as_u64().unwrap_or(0) == 0 {
-        // Every frame was read: each event once, although the last frame was sent again
-        // and again.
-        assert_eq!(types, all);
-    } else {
-        // The SDK's channel dropped a frame on a busy machine, and the status says so.
-        // No event is ever logged twice or out of order.
-        let mut rest = all.iter();
-        assert!(
-            types.iter().all(|seen| rest.any(|known| known == seen)),
-            "{types:?}"
-        );
+        // No gap in the sequence: every event after the first frame read was logged. The
+        // fake game starts its walk at sequence 1 again, as a game that was started again
+        // would, so a first frame replaced before it was read on a busy machine leaves no
+        // gap to count: then only events at the start are missing.
+        assert!(!types.is_empty(), "{on_foot}");
+        assert_eq!(types, all[all.len() - types.len()..], "{on_foot}");
     }
 
     // What cannot be sent is refused with the reason, and the fake game is left as it was.
