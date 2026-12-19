@@ -19,7 +19,9 @@ issue.
   Two findings are of medium severity, four are low, and seven are notes. No finding lets
   the agent get the passphrase, or send an action to a game without the person's Confirm.
 - **State of the findings.** All were open on the day of the review. Each says what should
-  be done.
+  be done. Version 0.3.0 fixes F-1 to F-5, each with a test that fails without the fix, and
+  the mistakes in the documents that this page lists: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17). It fixes N-5 in part. F-6 and
+  the other notes are open.
 
 ## What was reviewed
 
@@ -168,23 +170,25 @@ What each severity means here:
 - **Note**: no promise breaks. A change would make the code match its documents, or add a
   layer of defence.
 
-| | Severity | Finding | What should be done |
-|---|---|---|---|
-| F-1 | medium | A capture's path can name another computer. | Refuse a path on another computer before anything looks at it. |
-| F-2 | medium | A capture can carry lines the agent chose, in a new file anywhere the person may write. | Write captures only below a folder the person names, or only files of one fixed extension. |
-| F-3 | low | The passphrase may go to any address of this computer at port 2942. | Allow `127.0.0.1:2942` and the named address, and nothing else. |
-| F-4 | low | With `overwrite`, a capture's path is checked once and opened again later. | Open the file once, without following a link, and write into it. |
-| F-5 | low | The skill command follows links in the folder it writes. | Refuse a link, and make new files only where nothing is. |
-| F-6 | low | `update` trusts whoever can change a release's files. | Check the release's build attestation, or a signature, before the new program runs. |
-| N-1 | note | The redactor finds the forms it knows. | Say in security-model.md which forms. |
-| N-2 | note | Text from outside reaches the agent as it is. | Say so where the documents say that the agent sees the answers. |
-| N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. |
-| N-4 | note | On Windows, curl's place comes from an environment variable. | Ask the system for its folder, or say so. |
-| N-5 | note | Some size limits are checked after the read. | Read with a limit in each place. |
-| N-6 | note | The program cannot tell a person from a program at a terminal. | Say what the check is. |
-| N-7 | note | The check for the game's folder has edges. | Resolve the path first, and refuse the folder above a channel folder too. |
+| | Severity | Finding | What should be done | State |
+|---|---|---|---|---|
+| F-1 | medium | A capture's path can name another computer. | Refuse a path on another computer before anything looks at it. | fixed in 0.3.0 |
+| F-2 | medium | A capture can carry lines the agent chose, in a new file anywhere the person may write. | Write captures only below a folder the person names, or only files of one fixed extension. | fixed in 0.3.0 |
+| F-3 | low | The passphrase may go to any address of this computer at port 2942. | Allow `127.0.0.1:2942` and the named address, and nothing else. | fixed in 0.3.0 |
+| F-4 | low | With `overwrite`, a capture's path is checked once and opened again later. | Open the file once, without following a link, and write into it. | fixed in 0.3.0 |
+| F-5 | low | The skill command follows links in the folder it writes. | Refuse a link, and make new files only where nothing is. | fixed in 0.3.0 |
+| F-6 | low | `update` trusts whoever can change a release's files. | Check the release's build attestation, or a signature, before the new program runs. | open |
+| N-1 | note | The redactor finds the forms it knows. | Say in security-model.md which forms. | open |
+| N-2 | note | Text from outside reaches the agent as it is. | Say so where the documents say that the agent sees the answers. | open |
+| N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. | open |
+| N-4 | note | On Windows, curl's place comes from an environment variable. | Ask the system for its folder, or say so. | open |
+| N-5 | note | Some size limits are checked after the read. | Read with a limit in each place. | partly fixed in 0.3.0: curl's answer is still read whole |
+| N-6 | note | The program cannot tell a person from a program at a terminal. | Say what the check is. | open |
+| N-7 | note | The check for the game's folder has edges. | Resolve the path first, and refuse the folder above a channel folder too. | open |
 
 ### F-1. A capture's path can name another computer (medium)
+
+State: fixed in 0.3.0, [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17).
 
 `check_capture_path` (`src/telemetry/capture.rs:56`) takes any absolute path. On Windows a
 path of the form `\\host\share\file` is absolute, and so is a path on a network drive. On
@@ -208,6 +212,8 @@ the network. A test with such a path should show that nothing was looked at.
 
 ### F-2. A capture can carry lines the agent chose, in a new file anywhere the person may write (medium)
 
+State: fixed in 0.3.0 the second way, with the fixed extension `.bin`: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17).
+
 The agent sets the fake game's frames (`frames_json` of `telemetry_mock_start`), and the
 texts in a frame are written into a capture as they are. `telemetry_capture_record` then
 writes those frames into a new file at any path the person may write to. In a run against
@@ -228,6 +234,8 @@ name ends in one fixed extension and does not start with a dot.
 
 ### F-3. The passphrase may go to any address of this computer at port 2942 (low)
 
+State: fixed in 0.3.0, [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17).
+
 `Env::allows_game_address` (`src/env.rs:112`) allows every address of this computer at port
 2942: `127.0.0.1`, and also `localhost`, `[::1]` and the rest of `127.0.0.0/8`. The unit
 test `the_passphrase_goes_only_to_the_default_address_or_the_named_one` (`src/env.rs`)
@@ -243,6 +251,8 @@ address the person named. Or word promise 4 as the code is, and say why that is 
 
 ### F-4. With overwrite, a capture's path is checked once and opened again later (low)
 
+State: fixed in 0.3.0, [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17).
+
 In `record_tool` (`src/telemetry/capture.rs`), `check_write_target` runs before the
 recording starts. With `overwrite`, the path is opened again by name when the recording
 ends, up to 30 seconds later (line 326), and a link put at the path in that time is
@@ -257,6 +267,8 @@ link, and write into that open file. Or write a new file beside it and rename it
 path at the end.
 
 ### F-5. The skill command follows links in the folder it writes (low)
+
+State: fixed in 0.3.0, [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17).
 
 `write_skill` (`src/skill.rs:85`) reads and writes each file of the skill by its name. A
 file that is a link is followed. A link that leads to no file is written through without
@@ -336,6 +348,8 @@ Resolve the path (`canonicalize`) before the check, and refuse a folder that hol
 folder too.
 
 ## What the review found in the documents
+
+Version 0.3.0 corrects all of these: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17).
 
 - [Where trust changes](security-model.md#where-trust-changes), item 2, says: "The window
   belongs to the program's own process." That is so on Windows. On macOS and Linux the
