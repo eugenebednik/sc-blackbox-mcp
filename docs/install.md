@@ -480,6 +480,10 @@ program as it was.
 If you built from source, update changes nothing and tells you the steps instead: `git
 pull` in the folder you cloned, then the `cargo install` line again.
 
+Version 0.1.0 has no `update`, so from 0.1.0 you update by hand once, as below, or say
+to your agent: `Update SC Blackbox for me. Follow the instructions at
+https://blackbox.development.sc`.
+
 To update by hand instead, close your agent and do the list for your system again, from
 the download to `sc-blackbox-mcp --version`. On Windows, delete the folder
 `sc-blackbox-mcp` in your Downloads folder first, and add ` -Force` to the end of the

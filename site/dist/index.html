@@ -218,6 +218,20 @@ they are talking to. Find its page:</p>
 <p>Then skip step 3. If it prints a second line, <code>SC Blackbox ... is out (you have ...)</code>, a
 newer version is out: tell the person, and with their yes run <code>sc-blackbox-mcp update</code>,
 which replaces the program after checking its checksum.</p>
+<p>If it prints <code>sc-blackbox-mcp 0.1.0</code>, that version is older than <code>update</code> and never prints
+that line. Tell the person that a newer version is out, and with their yes put it over the
+old one with step 3a, then go on with step 4:</p>
+<ul>
+<li>If the first install left the folder <code>sc-blackbox-download</code> here, remove it first, so
+that step 3a starts in an empty folder: <code>rm -r sc-blackbox-download</code>, on Windows
+<code>Remove-Item -Recurse sc-blackbox-download</code>.</li>
+<li>On Windows a program that runs cannot be replaced, but it can be renamed. Before the
+<code>Move-Item</code> line, rename the old one:
+<code>Rename-Item "$HOME\.local\bin\sc-blackbox-mcp.exe" sc-blackbox-mcp.old.exe</code>. The new
+version removes that file when it next starts.</li>
+<li>In step 6 the old skill is there: the line answers <code>Nothing was written</code>, and with the
+person's yes you run it again with <code>--replace</code>.</li>
+</ul>
 <p>When the shell does not find it, it says so, for example
 <code>zsh:1: command not found: sc-blackbox-mcp</code>. Then look where these steps put it: the same
 line with <code>"$HOME/.local/bin/sc-blackbox-mcp"</code> in place of the short name. If that prints
