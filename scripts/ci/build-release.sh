@@ -37,9 +37,9 @@
 #
 # The settings of [profile.release] in Cargo.toml are not touched.
 #
-# After the build, the script fails when the program contains the path of this folder,
-# of CARGO_HOME or of RUSTUP_HOME. scripts/ci/check-reproducible.sh builds a second time
-# elsewhere and compares the two.
+# After the build, the script fails when the program contains the path of the target
+# folder, of the crates in CARGO_HOME or of the Rust in RUSTUP_HOME.
+# scripts/ci/check-reproducible.sh builds a second time elsewhere and compares the two.
 #
 # To move releases to a newer Rust: change RUST_VERSION, and LINUX_IMAGE to the image of
 # the same version (`docker buildx imagetools inspect rust:<version>-trixie` shows the
@@ -141,6 +141,7 @@ esac
 
 # protoc, fetched and checked by its own script, into a folder of its own.
 protoc_work="$(mktemp -d)"
+trap 'rm -rf "$protoc_work"' EXIT
 protoc_version="$(sed -n 's/^VERSION="\([^"]*\)".*/\1/p' scripts/ci/install-protoc.sh)"
 RUNNER_TEMP="$(native_path "$protoc_work")" GITHUB_PATH='' bash scripts/ci/install-protoc.sh >&2
 PROTOC="$(native_path "$protoc_work/protoc-$protoc_version/bin/protoc")"
@@ -185,13 +186,24 @@ export CARGO_ENCODED_RUSTFLAGS
 cargo build --release --locked --target "$target" --target-dir "$here/target" >&2
 
 # A path of this computer in the program would make it differ from a build elsewhere.
+# These are the paths that release 0.1.0's programs held: the target folder, the crates
+# in CARGO_HOME, and the Rust in RUSTUP_HOME. On Windows with either separator.
+sep=/
+if command -v cygpath >/dev/null 2>&1; then sep="\\"; fi
 rustup_home="$(native_path "${RUSTUP_HOME:-$HOME/.rustup}")"
+paths=("$here${sep}target${sep}$target" "$rustup_home${sep}toolchains")
+# A CARGO_HOME of /cargo is what the build writes in its place anyway.
+if [ "$CARGO_HOME" != /cargo ]; then paths+=("$CARGO_HOME${sep}registry" "$CARGO_HOME${sep}git"); fi
 leaks=0
-for folder in "$here" "${here//\\//}" "$CARGO_HOME" "${CARGO_HOME//\\//}" "$rustup_home"; do
-  if grep -q -a -F -- "$folder" "$built"; then
-    echo "build-release: $built contains the path $folder. A build in another folder would give other bytes." >&2
-    leaks=1
-  fi
+for path in "${paths[@]}"; do
+  forms=("$path")
+  if [ "$sep" != / ]; then forms+=("${path//\\//}"); fi
+  for form in "${forms[@]}"; do
+    if grep -q -a -F -- "$form" "$built"; then
+      echo "build-release: $built contains the path $form. A build in another folder would give other bytes." >&2
+      leaks=1
+    fi
+  done
 done
 [ "$leaks" -eq 0 ] || exit 1
 
