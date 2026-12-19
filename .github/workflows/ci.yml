@@ -128,6 +128,74 @@ jobs:
       - name: cargo build
         run: cargo build --locked
 
+  # The release's build gives the same bytes twice: once in the checkout, once in another
+  # folder with other homes and a Rust installed anew (scripts/ci/check-reproducible.sh).
+  # The release workflow does the same for all four programs before it publishes; this
+  # job finds a change that breaks it before it is merged. One program for each system:
+  # the one for Intel Macs is built with the same tools as the one for Apple silicon. On
+  # Linux the archive and the skill's archive are made twice too. Nothing is cached.
+  reproducible:
+    name: same bytes from two builds (${{ matrix.system }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: linux-x86_64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            program: sc-blackbox-mcp
+          - system: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            program: sc-blackbox-mcp
+          - system: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            program: sc-blackbox-mcp.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      SYSTEM: ${{ matrix.system }}
+      BUILT: target/${{ matrix.target }}/release/${{ matrix.program }}
+    steps:
+      - name: Keep line endings as the repository has them
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the program as a release does
+        run: bash scripts/ci/build-release.sh "$SYSTEM"
+      - name: A second build, in another folder with other homes, has the same bytes
+        run: bash scripts/ci/check-reproducible.sh "$SYSTEM" "$BUILT"
+      - name: Install Rust (stable), for the list of crates in the archive
+        if: runner.os == 'Linux'
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: runner.os == 'Linux'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: The archives come out the same when they are made again
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/ci/package.sh "$SYSTEM" "$BUILT" first
+          bash scripts/ci/package.sh skill first
+          sleep 2
+          bash scripts/ci/package.sh "$SYSTEM" "$BUILT" second
+          bash scripts/ci/package.sh skill second
+          for archive in first/*; do
+            if ! cmp -s "$archive" "second/${archive#first/}"; then
+              echo "::error::${archive#first/} has other bytes when it is made a second time."
+              exit 1
+            fi
+          done
+          sha256sum first/*
+          echo "Made a second time, each archive has the same bytes."
+
   # Line coverage: which lines of the Rust code in src/ the tests run. It prints the total
   # and writes it into the job's summary. It is not in the list of the job "ci": it
   # reports, and blocks nothing. The release measures again on the tagged commit and
@@ -334,7 +402,7 @@ jobs:
     # The one check the rule for main requires. Keep its name.
     name: ci
     if: always()
-    needs: [changes, rust, msrv, examples, documents, dependencies]
+    needs: [changes, rust, msrv, reproducible, examples, documents, dependencies]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -346,12 +414,13 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
           bad=""
-          for job in changes rust msrv examples documents dependencies; do
+          for job in changes rust msrv reproducible examples documents dependencies; do
             result="$(jq -r --arg job "$job" '.[$job].result' <<< "$RESULTS")"
-            # msrv and examples may be left out, but only when the change is not code
-            # (msrv) or neither code nor an example (examples).
+            # msrv, reproducible and examples may be left out, but only when the change
+            # is not code (msrv, reproducible) or neither code nor an example (examples).
             if [ "$result" = skipped ]; then
               if [ "$job" = msrv ] && [ "$CODE" = false ]; then continue; fi
+              if [ "$job" = reproducible ] && [ "$CODE" = false ]; then continue; fi
               if [ "$job" = examples ] && [ "$EXAMPLES" = false ]; then continue; fi
             fi
             if [ "$result" != success ]; then

@@ -264,14 +264,15 @@ CI runs on every pull request and on every push to `main`. These are its jobs:
 |---|---|---|
 | `rust` | On Linux, macOS and Windows: formatting, clippy with every warning as an error, and the tests. | The three lines of step 6. |
 | `msrv` | Builds with the oldest Rust that the project supports, the `rust-version` in `Cargo.toml`. | Nothing, unless you have that version of Rust. |
+| `reproducible` | On Linux, macOS and Windows: builds the program as a release does, then a second time in another folder with other homes, and fails unless both have the same bytes. On Linux it also makes the archives twice. | `bash scripts/ci/build-release.sh macos-arm64`, then `bash scripts/ci/check-reproducible.sh macos-arm64 target/aarch64-apple-darwin/release/sc-blackbox-mcp`, with your system: [docs/development.md](docs/development.md#rebuild-a-release). |
 | `examples` | Checks the types of both examples and runs their tests against the fake game. | In an example's folder: `npm ci --ignore-scripts`, `npm run typecheck`, `npm test`. |
 | `documents` | Links inside the repository lead somewhere. The documents name the files that a release has. The site is what its build makes. The weekly check for a new SDK release works, and its checklist has the steps of the guide. `docs/tools.md` matches the program. | `node scripts/ci/check-links.mjs`, `node scripts/ci/check-release-names.mjs`, `node scripts/ci/check-site.mjs`, `node --test scripts/ci/sdk-watch.test.mjs`, `python3 scripts/check-docs.py`. |
 | `dependencies` | No crate and no npm package has a known vulnerability, or a licence that does not fit a free tool. Crates come from crates.io or from CIG's repository. | `node scripts/ci/check-npm-licences.mjs`. With [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) installed: `cargo deny check`. |
 | `coverage` | On Linux: runs the tests and prints how many lines of the Rust code in `src/` they run. It reports and blocks nothing: a low number fails no check. | With [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) installed: `cargo llvm-cov --locked`. |
 | `ci` | Passes only when every job above passed, `coverage` left aside. | |
 
-When a change touches documents only, `msrv`, `examples`, `coverage` and the macOS and
-Windows runs of `rust` are left out, to save time.
+When a change touches documents only, `msrv`, `reproducible`, `examples`, `coverage` and
+the macOS and Windows runs of `rust` are left out, to save time.
 
 When a job fails, open it on the pull request's page. The last lines say what is wrong and
 what to do.
@@ -581,12 +582,15 @@ Only the maintainer makes a release. Release 0.1.0 was made with these steps on 
    each file. It has GitHub attest each file: a signed record that this workflow built it,
    which `gh attestation verify` checks. Then it publishes a release with the files that
    [scripts/ci/release-files.txt](scripts/ci/release-files.txt) lists.
+   It builds each program twice, the second time in another folder, and makes each archive
+   twice, so that the release is reproducible: anybody can rebuild it and get the same
+   bytes ([docs/development.md](docs/development.md#rebuild-a-release)).
 
    It stops before it publishes anything when the tag is not the version in `Cargo.toml`,
    when the tagged commit is not on `main`, when the tag has no message, when
-   `CHANGELOG.md` has no part for the version, or when a build fails. Its last lines say
-   which. Correct the cause with a pull request, then remove the
-   tag and make it again on the new commit:
+   `CHANGELOG.md` has no part for the version, when a build fails, or when the two builds
+   of a program or of an archive differ. Its last lines say which. Correct the cause with
+   a pull request, then remove the tag and make it again on the new commit:
 
    ```
    git tag -d v0.2.0

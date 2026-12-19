@@ -267,6 +267,168 @@ Three more things are each in one place:
 - **The web server.** It is not in this repository. [site/serving.md](../site/serving.md)
   says which headers it must send, and that robots and AI agents must be let in.
 
+## Rebuild a release
+
+The programs of a release are reproducible: build one from the release's tagged commit
+with the same tools, and you get the same bytes as the program in the release. So anybody
+can see that a program was made from that source, and from nothing else. The archives are
+reproducible too.
+
+This starts with the first release after 0.1.0. Release 0.1.0 was built before, and its
+programs name the folders of the computers they were built on, so a rebuild elsewhere
+gives other bytes.
+
+### What the bytes depend on
+
+`scripts/ci/build-release.sh` builds a program as a release does. Its first lines say
+every point below in more detail.
+
+| Part | What it is held to |
+|---|---|
+| Rust | 1.100.1, the official build that rustup installs. The script names it in `RUST_VERSION` and installs it with rustup. Homebrew's Rust is another build of the same version, and gives other bytes. |
+| protoc | 37.0 from the protobuf project, checked against the SHA-256 that `scripts/ci/install-protoc.sh` writes down. The build script fetches it itself. |
+| Folders | The program holds the paths of source files, for its panic messages. The build writes the checkout as `.` and `CARGO_HOME` as `/cargo`, so no folder of your computer gets into it. |
+| Linux | The container image `rust:1.100.1-trixie`, named by its digest in the script. Its linker and its Rust are the same on every computer. |
+| macOS | The version of Xcode, or of its command line tools: their SDK and their linker. Both versions are written into the program, and `vtool -show-build` prints them. |
+| Windows | The version of Visual Studio's build tools (MSVC) and of the Windows SDK. The log of the release's build names them. |
+| Archives | GNU tar, GNU gzip and Info-ZIP zip, on Linux. Every entry gets the time of the commit, the owner 0 and fixed permissions, in a fixed order. `scripts/ci/package.sh` makes them. |
+
+Settings of your own can change the bytes. The script clears `RUSTFLAGS` and the `CARGO_`
+variables that change a build, but not a `config.toml` of cargo's own in `CARGO_HOME` or in
+a folder above the checkout: build without one.
+
+### Rebuild a program and compare it
+
+You need Git, bash and [rustup](https://rustup.rs). For the program for Linux you need
+Docker in place of rustup. On a Mac you need Xcode or its command line tools, of the
+version the release was built with. On Windows you need Git Bash and Visual Studio's build
+tools.
+
+1. Fetch the source of the release, with its tag in place of `v0.2.0`:
+
+   ```
+   git clone https://github.com/eugenebednik/sc-blackbox-mcp
+   cd sc-blackbox-mcp
+   git switch --detach v0.2.0
+   ```
+
+2. Build the program for one system: `linux-x86_64`, `macos-arm64`, `macos-x86_64` or
+   `windows-x86_64`.
+
+   ```
+   bash scripts/ci/build-release.sh linux-x86_64
+   ```
+
+   It prints the tools it builds with, the build, and at the end the program's SHA-256 and
+   its path. For the commit of the pull request that brought this section, it printed:
+
+   ```
+   ed28a6047d5c6fe7e201b1b543533b9c2ac8ef7db00dba0a87b31234dfecfa3e  target/x86_64-unknown-linux-musl/release/sc-blackbox-mcp
+   target/x86_64-unknown-linux-musl/release/sc-blackbox-mcp
+   ```
+
+   It stops with a message when the program names a folder of your computer.
+
+3. Take the program out of the release's archive, and compare the two:
+
+   ```
+   mkdir release
+   curl -fL https://github.com/eugenebednik/sc-blackbox-mcp/releases/download/v0.2.0/sc-blackbox-mcp-linux-x86_64.tar.gz | tar -xzf - -C release sc-blackbox-mcp
+   sha256sum release/sc-blackbox-mcp target/x86_64-unknown-linux-musl/release/sc-blackbox-mcp
+   ```
+
+   It worked if both lines start with the same 64 letters and digits. On macOS, type
+   `shasum -a 256` in place of `sha256sum`, and the archive's name and the path of the
+   program for your Mac. On Windows, in Git Bash:
+
+   ```
+   curl -fLO https://github.com/eugenebednik/sc-blackbox-mcp/releases/download/v0.2.0/sc-blackbox-mcp-windows-x86_64.zip
+   unzip sc-blackbox-mcp-windows-x86_64.zip sc-blackbox-mcp.exe -d release
+   sha256sum release/sc-blackbox-mcp.exe target/x86_64-pc-windows-msvc/release/sc-blackbox-mcp.exe
+   ```
+
+To check the archive too, make it on Linux from the program you built. This needs GNU tar,
+GNU gzip, Info-ZIP zip, cargo and Node.js 22.18 or newer. Then compare it with the line in
+the release's `SHA256SUMS`:
+
+```
+bash scripts/ci/package.sh linux-x86_64 target/x86_64-unknown-linux-musl/release/sc-blackbox-mcp dist
+curl -fLO https://github.com/eugenebednik/sc-blackbox-mcp/releases/download/v0.2.0/SHA256SUMS
+cd dist && sha256sum -c ../SHA256SUMS --ignore-missing
+```
+
+It worked if it prints `sc-blackbox-mcp-linux-x86_64.tar.gz: OK`. For the archive of
+another system, copy the program you built there to the Linux computer, and give
+`package.sh` that system's name. `bash scripts/ci/package.sh skill dist` makes
+`sc-blackbox-skill.zip`.
+
+Two files of a release are left out of this. `coverage.json` is a measurement of a test
+run, not a build. `sc-blackbox-mcp.cdx.json`, the list of crates, names the folder it was
+made in, `/home/runner/work/sc-blackbox-mcp/sc-blackbox-mcp`, so it can be the same only
+when it is made in a folder of that path, with the version of cargo-cyclonedx that
+`release.yml` names. That was not tried.
+
+If your program differs, compare your tools with the release's first. On macOS,
+`vtool -show-build` on both programs shows the SDK and linker versions. The log of the job
+`build` of the release's run names every tool and version it built with, at the start of
+the step "Build the program".
+
+### How CI checks it
+
+`scripts/ci/check-reproducible.sh` builds the program a second time: from a copy of the
+files that git tracks, in another folder with another name, with another `CARGO_HOME`,
+another `HOME`, and a Rust that rustup installs anew into another folder. It fails unless
+both builds have the same SHA-256. For Linux the second build uses the same image, with
+another `CARGO_HOME` inside it.
+
+- The release workflow does this for all four programs before it publishes anything. It
+  also makes every archive twice, and stops when the two differ.
+- The job `reproducible` of CI does it on every change to the code, for the programs for
+  Linux, Apple silicon and Windows. The one for Intel Macs is built with the same tools as
+  the one for Apple silicon, so CI leaves it out to save time, and the release checks it.
+  On Linux the job makes the archives twice too.
+
+To run the same check yourself after step 2:
+
+```
+bash scripts/ci/check-reproducible.sh linux-x86_64 target/x86_64-unknown-linux-musl/release/sc-blackbox-mcp
+```
+
+It ends with `The two builds of linux-x86_64 are the same, byte for byte.` It takes about
+as long as the build, and downloads the crates and Rust once more. It builds only files
+that git tracks, so add a new file with `git add` first.
+
+### What was tried
+
+No release was made this way yet when this was written, so step 3 was not tried with a
+release that is reproducible. Everything else was tried on 2026-12-19, on a Mac with Apple
+silicon and in CI, with the commit of the pull request that brought this section:
+
+- **Linux.** On the Mac, in Docker Desktop, which runs the image for `linux/amd64` through
+  emulation, the build took 5 minutes 41 seconds. On GitHub's Ubuntu 26.04 runner it took
+  1 minute 50 seconds. Both programs had the SHA-256 shown in step 2, and
+  `check-reproducible.sh` passed in both places. The archive for Linux and the skill's
+  archive, made on the Mac with GNU tar 1.35, gzip 1.13 and zip 3.0 in Debian 13, had the
+  same bytes as the ones that CI made on Ubuntu 26.04, with gzip 1.14 there.
+- **macOS.** Both programs, built twice on the Mac with `check-reproducible.sh`: the same
+  bytes. The same on GitHub's macOS runner, with Xcode 26.6 (SDK 26.5, linker 1267). The
+  Mac's own builds, with the command line tools of Xcode 27.3 (linker 27200), have other
+  bytes than the runner's: with another Xcode you do not get the release's program.
+- **Windows.** Only on GitHub's Windows runner, in CI. Not on a Windows computer of its
+  own, and the commands for Windows in step 3 were not tried.
+
+### Move releases to a newer Rust
+
+The other jobs of CI build with the newest stable Rust and with the minimum version. A
+release builds with the one version in `scripts/ci/build-release.sh`, until somebody moves
+it. To move it, change two lines there in one pull request: `RUST_VERSION`, and
+`LINUX_IMAGE`, the image of the same version with its digest. This command prints the
+digest of the image for `linux/amd64`, the one to write down:
+
+```
+docker buildx imagetools inspect rust:1.100.1-trixie
+```
+
 ## Add an API
 
 CIG's SDK has one API today, game telemetry. A second one becomes one more module, and the
