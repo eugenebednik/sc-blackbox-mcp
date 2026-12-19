@@ -25,9 +25,11 @@
 //!   passphrase comes from, and the confirmation window.
 //! - [`game_profile`], [`settings`]: the game's own copy of the passphrase in its profile
 //!   on this computer, and the person's choice to use it.
-//! - [`cli`]: the commands for people: `setup`, `doctor`, `mock`, `skill`.
+//! - [`cli`]: the commands for people: `setup`, `doctor`, `mock`, `skill`, `update`.
 //! - [`skill`]: the skill for agents, embedded from `skills/sc-blackbox`, and the code that
 //!   writes it into an agent's skills folder.
+//! - [`version`], [`update`], [`web`]: the daily version check and its notice, the
+//!   `update` command, and the one way to a web address that both use.
 //!
 //! # The rules built into the code
 //!
@@ -38,7 +40,11 @@
 //! 3. The passphrase of a real game is never a tool argument and never part of an answer,
 //!    a log line or an error ([`secrets`]). The server only reads the game's profile and
 //!    never writes to anything of the game ([`game_profile`]).
-//! 4. The server connects to nothing but the telemetry address it was told to use.
+//! 4. The server connects to nothing but the telemetry address it was told to use, and,
+//!    once a day at most, the project's own site for the number of the newest version
+//!    ([`version`]). That check sends nothing about the person or the game, and
+//!    `SC_BLACKBOX_VERSION_CHECK=off` or `setup --version-check off` switches it off. Only
+//!    `sc-blackbox-mcp update`, which a person types, downloads anything ([`update`]).
 //! 5. A capture file is written only where asked, and stays on this computer.
 
 #![forbid(unsafe_op_in_unsafe_fn)]
@@ -60,6 +66,9 @@ pub mod settings;
 pub mod skill;
 pub mod telemetry;
 pub mod tool;
+pub mod update;
+pub mod version;
+pub mod web;
 
 /// The name this server gives itself to MCP clients.
 pub const SERVER_NAME: &str = "sc-blackbox";

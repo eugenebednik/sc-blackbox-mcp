@@ -1,4 +1,4 @@
-//! The commands for people: `serve`, `setup`, `doctor`, `mock` and `skill`.
+//! The commands for people: `serve`, `setup`, `doctor`, `mock`, `skill` and `update`.
 //!
 //! - `sc-blackbox-mcp` or `sc-blackbox-mcp serve [--live] [--live-actions]` runs the MCP
 //!   server on standard input and output. An MCP client starts it this way.
@@ -10,6 +10,10 @@
 //! - `sc-blackbox-mcp mock` runs the fake game in the foreground, for a client under test.
 //! - `sc-blackbox-mcp skill <folder>` writes the skill for agents, which is inside the
 //!   program, into an agent's skills folder.
+//! - `sc-blackbox-mcp update` puts the newest release in this program's place, and its
+//!   skill where the old skill was ([`crate::update`]). It runs only when it is typed.
+//! - `sc-blackbox-mcp setup --version-check off` switches the daily version check off
+//!   ([`crate::version`]); `on` switches it on again.
 //!
 //! Everything that talks to a person goes through a [`Terminal`], everything that touches
 //! the key store through a [`SecretStore`], and the game's profile is looked for only in
@@ -47,6 +51,11 @@ use crate::{
         status::{count_of_actions, passphrase_error, WHERE_IN_GAME},
         TelemetryModule, SDK_RELEASE,
     },
+    update::{self, Updater},
+    version::{
+        day_of, DailyCheck, RecordFile, Switch, Version, LATEST_URL, RECORD_FILE, VERSION_CHECK_ENV,
+    },
+    web::Fetch,
     BUILD_TARGET, DISCLAIMER, VERSION,
 };
 
@@ -62,7 +71,10 @@ game's file each time it connects, and nothing is stored. Otherwise you paste th
 passphrase, which stays hidden, and it is kept in your system's key store.
 
 The passphrase is never shown and never passes through an assistant. At the end, setup
-says how to start the server so that it may reach your game.";
+says how to start the server so that it may reach your game.
+
+With --version-check off, setup does only this: it switches the daily version check off,
+and asks nothing else. --version-check on switches it on again.";
 
 const DOCTOR_HELP: &str = "\
 Prints one line for each thing the server needs, marked [ok], [info] or [FAIL], with what
@@ -83,6 +95,17 @@ actions and answers OK to each one; nothing happens in any game.
 
 Example:
   sc-blackbox-mcp mock --passphrase test-passphrase";
+
+const UPDATE_HELP: &str = "\
+It asks GitHub for the newest release. If it is newer than this program, it downloads
+the archive for your system and SHA256SUMS, refuses unless the archive's checksum is the
+one in SHA256SUMS, checks that the new program starts, and puts it in this program's
+place. On Windows the old program is first renamed to sc-blackbox-mcp.old.exe, which a
+later start removes. Then it writes the new skill where an unchanged copy of the old one
+is, and says what to do next.
+
+It runs only when you type it: the program never updates itself. A program you built
+from source is left alone, and update tells you the git pull and cargo install steps.";
 
 const SKILL_HELP: &str = "\
 A skill is a folder of instructions that an AI coding assistant reads when a task calls
@@ -121,6 +144,11 @@ window on your screen.
 The game's passphrase is never given to an assistant. Run `sc-blackbox-mcp setup` once:
 it finds the passphrase in the game's own profile, or lets you type it. The environment
 variable SC_BLACKBOX_TELEMETRY_PASSPHRASE is the alternative.
+
+Once a day at most, when an agent starts the server, the program asks
+https://blackbox.development.sc/latest.json which version is newest, and sends nothing
+about you. SC_BLACKBOX_VERSION_CHECK=off or `sc-blackbox-mcp setup --version-check off`
+switches that off. `sc-blackbox-mcp update` installs a newer version.
 
 This project is unofficial and independent. It is neither endorsed nor supported by
 Roberts Space Industries or Cloud Imperium Games.";
@@ -183,6 +211,14 @@ pub enum Command {
         /// StarCitizen). It is only read.
         #[arg(long, value_name = "FOLDER")]
         game_folder: Option<PathBuf>,
+        /// Switch the daily version check off or on, and do nothing else. Off, the
+        /// program asks no site for the newest version.
+        #[arg(
+            long,
+            value_name = "off|on",
+            conflicts_with_all = ["forget", "game_address", "game_folder"]
+        )]
+        version_check: Option<OnOff>,
     },
     /// Check everything the server needs, and say what to fix.
     #[command(after_help = DOCTOR_HELP)]
@@ -220,6 +256,18 @@ pub enum Command {
         #[arg(long)]
         replace: bool,
     },
+    /// Put the newest release in this program's place, after checking its checksum.
+    #[command(after_help = UPDATE_HELP)]
+    Update,
+}
+
+/// A switch's two positions on the command line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum OnOff {
+    /// Switched off.
+    Off,
+    /// Switched on.
+    On,
 }
 
 /// How a command talks to the person at the terminal.
@@ -285,6 +333,14 @@ pub struct Services {
     pub game_places: PlacesFn,
     /// The game's folder the person named with `setup --game-folder`.
     pub game_folder: Option<PathBuf>,
+    /// The way to web addresses: the daily version check and `update`.
+    pub web: Arc<dyn Fetch>,
+    /// The value of the environment variable SC_BLACKBOX_VERSION_CHECK at start.
+    pub version_check_env: Option<String>,
+    /// This program's own file, for `update`.
+    pub program: Result<PathBuf, String>,
+    /// The home folder, where `update` looks for the skill.
+    pub home: Option<PathBuf>,
 }
 
 /// How a try against the game went.
@@ -339,8 +395,30 @@ fn after_a_colon(sentence: &str) -> String {
 fn forget_everything(terminal: &mut dyn Terminal, services: &Services) -> bool {
     let store = services.secrets.as_ref();
     let mut fine = true;
-    let choice = match services.settings.remove() {
+    // What the version check remembers, and the choice to switch it off, go too; the
+    // record first, so that the settings folder is empty when the settings file goes.
+    let earlier = services.settings.load();
+    let version_check_was_off = earlier
+        .as_ref()
+        .is_ok_and(|settings| settings.version_check_off);
+    let record_removed = match RecordFile::beside(&services.settings).remove() {
         Ok(removed) => removed,
+        Err(error) => {
+            terminal.say(&format!(
+                "The record of the daily version check could not be removed: {error}."
+            ));
+            fine = false;
+            false
+        }
+    };
+    let choice = match services.settings.remove() {
+        // A settings file that cannot be read may hold the choice: it counts as one.
+        Ok(removed) => {
+            removed
+                && earlier
+                    .as_ref()
+                    .map_or(true, |settings| settings.passphrase_from_game)
+        }
         Err(error) => {
             terminal.say(&format!(
                 "The choice to read the game's profile could not be removed: {error}."
@@ -363,9 +441,14 @@ fn forget_everything(terminal: &mut dyn Terminal, services: &Services) -> bool {
             store.name()
         )),
         (Ok(false), false) => {
-            if fine {
+            if fine && !record_removed && !version_check_was_off {
                 terminal.say(&format!(
                     "No passphrase was stored in {}, and the game's profile was not chosen. Nothing to remove.",
+                    store.name()
+                ));
+            } else if fine {
+                terminal.say(&format!(
+                    "No passphrase was stored in {}, and the game's profile was not chosen.",
                     store.name()
                 ));
             }
@@ -378,7 +461,61 @@ fn forget_everything(terminal: &mut dyn Terminal, services: &Services) -> bool {
             fine = false;
         }
     }
+    if record_removed {
+        terminal.say(&format!(
+            "What the daily version check found ({RECORD_FILE}) was removed."
+        ));
+    }
+    if version_check_was_off && fine {
+        terminal.say("The choice to switch the daily version check off was removed with the rest. `sc-blackbox-mcp setup --version-check off` switches it off again.");
+    }
     fine
+}
+
+/// `sc-blackbox-mcp setup --version-check off|on`: keeps the choice, and nothing else.
+pub fn set_version_check(terminal: &mut dyn Terminal, services: &Services, switch: OnOff) -> bool {
+    let earlier = match services.settings.load() {
+        Ok(settings) => settings,
+        Err(error) => {
+            terminal.say(&format!("The choice could not be kept: {error}"));
+            return false;
+        }
+    };
+    let chosen = Settings {
+        version_check_off: switch == OnOff::Off,
+        ..earlier
+    };
+    if let Err(error) = services.settings.save(&chosen) {
+        terminal.say(&format!("The choice could not be kept: {error}."));
+        terminal.say("  Next: run `sc-blackbox-mcp setup --forget`, then this command again.");
+        return false;
+    }
+    match switch {
+        OnOff::Off => {
+            let record = RecordFile::beside(&services.settings);
+            let removed = record.remove().is_ok_and(|removed| removed);
+            terminal.say(&format!(
+                "The daily version check is off: the program asks no site for the newest version. The choice is kept in {}.",
+                services.settings.describe()
+            ));
+            if removed {
+                terminal.say("  What earlier checks found was removed.");
+            }
+            terminal.say("  To switch it on again: sc-blackbox-mcp setup --version-check on");
+        }
+        OnOff::On => {
+            terminal.say(&format!(
+                "The daily version check is on. Once a day at most, when your agent starts the server, the program asks {LATEST_URL} which version is newest. It sends nothing about you or your game."
+            ));
+            if crate::version::environment_says_off(services.version_check_env.as_deref()) {
+                terminal.say(&format!(
+                    "  Note: the environment variable {VERSION_CHECK_ENV} is set to switch it off here. Where it is set, the check stays off."
+                ));
+            }
+            terminal.say("  To switch it off: sc-blackbox-mcp setup --version-check off");
+        }
+    }
+    true
 }
 
 /// How the test against the game went, for the steps that follow it.
@@ -493,7 +630,7 @@ async fn offer_the_games_own(
             .map(|settings| settings.passphrase_from_game)
             .unwrap_or(true);
         if chosen_earlier {
-            if let Err(error) = services.settings.save(&Settings::default()) {
+            if let Err(error) = services.settings.save(&kept_without_profile(services)) {
                 terminal.say(&format!(
                     "  The earlier choice to read the game's profile could not be taken back: {error}."
                 ));
@@ -511,6 +648,7 @@ async fn offer_the_games_own(
     let chosen = Settings {
         passphrase_from_game: true,
         game_folder: Some(found.folder.clone()),
+        ..kept_without_profile(services)
     };
     if let Err(error) = services.settings.save(&chosen) {
         terminal.say(&format!("  That choice could not be kept: {error}."));
@@ -578,6 +716,16 @@ async fn offer_the_games_own(
             Decision::Type
         }
     }
+}
+
+/// The settings as they are, without the choice about the game's profile. Settings that
+/// cannot be read keep nothing.
+fn kept_without_profile(services: &Services) -> Settings {
+    services
+        .settings
+        .load()
+        .map(|settings| settings.without_profile())
+        .unwrap_or_default()
 }
 
 /// `sc-blackbox-mcp setup`: gives the server the game's passphrase, one step at a time.
@@ -725,7 +873,7 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
     // The game's profile comes before the key store, so a choice for it would hide what
     // was typed: the choice ends here.
     if profile_chosen || !settings_readable {
-        if let Err(error) = services.settings.save(&Settings::default()) {
+        if let Err(error) = services.settings.save(&kept_without_profile(services)) {
             terminal.say(&format!(
                 "  The earlier choice to read the game's profile could not be taken back: {error}."
             ));
@@ -1066,6 +1214,9 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
         }
     }
 
+    // 5. The version: what the last daily check found. Doctor asks no site itself.
+    say_version(terminal, services);
+
     // The last line: what works, and the one thing to do next.
     terminal.say("");
     const WITH_LIVE: &str = "start the server with --live in your MCP client's configuration (`sc-blackbox-mcp serve --live`)";
@@ -1105,6 +1256,54 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
         }
     }
     fake_game.is_ok() && !matches!(asked, GameAnswer::NoPerson)
+}
+
+/// The line of `doctor` about the version and the daily check.
+fn say_version(terminal: &mut dyn Terminal, services: &Services) {
+    let current = Version::this_program();
+    match Switch::read(services.version_check_env.as_deref(), &services.settings) {
+        Switch::OffByEnvironment => terminal.say(&format!(
+            "[info] Version check: off, because the environment variable {VERSION_CHECK_ENV} switches it off. No site is asked."
+        )),
+        Switch::OffBySetup => terminal.say(
+            "[info] Version check: off, by `sc-blackbox-mcp setup --version-check off`. No site is asked.",
+        ),
+        Switch::SettingsUnreadable => terminal.say(
+            "[info] Version check: off for now, because the settings file cannot be read (see [FAIL] above).",
+        ),
+        Switch::On => {
+            let record = RecordFile::beside(&services.settings).load();
+            match (&record.newest, record.last_answer) {
+                (Some(newest), Some(at)) if *newest > current => {
+                    terminal.say(&format!(
+                        "[info] Version: {newest} is out, and you have {current} (the daily check of {}).",
+                        day_of(at)
+                    ));
+                    terminal.say("       Next: run `sc-blackbox-mcp update`.");
+                }
+                (Some(_), Some(at)) => terminal.say(&format!(
+                    "[ok]   Version: {current} is the newest (the daily check of {}).",
+                    day_of(at)
+                )),
+                _ => terminal.say(&format!(
+                    "[info] Version check: on. Once a day at most, when your agent starts the server, it asks {LATEST_URL} for the newest version. No answer yet."
+                )),
+            }
+        }
+    }
+}
+
+/// The line for `--version` when the last daily check found a newer version.
+pub fn newer_version_line(services: &Services) -> Option<String> {
+    let switch = Switch::read(services.version_check_env.as_deref(), &services.settings);
+    if !switch.is_on() {
+        return None;
+    }
+    let current = Version::this_program();
+    let record = RecordFile::beside(&services.settings).load();
+    record
+        .newer_than(&current)
+        .map(|newest| crate::version::notice_for_person(newest, &current))
 }
 
 /// Starts the SDK's mock, connects with the SDK's client and reads three frames.
@@ -1371,9 +1570,24 @@ pub fn build_server(
 /// `sc-blackbox-mcp serve`: runs the MCP server on standard input and output until the
 /// client goes away.
 pub async fn serve(args: ServeArgs, services: Services) -> Result<(), String> {
+    let check = DailyCheck {
+        fetch: services.web.clone(),
+        settings: services.settings.clone(),
+        record: RecordFile::beside(&services.settings),
+        environment: services.version_check_env.clone(),
+    };
+    let program = services.program.clone();
     let (server, telemetry, env) = build_server(&args, services)?;
     install_panic_hook(env.redactor.clone());
     init_logging(env.redactor.clone());
+    // What an update on Windows had to leave beside the program while it ran.
+    if cfg!(windows) {
+        if let Ok(program) = &program {
+            update::remove_left_over(program);
+        }
+    }
+    // Once a day at most, in a thread of its own: the server does not wait for it.
+    check.start(server.notice());
     tracing::info!(
         version = VERSION,
         live = env.live,
@@ -1497,9 +1711,14 @@ pub async fn run(cli: Cli, mut services: Services) -> u8 {
         None => exit_code(serve(cli.serve, services).await),
         Some(Command::Serve(args)) => exit_code(serve(args, services).await),
         Some(Command::Setup {
+            version_check: Some(switch),
+            ..
+        }) => u8::from(!set_version_check(&mut terminal, &services, switch)),
+        Some(Command::Setup {
             forget,
             game_address,
             game_folder,
+            version_check: None,
         }) => {
             if let Some(address) = game_address {
                 match parse_address(&address) {
@@ -1542,6 +1761,18 @@ pub async fn run(cli: Cli, mut services: Services) -> u8 {
         }
         Some(Command::Skill { folder, replace }) => {
             u8::from(!skill(&mut terminal, &folder, replace))
+        }
+        Some(Command::Update) => {
+            let updater = Updater {
+                fetch: services.web.clone(),
+                program: services.program.clone(),
+                current: Version::this_program(),
+                target: BUILD_TARGET.to_owned(),
+                home: services.home.clone(),
+                run: Arc::new(update::run_program),
+                aside_first: cfg!(windows),
+            };
+            u8::from(!update::update(&mut terminal, &updater))
         }
     }
 }

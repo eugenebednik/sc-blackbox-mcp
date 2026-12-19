@@ -8,6 +8,10 @@
 //! A tool never fails at the protocol level for something the caller can fix. It answers
 //! with `isError` set and a JSON text `{"error": what happened, "next": what to do}`, so
 //! that the model reads the reason.
+//!
+//! When the daily version check knows of a newer version ([`crate::version`]), the first
+//! tool answer after that carries one more text block with the line for the person. It
+//! comes once in a session, and the answer's own block stays as it is.
 
 use std::{collections::HashMap, panic::AssertUnwindSafe, sync::Arc};
 
@@ -30,6 +34,7 @@ use crate::{
     generic,
     redact::Redactor,
     tool::{clip, Reply, ToolDef, ToolError},
+    version::Notice,
     SERVER_NAME, VERSION,
 };
 
@@ -40,6 +45,7 @@ pub struct BlackboxServer {
     by_name: Arc<HashMap<String, usize>>,
     instructions: Arc<str>,
     redactor: Redactor,
+    notice: Arc<Notice>,
 }
 
 /// The answer of one tool call: the text and whether it reports a failure.
@@ -69,7 +75,13 @@ impl BlackboxServer {
             by_name: Arc::new(by_name),
             instructions: generic::instructions().into(),
             redactor,
+            notice: Arc::new(Notice::default()),
         }
+    }
+
+    /// The notice of a newer version, said with the next tool answer, once a session.
+    pub fn notice(&self) -> Arc<Notice> {
+        self.notice.clone()
     }
 
     /// Every tool, in the order clients see them.
@@ -258,7 +270,10 @@ impl ServerHandler for BlackboxServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let answer = self.call(&request.name, request.arguments).await;
-        let content = vec![ContentBlock::text(answer.text)];
+        let mut content = vec![ContentBlock::text(answer.text)];
+        if let Some(line) = self.notice.take() {
+            content.push(ContentBlock::text(line));
+        }
         let result = if answer.is_error {
             CallToolResult::error(content)
         } else {
