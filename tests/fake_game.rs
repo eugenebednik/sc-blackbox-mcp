@@ -328,8 +328,27 @@ async fn samples_events_and_the_contract_follow_the_stream() {
         .await;
     assert!(too_long["error"].as_str().unwrap().contains("10000"));
 
-    // The events, in order, each once.
-    let events = client.ok("telemetry_events", json!({})).await;
+    // The events, in order, each once. The log reads the SDK's channels, which keep only the
+    // newest value, so on a busy machine the first turns of the flight can pass unseen:
+    // wait for an event while the flight plays, for at most 3 seconds.
+    let is_game_event = |event: &Value| {
+        event["type"]
+            .as_str()
+            .is_some_and(|kind| kind.starts_with("GAME_EVENT_TYPE_"))
+    };
+    let mut events = client.ok("telemetry_events", json!({})).await;
+    for _ in 0..150 {
+        if events["events"]
+            .as_array()
+            .expect("events")
+            .iter()
+            .any(is_game_event)
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        events = client.ok("telemetry_events", json!({})).await;
+    }
     let list = events["events"].as_array().expect("events");
     let kinds: Vec<String> = list
         .iter()
