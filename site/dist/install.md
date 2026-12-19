@@ -182,9 +182,9 @@ If the person asked for the build from source, go to 3b and ask its question ins
 
 ### 3a. The ready-made program
 
-No release existed when this page was written. So the download lines were not tried; the
-check and the unpacking were tried on a Mac with a stand-in archive of the same layout.
-Nothing here was tried on Windows or Linux.
+With release 0.1.0, these steps were followed as written on a Mac with Apple silicon, by
+an agent installing the program for a person, and they worked. Nothing here was tried on
+Windows or Linux by a person; the tests run on both with every change.
 
 | System | `FILE` |
 |---|---|
