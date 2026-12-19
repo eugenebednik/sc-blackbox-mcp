@@ -5,6 +5,7 @@
 [![Downloads](https://img.shields.io/github/downloads/eugenebednik/sc-blackbox-mcp/total)](https://github.com/eugenebednik/sc-blackbox-mcp/releases)
 [![Coverage](https://img.shields.io/endpoint?url=https://blackbox.development.sc/badges/coverage.json)](docs/development.md#coverage)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/eugenebednik/sc-blackbox-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/eugenebednik/sc-blackbox-mcp)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18380/badge)](https://www.bestpractices.dev/projects/18380)
 [![Licence](https://img.shields.io/github/license/eugenebednik/sc-blackbox-mcp)](LICENSING.md)
 [![Rust 1.89 or newer](https://img.shields.io/badge/Rust-1.89%20or%20newer-informational)](Cargo.toml)
 [![Stars](https://img.shields.io/github/stars/eugenebednik/sc-blackbox-mcp)](https://github.com/eugenebednik/sc-blackbox-mcp/stargazers)
