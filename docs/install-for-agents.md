@@ -100,10 +100,10 @@ they are talking to. Find its page:
 sc-blackbox-mcp --version
 ```
 
-When it is there, it prints its name and version:
+When it is there, it prints its name and version, with the number in place of `VERSION`:
 
 ```
-sc-blackbox-mcp 0.3.0
+sc-blackbox-mcp VERSION
 ```
 
 Then skip step 3. If it prints a second line, `SC Blackbox ... is out (you have ...)`, a
@@ -283,7 +283,7 @@ Then go on with the check below, with their path.
 ```
 
 ```
-sc-blackbox-mcp 0.3.0
+sc-blackbox-mcp VERSION
 ```
 
 From here on, `PROGRAM` stands for the program's full path. Use it wherever a line below

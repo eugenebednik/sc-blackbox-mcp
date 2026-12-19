@@ -10,7 +10,9 @@
 //! file appears beside them, because then two files would say different things one day.
 //!
 //! The packaging for agents that install plugins is checked here too: each manifest names
-//! this version, and no entry it brings switches the real game on. So is the oldest Rust
+//! this version, which one command writes into them, and no entry it brings switches the real
+//! game on. The pages show `VERSION` where the program prints its version, so that no release
+//! has to change them. So is the oldest Rust
 //! that the documents and the badge in `README.md` name: it is the `rust-version` of
 //! `Cargo.toml`. The Gemini CLI
 //! extension's context file, `gemini-extension.md`, is no instruction file for this
@@ -55,11 +57,13 @@ fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+fn path(file: &str) -> PathBuf {
+    file.split('/')
+        .fold(repository(), |path, part| path.join(part))
+}
+
 fn read(file: &str) -> String {
-    let path = file
-        .split('/')
-        .fold(repository(), |path, part| path.join(part));
-    fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {file}: {error}"))
+    fs::read_to_string(path(file)).unwrap_or_else(|error| panic!("cannot read {file}: {error}"))
 }
 
 fn json(file: &str) -> Value {
@@ -182,10 +186,48 @@ fn llms_txt_links_every_guide_and_every_agent_page() {
     }
 }
 
+/// The command that writes the version of `Cargo.toml` into every other file that names it.
+/// Every failure about the version names it.
+const WRITE_THE_VERSION: &str = "cargo test --test agent_files -- --ignored write_the_version";
+
+/// The files besides `Cargo.toml` and `Cargo.lock` that name the version, each with the start
+/// of its one line that does: the manifests' field `version`, and the skill's
+/// `metadata.version`. The program has to name it there: each agent reads only its own file.
+fn version_lines() -> Vec<(&'static str, &'static str)> {
+    let mut lines: Vec<(&'static str, &'static str)> = MANIFESTS
+        .iter()
+        .map(|file| (*file, "  \"version\": \""))
+        .collect();
+    lines.push(("skills/sc-blackbox/SKILL.md", "  version: \""));
+    lines
+}
+
+/// The text with `version` as the quoted number of its one line that starts with `start`, or
+/// `None` when not exactly one line starts so.
+fn with_version(text: &str, start: &str, version: &str) -> Option<String> {
+    let mut found = 0;
+    let written: String = text
+        .split_inclusive('\n')
+        .map(|line| {
+            match line
+                .strip_prefix(start)
+                .and_then(|rest| rest.split_once('"'))
+            {
+                Some((_, after)) => {
+                    found += 1;
+                    format!("{start}{version}\"{after}")
+                }
+                None => line.to_owned(),
+            }
+        })
+        .collect();
+    (found == 1).then_some(written)
+}
+
 #[test]
 fn every_manifest_names_this_version_and_this_plugin() {
     // After a new version in Cargo.toml, every file that still has the old one is named
-    // in one run.
+    // in one run, with the command that writes the new one into all of them.
     let version = env!("CARGO_PKG_VERSION");
     let mut old: Vec<String> = Vec::new();
     for file in MANIFESTS {
@@ -195,12 +237,19 @@ fn every_manifest_names_this_version_and_this_plugin() {
             old.push(format!("{file}: \"version\" is {}", manifest["version"]));
         }
     }
-    if !read("skills/sc-blackbox/SKILL.md").contains(&format!("  version: \"{version}\"")) {
-        old.push("skills/sc-blackbox/SKILL.md: metadata.version in the front matter".to_owned());
+    for (file, start) in version_lines() {
+        let text = read(file);
+        match with_version(&text, start, version) {
+            None => panic!("{file}: no single line starts with {start:?}, so the version cannot be written there"),
+            Some(written) if written != text && file.ends_with(".md") => {
+                old.push(format!("{file}: metadata.version in the front matter"));
+            }
+            Some(_) => {}
+        }
     }
     assert!(
         old.is_empty(),
-        "Cargo.toml has version {version}. Set it in these files too:\n  {}\n",
+        "Cargo.toml has version {version}. These files name another:\n  {}\nWrite it into them with:\n  {WRITE_THE_VERSION}\n",
         old.join("\n  ")
     );
     let marketplace = json(".claude-plugin/marketplace.json");
@@ -208,12 +257,31 @@ fn every_manifest_names_this_version_and_this_plugin() {
     assert_eq!(marketplace["plugins"][0]["source"], "./");
 }
 
+/// Writes the version of `Cargo.toml` into every other file that names it. It is ignored in a
+/// normal test run: after setting a new version in `Cargo.toml`, start it by name, with
+/// [`WRITE_THE_VERSION`]. Cargo writes the version into `Cargo.lock` on the way.
 #[test]
-fn the_install_pages_show_this_version_in_the_output_they_show() {
-    // The output that a page tells the reader to expect: `sc-blackbox-mcp 0.3.0` alone on its
-    // line, or followed by ` for` and the system. Sentences that say what was tried with an
-    // older release are not output, and keep their version.
+#[ignore = "writes into the manifests and the skill: run it by name after a new version in Cargo.toml"]
+fn write_the_version() {
     let version = env!("CARGO_PKG_VERSION");
+    for (file, start) in version_lines() {
+        let text = read(file);
+        let written = with_version(&text, start, version)
+            .unwrap_or_else(|| panic!("{file}: no single line starts with {start:?}"));
+        if written != text {
+            fs::write(path(file), written)
+                .unwrap_or_else(|error| panic!("cannot write {file}: {error}"));
+            println!("wrote {version} into {file}");
+        }
+    }
+}
+
+#[test]
+fn the_install_pages_show_the_word_version_in_the_output_they_show() {
+    // The output that a page tells the reader to expect is `sc-blackbox-mcp VERSION`, alone on
+    // its line or followed by ` for` and the system. A number there would be wrong after the
+    // next release. Sentences that say what was tried with a release are not output, and keep
+    // their number.
     let mut files = vec![
         "docs/install.md".to_owned(),
         "docs/install-for-agents.md".to_owned(),
@@ -227,7 +295,7 @@ fn the_install_pages_show_this_version_in_the_output_they_show() {
             files.push(format!("docs/agents/{name}"));
         }
     }
-    let mut old = Vec::new();
+    let mut numbered = Vec::new();
     for file in &files {
         for (index, line) in read(file).lines().enumerate() {
             let Some(rest) = line.trim().strip_prefix("sc-blackbox-mcp ") else {
@@ -239,15 +307,15 @@ fn the_install_pages_show_this_version_in_the_output_they_show() {
                     .split('.')
                     .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()));
             let is_output = rest == shown || rest.starts_with(&format!("{shown} for "));
-            if is_a_version && is_output && shown != version {
-                old.push(format!("{file}, line {}: {}", index + 1, line.trim()));
+            if is_a_version && is_output {
+                numbered.push(format!("{file}, line {}: {}", index + 1, line.trim()));
             }
         }
     }
     assert!(
-        old.is_empty(),
-        "Cargo.toml has version {version}. These lines show the output of another:\n  {}\n",
-        old.join("\n  ")
+        numbered.is_empty(),
+        "These lines show a version number as output. Write VERSION in its place, so that they stay true after the next release:\n  {}\n",
+        numbered.join("\n  ")
     );
 }
 

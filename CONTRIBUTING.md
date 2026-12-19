@@ -572,12 +572,20 @@ switched on by hand, and are written here so that they stay on.
 Only the maintainer makes a release. Release 0.1.0 was made with these steps on 18 December
 2026, Pacific time.
 
-1. With a pull request, set the new version in `Cargo.toml`, and run `cargo test`. It
-   writes the version into `Cargo.lock`, and it fails for each other file that still has
-   the old version, naming the file: the plugin files, the skill, and the output that the
-   install pages show. Set it there too. In
-   the same pull request, move what [CHANGELOG.md](CHANGELOG.md) has under `Unreleased`
-   into a new part `## [0.2.0] - YYYY-MM-DD`, with the version and the day of the release,
+1. With a pull request, set the new version in `Cargo.toml`, the one place where it is
+   kept. Then write it into the files that each agent reads for itself (the plugin files,
+   the Gemini extension's file and the skill), build the site again, and run the tests:
+
+   ```
+   cargo test --test agent_files -- --ignored write_the_version
+   node site/build.mjs
+   cargo test
+   ```
+
+   Cargo writes the version into `Cargo.lock` on the way. The pages need no change: where
+   they show what the program prints, they show `VERSION`. If a file was missed, `cargo
+   test` names it. In the same pull request, move what [CHANGELOG.md](CHANGELOG.md) has
+   under `Unreleased` into a new part `## [0.2.0] - YYYY-MM-DD`, with the version and the day of the release,
    and add its link at the foot of the file.
 2. When it is merged, put a tag with a message on that commit of `main`, and push the tag.
    The tag is `v` and the version. Its message becomes the text of the release, so write it

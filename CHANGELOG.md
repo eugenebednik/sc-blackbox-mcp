@@ -10,9 +10,12 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The install pages and the pages for each agent show `sc-blackbox-mcp 0.3.0` where they
-  show what the program prints; they still showed 0.1.0. A test now fails when that output
-  names another version than `Cargo.toml`.
+- The install pages and the pages for each agent show `sc-blackbox-mcp VERSION` where they
+  show what the program prints, so that no release has to change them; they still showed
+  0.1.0. A test fails when such output shows a number.
+- The version is set in `Cargo.toml` alone. One command writes it into the plugin files, the
+  Gemini extension's file and the skill, which each agent reads for itself, and a test names
+  any of them that still has the old one: [CONTRIBUTING.md](CONTRIBUTING.md#how-a-release-is-made).
 - The plugin's section in [docs/agents/claude-code.md](docs/agents/claude-code.md) says what
   happened when its lines were run against the public repository: the plugin installs and
   its server connects. It said the lines had never been run.
