@@ -47,8 +47,11 @@ runs itself                              Star Citizen on your PC
 
 gRPC is the protocol the game's telemetry service speaks. The program opens connections only
 to these two, and, to find out why a connection fails, to another port of this computer
-without the passphrase. It makes no web requests: it has no account, no statistics and no
-check for updates.
+without the passphrase. It has no account and no statistics. Its web requests are two, both
+through the system's own curl: once a day at most, the daily version check asks
+`https://blackbox.development.sc/latest.json` which version is newest, and sends nothing
+about the person; and `sc-blackbox-mcp update`, only when it is typed, downloads the newest
+release from GitHub.
 
 ## The parts
 
@@ -59,7 +62,7 @@ the game's profile is.
 
 | Part | Files | What it does |
 |---|---|---|
-| Commands | `src/cli.rs` | The command line: `serve` (the default), `setup`, `doctor`, `mock` and `skill`. Everything that talks to a person goes through a terminal that tests can replace. |
+| Commands | `src/cli.rs` | The command line: `serve` (the default), `setup`, `doctor`, `mock`, `skill` and `update`. Everything that talks to a person goes through a terminal that tests can replace. |
 | Server | `src/server.rs` | The MCP server over standard input and output. It offers tools and nothing else. Every answer passes the redactor before it leaves. |
 | Tools | `src/tool.rs` | What a tool is: a name, a description, the schema of its arguments and a handler. It checks the arguments before the handler sees them. |
 | APIs | `src/api.rs` | One module for each API of CIG's SDK, and the registry that holds them. Telemetry is the only API today. A new one is one more module. |
@@ -71,6 +74,9 @@ the game's profile is.
 | Redactor | `src/redact.rs` | Removes every passphrase the process knows from every answer and every log line. |
 | Confirmation window | `src/confirm.rs` | The window on the person's screen that asks about one action. |
 | Skill | `src/skill.rs` | The skill for agents, put into the program by the build, and the code that writes it into a folder. |
+| Version check | `src/version.rs` | Once a day at most, at the start of the server and in a thread of its own, asks the project's site for the newest version and keeps the answer in `version-check.json`. When a newer one is out, the next tool answer carries one more line for the agent, once in a session. Off with `SC_BLACKBOX_VERSION_CHECK=off` or `setup --version-check off`. |
+| Update | `src/update.rs` | `sc-blackbox-mcp update`: the newest release's archive for this system, checked against its `SHA256SUMS`, unpacked, tried, and put in the program's place (on Windows by renaming the running program first); then the skill. |
+| Web | `src/web.rs` | The one way to a web address: the system's curl at its fixed place, https only. Tests put a stand-in in its place. |
 | Build script | `build.rs` | Compiles CIG's schema files with `protoc` into a description of the API, and puts it, the guides and the skill into the program. |
 
 CIG's SDK comes in as four Rust crates from CIG's repository, all pinned to one release tag

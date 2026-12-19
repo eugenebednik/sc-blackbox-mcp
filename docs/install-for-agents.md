@@ -106,7 +106,9 @@ When it is there, it prints its name and version:
 sc-blackbox-mcp 0.1.0
 ```
 
-Then skip step 3.
+Then skip step 3. If it prints a second line, `SC Blackbox ... is out (you have ...)`, a
+newer version is out: tell the person, and with their yes run `sc-blackbox-mcp update`,
+which replaces the program after checking its checksum.
 
 When the shell does not find it, it says so, for example
 `zsh:1: command not found: sc-blackbox-mcp`. Then look where these steps put it: the same
@@ -366,7 +368,9 @@ Say these four things, in plain words:
    `cargo uninstall --root "$HOME/.local" sc-blackbox-mcp`, which answers `Removing` and the
    program's path, and then the clone is deleted. cargo's two files stay, as empty lists:
    they may be deleted too when nothing else was installed into `.local` with cargo.
-3. **What it can reach.** Only the fake game. To use their real game, they run
+3. **What it can reach.** Only the fake game, and once a day at most the project's own
+   site, to see whether a new version is out; that request sends nothing about them, and
+   `PROGRAM setup --version-check off` switches it off. To use their real game, they run
    `PROGRAM setup` once themselves, in a terminal of their own, and add `--live` to the
    entry. `docs/live-mode.md` in the repository says how, and what it means:
    <https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/live-mode.md>.

@@ -11,14 +11,17 @@ To suggest something, open an issue of the kind "Feature or new API" at
 
 ## What the project means to do
 
-**Tell you when a new version is out.** This is planned for the next release:
+**Tell you when a new version is out.** This is built for the next release (the part
+"Unreleased" of [CHANGELOG.md](CHANGELOG.md)):
 
 - A check for a new version, once a day at most. It asks the project's site,
   blackbox.development.sc, for one small file, `latest.json`, and sends nothing about you.
-  It is on by default, and one switch turns it off.
-- When a newer version exists, the program says so through your agent.
-- A command, `sc-blackbox-mcp update`, which updates the program. It runs only when you
-  type it.
+  It is on by default. `sc-blackbox-mcp setup --version-check off`, or the environment
+  variable `SC_BLACKBOX_VERSION_CHECK=off`, turns it off.
+- When a newer version exists, the program says so through your agent, and in
+  `--version` and `doctor`.
+- A command, `sc-blackbox-mcp update`, which updates the program and the skill. It runs
+  only when you type it, or your agent does after your yes.
 
 **Keep up with CIG's SDK.** Each Monday a check compares CIG's newest SDK release with the
 one this project is built on, and opens an issue when CIG's is newer. The project then moves
@@ -58,7 +61,7 @@ These follow from CIG's licence for the SDK, from what the documents already pro
 from the maintainers' decisions.
 
 - **No account and no statistics.** The program will not get telemetry of its own, a
-  login, or anything else that sends data about you. The planned check for a new version
+  login, or anything else that sends data about you. The daily check for a new version
   sends nothing about you either.
 - **No silent and no forced updates.** The program will not replace itself unless you type
   `sc-blackbox-mcp update`, and it will not stop working to make you update.
