@@ -34,13 +34,17 @@ sha256() {
   fi
 }
 
+# On a computer of your own the second build goes into a new temporary folder, which is
+# removed when the two builds are the same: it holds a copy, the crates and a Rust.
 if [ -n "${RUNNER_TEMP:-}" ]; then
   base="$RUNNER_TEMP"
   if command -v cygpath >/dev/null 2>&1; then base="$(cygpath -u "$base")"; fi
   base="$base/second-build"
   mkdir -p "$base"
+  temporary=false
 else
   base="$(mktemp -d)"
+  temporary=true
 fi
 other="$base/elsewhere/another-copy"
 mkdir -p "$other"
@@ -72,6 +76,7 @@ echo "Second build: $two  $second" >&2
 
 if [ "$one" = "$two" ]; then
   echo "The two builds of $system are the same, byte for byte."
+  if [ "$temporary" = true ]; then rm -rf "$base"; fi
   exit 0
 fi
 
@@ -81,5 +86,8 @@ echo "Bytes that differ: $(cmp -l "$first" "$second" 2>/dev/null | wc -l | tr -d
 if command -v strings >/dev/null 2>&1; then
   echo "Text that differs (first lines):" >&2
   diff <(strings -a "$first") <(strings -a "$second") | head -n 40 >&2 || true
+fi
+if [ "$temporary" = true ]; then
+  echo "The second build is kept in $other. Delete $base when you are done with it." >&2
 fi
 exit 1
