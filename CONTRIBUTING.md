@@ -218,6 +218,12 @@ Windows runs of `rust` are left out, to save time.
 When a job fails, open it on the pull request's page. The last lines say what is wrong and
 what to do.
 
+A pull request that changes the Rust code or the fuzz targets also runs the workflow
+`fuzz`, which fuzzes the change for five minutes: see [Fuzz testing](#fuzz-testing). It is
+not part of `ci`, so it does not decide whether the pull request can be merged. When it
+fails, open it: the last lines say what crashed, or what did not build. Say in the pull
+request what you found out.
+
 Two more workflows run by themselves.
 
 `scorecard` runs OpenSSF Scorecard on every push to `main` and each Monday. Scorecard is an
@@ -246,14 +252,122 @@ lists (for npm: `scripts/ci/check-npm-licences.mjs`). The server makes no web re
 something that either check refuses.
 
 You do not need to send updates of dependencies. They arrive by themselves on the first day
-of each month, as one pull request each for the Rust crates, the GitHub Actions and the npm
-packages of the examples.
+of each month, as one pull request each for the Rust crates, the GitHub Actions, the npm
+packages of the examples and the image that the fuzz targets are built in.
 
 **These workflows have not run yet.** They were written before the repository was on
 GitHub. Their files were checked with actionlint, a checker for workflow files, and their
 scripts were run on a Mac. No job has run on GitHub, and the Rust code has never been
 compiled on Windows or Linux. So the first runs may fail for reasons that have nothing to
 do with your change. If that happens to you, say so in the pull request.
+
+## Fuzz testing
+
+A fuzz target is a small program that feeds made-up input to one part of the code, many
+thousands of times a second. It changes the input a little at a time to reach more of the
+code, and it fails when the code panics or breaks a rule that the target checks. The
+targets are in `fuzz/fuzz_targets/`:
+
+| Target | The code | What it checks |
+|---|---|---|
+| `redact` | `src/redact.rs` | Once a passphrase is registered, no text that the redactor lets out holds it: not as it is, not escaped once or twice the ways JSON and Rust escape text, and not the part of it that a cut left. The passphrases are what the game accepts: 1 to 128 printable ASCII characters. |
+| `game_profile` | `passphrase_row` in `src/game_profile.rs` | Reading any file as the game's profile never panics, and a passphrase it finds comes from a row that is in the file. |
+| `game_address` | `parse_address` in `src/env.rs` | Reading any text as a telemetry address never panics, and an address it accepts is written again as the same host and port, and nothing else. |
+
+A target calls only this project's code, never CIG's SDK. Keep it so when you add one:
+what a fuzzer finds is attached to the run on GitHub, where everybody can read it, and a
+weakness of the SDK is never made public here (rule 6 above).
+
+The workflow `fuzz` runs the targets with
+[ClusterFuzzLite](https://google.github.io/clusterfuzzlite/): for five minutes on a pull
+request that changes the Rust code or the fuzz targets, and for 30 minutes on `main` each
+Tuesday. The inputs that reached new code are kept, and later runs start from them. When a
+run finds a crash, the job fails and its last lines show the panic. The input that caused
+it is attached to the run: on the run's page, under **Artifacts**, the one named
+`crashes-` and the target's name. The weekly run and the monthly clean-up of the kept
+inputs were not tried when this was written: GitHub starts them only from `main`.
+
+### Run the targets on your computer
+
+These steps build and run the targets with Docker, in the image that CI uses. That image
+brings the nightly Rust and the tool cargo-fuzz that fuzzing needs. Run them at the top of
+the repository.
+
+1. Build the image. The first time, Docker downloads OSS-Fuzz's image for Rust, about
+   4 GB.
+
+   ```
+   docker build --platform linux/amd64 -t sc-blackbox-mcp-fuzz -f .clusterfuzzlite/Dockerfile .
+   ```
+
+   It worked if one of the last lines is:
+
+   ```
+   #10 naming to docker.io/library/sc-blackbox-mcp-fuzz:latest done
+   ```
+
+2. Build the targets into the folder `target/fuzz-out`. This runs
+   `.clusterfuzzlite/build.sh`, as CI does.
+
+   ```
+   docker run --rm --platform linux/amd64 -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=rust -v "$PWD/target/fuzz-out:/out" sc-blackbox-mcp-fuzz compile
+   ```
+
+   It prints many lines. It worked if the last one copies the last target:
+
+   ```
+   + cp fuzz/target/x86_64-unknown-linux-gnu/release/redact /out/
+   ```
+
+3. Run one target for a minute. Put the target's name in place of `redact`.
+
+   ```
+   docker run --rm --platform linux/amd64 -v "$PWD/target/fuzz-out:/out" -w /out sc-blackbox-mcp-fuzz /out/redact -max_total_time=60
+   ```
+
+   It worked if the last line says how many inputs it tried:
+
+   ```
+   Done 118391 runs in 61 second(s)
+   ```
+
+   When it finds a crash, it stops early and prints the panic. It saves the input in
+   `target/fuzz-out`, in a file whose name starts with `crash-`.
+
+4. To try one input again, for example one that a run on GitHub attached, put the file in
+   `target/fuzz-out` and give its name after the target. An artifact `crashes-redact`
+   holds inputs for the target `redact`.
+
+   ```
+   docker run --rm --platform linux/amd64 -v "$PWD/target/fuzz-out:/out" -w /out sc-blackbox-mcp-fuzz /out/redact /out/crash-file
+   ```
+
+   When the input no longer crashes, the last lines are:
+
+   ```
+   Executed /out/crash-file in 56 ms
+   ***
+   *** NOTE: fuzzing was not performed, you have only
+   ***       executed the target code on a fixed set of inputs.
+   ***
+   ```
+
+   When it still crashes, the panic is printed above them.
+
+On a Mac with Apple silicon, Docker runs the image's programs for Intel processors through
+emulation. There, step 2 took about 13 minutes, and the targets run several times slower
+than on GitHub. These steps were run on such a Mac on 2026-12-18. They were not run on
+Linux or Windows.
+
+With nightly Rust and cargo-fuzz on your computer, the same works without Docker:
+
+```
+cargo install cargo-fuzz
+cp Cargo.lock fuzz/Cargo.lock
+cargo +nightly fuzz run redact -- -max_total_time=60
+```
+
+That way was not tried: the Mac these steps were written on has no nightly Rust.
 
 ## How a change gets in
 
