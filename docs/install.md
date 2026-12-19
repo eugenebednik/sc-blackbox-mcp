@@ -104,10 +104,10 @@ These steps were written on a Mac and were not tried on Windows.
    ```
 
    ```
-   sc-blackbox-mcp 0.3.0
+   sc-blackbox-mcp VERSION
    ```
 
-   The number is that of the release you downloaded.
+   In place of `VERSION` it shows the number of the release you downloaded.
 
    Because the program is not signed, Windows may stop it here:
 
@@ -224,10 +224,10 @@ installed.
    ```
 
    ```
-   sc-blackbox-mcp 0.3.0
+   sc-blackbox-mcp VERSION
    ```
 
-   The number is that of the release you downloaded.
+   In place of `VERSION` it shows the number of the release you downloaded.
 
    If it says `zsh: command not found: sc-blackbox-mcp`, your Terminal does not look into
    `~/.local/bin` yet. Type this line, then close the Terminal window, open a new one and
@@ -244,7 +244,7 @@ installed.
    ```
 
    ```
-   sc-blackbox-mcp 0.3.0 for aarch64-apple-darwin (SDK release sc-5.0.4)
+   sc-blackbox-mcp VERSION for aarch64-apple-darwin (SDK release sc-5.0.4)
    This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.
 
    [ok]   Fake game: started, connected, listed actions and read 3 frames.
@@ -301,10 +301,10 @@ These steps were not tried: this page was written on a Mac.
    ```
 
    ```
-   sc-blackbox-mcp 0.3.0
+   sc-blackbox-mcp VERSION
    ```
 
-   The number is that of the release you downloaded.
+   In place of `VERSION` it shows the number of the release you downloaded.
 
    If the shell says that the command is not found, it does not look into `~/.local/bin`
    yet. Many systems add that folder when you next log in, so log out and in again. If that

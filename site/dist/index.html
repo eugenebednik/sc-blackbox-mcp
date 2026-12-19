@@ -212,8 +212,8 @@ they are talking to. Find its page:</p>
 <h2 id="step-2-is-the-program-already-there">Step 2. Is the program already there?</h2>
 <pre><code>sc-blackbox-mcp --version
 </code></pre>
-<p>When it is there, it prints its name and version:</p>
-<pre><code>sc-blackbox-mcp 0.3.0
+<p>When it is there, it prints its name and version, with the number in place of <code>VERSION</code>:</p>
+<pre><code>sc-blackbox-mcp VERSION
 </code></pre>
 <p>Then skip step 3. If it prints a second line, <code>SC Blackbox ... is out (you have ...)</code>, a
 newer version is out: tell the person, and with their yes run <code>sc-blackbox-mcp update</code>,
@@ -363,7 +363,7 @@ that part."</li>
 <p><strong>Check:</strong> the program answers by its full path. On macOS and Linux:</p>
 <pre><code>"$HOME/.local/bin/sc-blackbox-mcp" --version
 </code></pre>
-<pre><code>sc-blackbox-mcp 0.3.0
+<pre><code>sc-blackbox-mcp VERSION
 </code></pre>
 <p>From here on, <code>PROGRAM</code> stands for the program's full path. Use it wherever a line below
 says <code>PROGRAM</code>, and wherever your shell does not find the short name <code>sc-blackbox-mcp</code>.</p>

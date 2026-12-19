@@ -25,10 +25,10 @@ sc-blackbox-mcp --version
 ```
 
 ```
-sc-blackbox-mcp 0.3.0
+sc-blackbox-mcp VERSION
 ```
 
-If the program is not on this computer, get it first. The steps are in
+In place of `VERSION` it shows its version number. If the program is not on this computer, get it first. The steps are in
 `docs/install-for-agents.md` of the repository, and in `references/install.md` of the skill.
 
 Zed needs the program's full path. This prints it:
