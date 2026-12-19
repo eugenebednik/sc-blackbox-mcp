@@ -408,8 +408,8 @@ silicon and in CI, with the commit of the pull request that brought this section
   emulation, the build took 5 minutes 41 seconds. On GitHub's Ubuntu 26.04 runner it took
   1 minute 50 seconds. Both programs had the SHA-256 shown in step 2, and
   `check-reproducible.sh` passed in both places. The archive for Linux and the skill's
-  archive, made with GNU tar 1.35, gzip 1.13 and zip 3.0 in Debian 13, had the same bytes
-  as the ones that CI made on Ubuntu 26.04.
+  archive, made on the Mac with GNU tar 1.35, gzip 1.13 and zip 3.0 in Debian 13, had the
+  same bytes as the ones that CI made on Ubuntu 26.04, with gzip 1.14 there.
 - **macOS.** Both programs, built twice on the Mac with `check-reproducible.sh`: the same
   bytes. The same on GitHub's macOS runner, with Xcode 26.6 (SDK 26.5, linker 1267). The
   Mac's own builds, with the command line tools of Xcode 27.3 (linker 27200), have other
