@@ -352,12 +352,18 @@ the repository.
    ***
    ```
 
-   When it still crashes, the panic is printed above them.
+   When it still crashes, it prints the panic, a line such as
+   `thread '<unnamed>' (1) panicked at fuzz_targets/redact.rs:90:13:` with the message
+   below it, and its last line is:
+
+   ```
+   SUMMARY: libFuzzer: deadly signal
+   ```
 
 On a Mac with Apple silicon, Docker runs the image's programs for Intel processors through
-emulation. There, step 2 took about 13 minutes, and the targets run several times slower
-than on GitHub. These steps were run on such a Mac on 2026-12-18. They were not run on
-Linux or Windows.
+emulation. There, step 2 took about 14 minutes, and the targets run several times slower
+than on GitHub. These steps were run on such a Mac on 2026-12-18, step 4 with an input that
+crashes and with one that does not. They were not run on Linux or Windows.
 
 With nightly Rust and cargo-fuzz on your computer, the same works without Docker:
 
