@@ -25,7 +25,8 @@
 # the time of the newest commit (or SOURCE_DATE_EPOCH, when it is set), the owner 0, the
 # permissions 755 for folders and programs and 644 for the rest, and the archive lists
 # them in one fixed order. gzip leaves out the name and the time of its input. zip runs
-# with the time zone UTC, because a zip archive holds local times.
+# with the time zone UTC, because a zip archive holds local times. Both compress as much
+# as they can (-9).
 #
 # Every archive is made on Linux, whatever system its program is for, with GNU tar, GNU
 # gzip and Info-ZIP zip: other tools write other bytes. The script stops when one of
@@ -69,6 +70,8 @@ gzip --version 2>/dev/null | head -n 1 | grep -q '^gzip ' ||
   missing "GNU gzip" "The archives are made on Linux, where gzip is GNU gzip."
 zip -v 2>/dev/null | grep -q 'Info-ZIP' ||
   missing "zip (Info-ZIP)" "Install it with your system's packages, for example: sudo apt install zip"
+
+echo "Archive tools: $(tar --version | head -n 1), $(gzip --version | head -n 1), $(zip -v | grep -o 'Zip [0-9.]*' | head -n 1)" >&2
 
 epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 
@@ -124,12 +127,12 @@ case "$system" in
   windows-* | skill)
     archive="$name.zip"
     rm -f "$out/$archive"
-    TZ=UTC zip -X -q "$out/$archive" -@ < "$entries"
+    TZ=UTC zip -X -q -9 "$out/$archive" -@ < "$entries"
     ;;
   *)
     archive="$name.tar.gz"
     tar --create --format=gnu --no-recursion --owner=0 --group=0 --numeric-owner \
-      --mtime="@$epoch" --files-from="$entries" | gzip -n > "$out/$archive"
+      --mtime="@$epoch" --files-from="$entries" | gzip -n -9 > "$out/$archive"
     ;;
 esac
 
