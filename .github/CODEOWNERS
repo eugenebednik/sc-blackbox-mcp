@@ -1,3 +1,4 @@
-# Who is asked to review a pull request. One line covers every file: the maintainer.
-# CONTRIBUTING.md, under "Who decides", says what that means.
-* @eugenebednik
+# Who is asked to review a pull request. One line covers every file: the two maintainers.
+# A change needs the approval of one of them who is not its author. CONTRIBUTING.md, under
+# "Who decides", says what that means.
+* @enigm4ticcode @eugenebednik

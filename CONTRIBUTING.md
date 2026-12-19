@@ -408,8 +408,10 @@ two weeks, write a comment on the pull request.
 
 ## Who decides
 
-The maintainer, [eugenebednik](https://github.com/eugenebednik), decides what is merged and
-what is released. `.github/CODEOWNERS` names them for every file.
+The maintainers, [enigm4ticcode](https://github.com/enigm4ticcode) and
+[eugenebednik](https://github.com/eugenebednik), decide what is merged and what is released.
+`.github/CODEOWNERS` names both for every file. enigm4ticcode leads the project, and
+eugenebednik develops it with them.
 
 If you disagree with a decision, say why in the issue or the pull request. The maintainer
 reads it and decides. What the maintainer cannot decide is rules 1 to 4 above: they are
@@ -422,23 +424,22 @@ These are the rules for the branch `main`:
 - A change reaches `main` only through a pull request. Nobody pushes to `main` directly.
 - The check `ci` must have passed on the pull request, and the pull request's branch must
   contain the newest `main`.
-- One approval is needed, from a code owner: `.github/CODEOWNERS` names the maintainer
-  for every file. It must come after the newest push, and from somebody other than the
-  person who pushed it. A new push to the pull request removes the approval, and a new one
+- One approval is needed, from a code owner: `.github/CODEOWNERS` names the two
+  maintainers for every file. It must come after the newest push, and from somebody other
+  than the person who pushed it. A new push to the pull request removes the approval, and a new one
   is needed.
 - A pull request is merged as a squash only: one commit on `main` for each pull request.
 - Nobody force-pushes to `main`, and nobody deletes it.
-- Administrators may merge a pull request without the approval or the check: GitHub's
-  bypass, for pull requests only. They, too, never push to `main` directly.
+- The rules hold for everybody, administrators included: nobody may merge past them.
 
 The file [.github/rulesets/main.json](.github/rulesets/main.json) holds exactly these
 rules, in the form that GitHub imports.
 
-The rules are in force since 18 December 2026, and the approval must come from a code
-owner, after the newest push, since 19 December 2026. GitHub does not let the author of a
-pull request approve it, and the maintainer is the only person who may write to the
-repository: the maintainer's own pull requests are merged with the administrators'
-bypass, once the check `ci` has passed.
+The rules are in force since 18 December 2026. The approval must come from a code owner,
+after the newest push, since 19 December 2026, and nobody may merge past the rules since
+19 December 2026 too. Before that, the administrators' bypass merged the maintainer's own
+pull requests. GitHub does not let the author of a pull request approve it, so a pull
+request by one maintainer is approved by the other.
 
 Some settings of the repository go with the rules. No file switches them on: they were
 switched on by hand, and are written here so that they stay on.
