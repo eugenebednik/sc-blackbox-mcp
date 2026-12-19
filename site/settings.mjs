@@ -23,6 +23,9 @@ export const BRANCH = 'main';
 /** Who publishes the site: the GitHub account that owns the repository. */
 export const PUBLISHER = 'eugenebednik';
 
+/** Who made SC Blackbox, as the site names them: their Star Citizen handle and RSI profile. */
+export const AUTHOR = { name: 'ENIGM4', address: 'https://robertsspaceindustries.com/citizens/ENIGM4' };
+
 /**
  * The facts about the project on the front page, in their order there. Each is a link to
  * where it comes from, and a value that the build leaves empty: the server that hosts the
