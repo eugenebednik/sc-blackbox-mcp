@@ -11,7 +11,8 @@
 # What runs:
 #   Linux      always: fmt, clippy and the tests, because the tests also compare the
 #              copies in the skill and the pointer files with their sources
-#   macOS and Windows, the build with the minimum Rust version, and the coverage
+#   macOS and Windows, the build with the minimum Rust version, the check that two
+#              release builds are the same (reproducible), and the coverage
 #              only when code changed
 #   the examples' tests
 #              when code or an example changed

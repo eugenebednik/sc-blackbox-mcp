@@ -23,6 +23,13 @@
 # release's files. It is not in scripts/ci/release-files.txt, which lists the files that
 # are built and attested; this one is made by attesting them.
 #
+# The programs and the archives are reproducible: the same commit gives the same bytes.
+# Each build job builds its program with scripts/ci/build-release.sh, then once more in
+# another folder with other homes (scripts/ci/check-reproducible.sh), and stops when the
+# two differ. The job "assemble" makes the archives of all four on Linux, makes them a
+# second time, and stops when they differ. docs/development.md, "Rebuild a release", says
+# how anybody can rebuild a release and compare it with its SHA256SUMS.
+#
 # These names are written down once, in scripts/ci/release-files.txt. The documents tell
 # people and agents to fetch them by name, and CI fails when a document names a file that
 # is not in that list (scripts/ci/check-release-names.mjs).
@@ -117,33 +124,28 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             program: sc-blackbox-mcp.exe
-            # No separate Microsoft runtime files are needed to start the program.
-            rustflags: -C target-feature=+crt-static
             runs-here: true
           - system: macos-arm64
             os: macos-latest
             target: aarch64-apple-darwin
             program: sc-blackbox-mcp
-            rustflags: ''
             runs-here: true
           # Built on an Apple silicon runner for Intel Macs, so it cannot be started here.
           - system: macos-x86_64
             os: macos-latest
             target: x86_64-apple-darwin
             program: sc-blackbox-mcp
-            rustflags: ''
             runs-here: false
-          # musl: one file that runs on any x86_64 Linux, whatever its C library.
+          # Built in the container image that scripts/ci/build-release.sh names.
           - system: linux-x86_64
             os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             program: sc-blackbox-mcp
-            rustflags: ''
             runs-here: true
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
-      TARGET: ${{ matrix.target }}
+      SYSTEM: ${{ matrix.system }}
       BUILT: target/${{ matrix.target }}/release/${{ matrix.program }}
     steps:
       - name: Keep line endings as the repository has them
@@ -151,21 +153,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust (stable) for ${{ matrix.target }}
-        run: |
-          rustup toolchain install stable --profile minimal --target "$TARGET" --no-self-update
-          rustup default stable
-          rustc --version
-      - name: Install protoc
-        run: bash scripts/ci/install-protoc.sh
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
+      # The script installs the Rust and the protoc that it names, and builds the program
+      # so that the same commit gives the same bytes (docs/development.md, "Rebuild a
+      # release"). Its log names every tool that went into the program.
       - name: Build the program
-        env:
-          RUSTFLAGS: ${{ matrix.rustflags }}
-        run: cargo build --release --locked --target "$TARGET"
+        run: bash scripts/ci/build-release.sh "$SYSTEM"
       - name: The program starts and prints the version of the tag
         if: matrix.runs-here
         run: |
@@ -183,17 +175,14 @@ jobs:
             echo "::error::$BUILT is built for \"$built_for\", not for x86_64."
             exit 1
           fi
-      - name: Make the archive
-        env:
-          SYSTEM: ${{ matrix.system }}
-        run: bash scripts/ci/package.sh "$SYSTEM" "$BUILT" dist
+      - name: A second build, in another folder with other homes, has the same bytes
+        run: bash scripts/ci/check-reproducible.sh "$SYSTEM" "$BUILT"
+      # The archives are made in the job "assemble", on Linux, for every system.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.system }}
-          path: dist/sc-blackbox-mcp-*
+          path: ${{ env.BUILT }}
           if-no-files-found: error
-          # The archive is compressed already, and it is needed only until the last job.
-          compression-level: 0
           retention-days: 1
 
   coverage:
@@ -270,21 +259,56 @@ jobs:
     needs: [build, coverage, sbom]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      SYSTEMS: windows-x86_64 macos-arm64 macos-x86_64 linux-x86_64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # For scripts/ci/third-party-notices.mjs, which asks cargo for the crates.
+      - name: Install Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Each artifact into a folder of its own name: three programs have the same name.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: dist
-          merge-multiple: true
+          path: built
+      # All four here, with GNU tar, gzip and Info-ZIP zip, so that the same programs give
+      # the same archives (scripts/ci/package.sh says how). Each artifact holds one program.
+      - name: Make the archive for each system
+        run: |
+          for system in $SYSTEMS; do
+            bash scripts/ci/package.sh "$system" "built/$system/"sc-blackbox-mcp* dist
+          done
       - name: Add the skill folder as an archive
         run: |
           if [ ! -f skills/sc-blackbox/SKILL.md ]; then
             echo "::error::skills/sc-blackbox/SKILL.md is missing, so there is no skill to attach."
             exit 1
           fi
-          (cd skills && zip -r -q -X ../dist/sc-blackbox-skill.zip sc-blackbox)
+          bash scripts/ci/package.sh skill dist
+      - name: Add the coverage and the SBOM
+        run: mv built/coverage/coverage.json built/sbom/sc-blackbox-mcp.cdx.json dist/
+      - name: The archives come out the same when they are made again
+        run: |
+          sleep 2
+          for system in $SYSTEMS; do
+            bash scripts/ci/package.sh "$system" "built/$system/"sc-blackbox-mcp* again
+          done
+          bash scripts/ci/package.sh skill again
+          for archive in again/*; do
+            if ! cmp -s "$archive" "dist/${archive#again/}"; then
+              echo "::error::${archive#again/} has other bytes when it is made a second time."
+              exit 1
+            fi
+          done
+          echo "Made a second time, each archive has the same bytes."
+          rm -rf again
       - name: Write the SHA-256 checksums into one file
         run: |
           cd dist
