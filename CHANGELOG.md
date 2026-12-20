@@ -10,6 +10,11 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The documents say what `setup` and `doctor --game` check: that their input and output
+  are a terminal, which a program that runs as you can pass too. They said "a terminal
+  that a person opened". They also say that `update` checks nothing of the kind, and only
+  puts in place a newer release whose checksum matched. Note N-6 of the security review is
+  fixed.
 - [docs/security-model.md](docs/security-model.md#what-you-cannot-expect) says, at "Your
   agent sees the answers", that text from outside reaches the agent as it is, and that the
   agent's model may read it as instructions. Note N-2 of the security review is fixed.

@@ -21,7 +21,8 @@ issue.
 - **State of the findings.** All were open on the day of the review. Each says what should
   be done. Version 0.3.0 fixes F-1 to F-5, each with a test that fails without the fix, and
   the mistakes in the documents that this page lists: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17). It fixes N-5 in part. After 0.3.0, [pull request #26](https://github.com/eugenebednik/sc-blackbox-mcp/pull/26)
-  fixes N-1, and [pull request #27](https://github.com/eugenebednik/sc-blackbox-mcp/pull/27) fixes N-2. F-6 and the other notes are open.
+  fixes N-1, [pull request #27](https://github.com/eugenebednik/sc-blackbox-mcp/pull/27) fixes N-2,
+  and [pull request #28](https://github.com/eugenebednik/sc-blackbox-mcp/pull/28) fixes N-6. F-6 and the other notes are open.
 
 ## What was reviewed
 
@@ -183,7 +184,7 @@ What each severity means here:
 | N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. | open |
 | N-4 | note | On Windows, curl's place comes from an environment variable. | Ask the system for its folder, or say so. | open |
 | N-5 | note | Some size limits are checked after the read. | Read with a limit in each place. | partly fixed in 0.3.0: curl's answer is still read whole |
-| N-6 | note | The program cannot tell a person from a program at a terminal. | Say what the check is. | open |
+| N-6 | note | The program cannot tell a person from a program at a terminal. | Say what the check is. | fixed after 0.3.0 |
 | N-7 | note | The check for the game's folder has edges. | Resolve the path first, and refuse the folder above a channel folder too. | open |
 
 ### F-1. A capture's path can name another computer (medium)
@@ -345,6 +346,10 @@ pass. `update` checks nothing: an agent that may run commands can run it without
 person's yes, though it puts in place only a newer release whose checksum matched. Programs
 that run as you are outside the model, so no promise breaks, but "a terminal that a person
 opened" says more than the check does.
+
+State: fixed after 0.3.0: [architecture.md](architecture.md), [live-mode.md](live-mode.md),
+[usage.md](usage.md) and [security-model.md](security-model.md) say what the check is, and
+that `update` checks nothing of the kind, [pull request #28](https://github.com/eugenebednik/sc-blackbox-mcp/pull/28).
 
 **N-7. The check for the game's folder has edges.** `game_folder_holding`
 (`src/telemetry/capture.rs:163`) looks for `Bin64` or `Data.p4k` in the folders above the

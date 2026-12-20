@@ -810,8 +810,10 @@ The program has a few commands of its own. Type them in a terminal.
 passphrase nowhere.
 
 `sc-blackbox-mcp doctor --game` does the same and then asks your game whether it accepts
-the passphrase. That sends the passphrase to the game, so it works only in a terminal you
-opened yourself: started by a program, such as your agent, it sends nothing and says so.
+the passphrase. That sends the passphrase to the game, so it works only when its input and
+output are a terminal, as in a terminal you opened yourself: started by a program, such as
+your agent, it sends nothing and says so. A program that runs as you could still open a
+terminal of its own and pass that check.
 Once setup has run and the game is running, its lines about the game change. In the test
 that made the setup run above, they read:
 
@@ -844,9 +846,10 @@ sets the time between two frames; 50 is the game's own pace.
 into the skills folder you name. Your agent's page has the line for your agent.
 
 `sc-blackbox-mcp update` puts the newest release in the program's place, after checking
-its checksum, and brings the skill up to date. It runs only when you type it, or when your
-agent runs it after you said yes. [install.md](install.md#update) says what it does, step
-by step.
+its checksum, and brings the skill up to date. It runs only as a command, never from the
+server. It does not check who typed it, so an agent that may run commands can run it
+without asking you. Either way, it only ever puts in place a newer release whose checksum
+matched. [install.md](install.md#update) says what it does, step by step.
 
 `sc-blackbox-mcp setup --version-check off` switches the daily version check off, and
 `--version-check on` switches it on again. It asks nothing else, so it also works when
