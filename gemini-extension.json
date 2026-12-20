@@ -1,6 +1,6 @@
 {
   "name": "sc-blackbox",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "For developers who build apps and tools for Star Citizen on CIG's SDK: a skill, and the entry for the SC Blackbox MCP server. Unofficial. Not for playing the game. The program sc-blackbox-mcp is installed separately and must be on the PATH.",
   "contextFileName": "gemini-extension.md",
   "mcpServers": {

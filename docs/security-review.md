@@ -20,7 +20,7 @@ issue.
   the agent get the passphrase, or send an action to a game without the person's Confirm.
 - **State of the findings.** All were open on the day of the review. Each says what should
   be done. Version 0.3.0 fixes F-1 to F-5, each with a test that fails without the fix, and
-  the mistakes in the documents that this page lists: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17). It fixes N-5 in part. After 0.3.0, [pull request #26](https://github.com/eugenebednik/sc-blackbox-mcp/pull/26)
+  the mistakes in the documents that this page lists: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17). It fixes N-5 in part. In 0.3.1, [pull request #26](https://github.com/eugenebednik/sc-blackbox-mcp/pull/26)
   fixes N-1, [pull request #27](https://github.com/eugenebednik/sc-blackbox-mcp/pull/27) fixes N-2,
   [pull request #28](https://github.com/eugenebednik/sc-blackbox-mcp/pull/28) fixes N-6, and
   [pull request #29](https://github.com/eugenebednik/sc-blackbox-mcp/pull/29) fixes N-3. F-6 and the other notes are open.
@@ -180,12 +180,12 @@ What each severity means here:
 | F-4 | low | With `overwrite`, a capture's path is checked once and opened again later. | Open the file once, without following a link, and write into it. | fixed in 0.3.0 |
 | F-5 | low | The skill command follows links in the folder it writes. | Refuse a link, and make new files only where nothing is. | fixed in 0.3.0 |
 | F-6 | low | `update` trusts whoever can change a release's files. | Check the release's build attestation, or a signature, before the new program runs. | open |
-| N-1 | note | The redactor finds the forms it knows. | Say in security-model.md which forms. | fixed after 0.3.0 |
-| N-2 | note | Text from outside reaches the agent as it is. | Say so where the documents say that the agent sees the answers. | fixed after 0.3.0 |
-| N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. | fixed after 0.3.0 |
+| N-1 | note | The redactor finds the forms it knows. | Say in security-model.md which forms. | fixed in 0.3.1 |
+| N-2 | note | Text from outside reaches the agent as it is. | Say so where the documents say that the agent sees the answers. | fixed in 0.3.1 |
+| N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. | fixed in 0.3.1 |
 | N-4 | note | On Windows, curl's place comes from an environment variable. | Ask the system for its folder, or say so. | open |
 | N-5 | note | Some size limits are checked after the read. | Read with a limit in each place. | partly fixed in 0.3.0: curl's answer is still read whole |
-| N-6 | note | The program cannot tell a person from a program at a terminal. | Say what the check is. | fixed after 0.3.0 |
+| N-6 | note | The program cannot tell a person from a program at a terminal. | Say what the check is. | fixed in 0.3.1 |
 | N-7 | note | The check for the game's folder has edges. | Resolve the path first, and refuse the folder above a channel folder too. | open |
 
 ### F-1. A capture's path can name another computer (medium)
@@ -303,7 +303,7 @@ percent-encoded, or split over two values. Only a service that was sent the pass
 make them, and that service has it already. Say in security-model.md which forms are
 covered.
 
-State: fixed after 0.3.0: [security-model.md](security-model.md#what-the-redactor-removes)
+State: fixed in 0.3.1: [security-model.md](security-model.md#what-the-redactor-removes)
 names the forms that are removed and the ones that are not, [pull request #26](https://github.com/eugenebednik/sc-blackbox-mcp/pull/26).
 
 **N-2. Text from outside reaches the agent as it is.** What the game, a capture or a local
@@ -315,7 +315,7 @@ the passphrase, since it is built from a version number. An agent's model may re
 any of these as instructions. The program cannot prevent that, and no promise depends on
 it, but the documents could say so where they say that the agent sees the answers.
 
-State: fixed after 0.3.0: [security-model.md](security-model.md#what-you-cannot-expect) says
+State: fixed in 0.3.1: [security-model.md](security-model.md#what-you-cannot-expect) says
 it at "Your agent sees the answers", [pull request #27](https://github.com/eugenebednik/sc-blackbox-mcp/pull/27).
 
 **N-3. curl and the program that `update` tries get the passphrase's variable.** The
@@ -324,7 +324,7 @@ curl (`SystemCurl::get`, `src/web.rs`) and the new program that `update` starts
 (`run_program`, `src/update.rs:459`) get it when it is set. Neither uses it. Remove it there
 too.
 
-State: fixed after 0.3.0: both are started without the variable, with a test each that fails
+State: fixed in 0.3.1: both are started without the variable, with a test each that fails
 without the fix (`curl_is_started_without_the_passphrase` in `src/web.rs`, and
 `tests/child_environment.rs`), [pull request #29](https://github.com/eugenebednik/sc-blackbox-mcp/pull/29).
 
@@ -352,7 +352,7 @@ person's yes, though it puts in place only a newer release whose checksum matche
 that run as you are outside the model, so no promise breaks, but "a terminal that a person
 opened" says more than the check does.
 
-State: fixed after 0.3.0: [architecture.md](architecture.md), [live-mode.md](live-mode.md),
+State: fixed in 0.3.1: [architecture.md](architecture.md), [live-mode.md](live-mode.md),
 [usage.md](usage.md) and [security-model.md](security-model.md) say what the check is, and
 that `update` checks nothing of the kind, [pull request #28](https://github.com/eugenebednik/sc-blackbox-mcp/pull/28).
 
