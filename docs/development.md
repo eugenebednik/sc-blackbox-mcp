@@ -358,7 +358,7 @@ tools.
    sha256sum release/sc-blackbox-mcp.exe target/x86_64-pc-windows-msvc/release/sc-blackbox-mcp.exe
    ```
 
-   From the release after 0.3.1, the program for Windows in the archive is signed, and the
+   From release 0.3.2, the program for Windows in the archive is signed, and the
    signature changes its bytes. So compare your rebuild with the program as it was built,
    before it was signed: the release's notes give its SHA-256 under "The program for
    Windows", and it has an attestation of its own, which the GitHub CLI finds by its

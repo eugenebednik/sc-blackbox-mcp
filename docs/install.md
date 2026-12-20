@@ -45,7 +45,7 @@ The lists use the ready-made program from the Releases page:
 tools for it. If you would rather build the program yourself, see
 [Build it from source](#build-it-from-source).
 
-From the release after 0.3.1, the program for Windows is signed: it carries a certificate
+From release 0.3.2, the program for Windows is signed: it carries a certificate
 of Microsoft Artifact Signing, which tells Windows who published it. The programs for macOS
 and Linux are not signed, nor are the ones for Windows of release 0.3.1 and older. So your
 system may warn you, and each list says what to do then. What tells you that
@@ -355,7 +355,7 @@ again. If it fails again, do not use it, and tell us at
 The checksum proves that your file is the one in the list. It cannot prove who made the
 list: both come from the same page.
 
-**The signature, on Windows.** From the release after 0.3.1, the program for Windows is
+**The signature, on Windows.** From release 0.3.2, the program for Windows is
 signed. After step 4 of the list for Windows, type in PowerShell:
 
 ```powershell

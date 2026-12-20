@@ -34,7 +34,7 @@ It is not a tool for playing. It cannot play for you or automate anything in the
 knows one part of the SDK, the game telemetry of release sc-5.0.4, which a game patch can
 change. Its tests run on Windows, macOS and Linux with every change, but so far a person
 has used it only on macOS and only against the fake game: not yet on Windows or Linux, and
-not with a real game. From the release after 0.3.1, the ready-made program for Windows is
+not with a real game. From release 0.3.2, the ready-made program for Windows is
 signed; the ones for macOS and Linux are not.
 
 The contact for support and for questions about your data is the issue tracker:
