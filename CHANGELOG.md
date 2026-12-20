@@ -8,6 +8,21 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-20
+
+### Added
+
+- Releases sign the programs for macOS with an Apple Developer ID and have Apple notarize
+  them, so that macOS lets them start also after a download with a browser: the step that
+  took the download mark off with `xattr` is no longer needed. The signature uses the
+  hardened runtime and a secure timestamp, and gives the program the name
+  `sc.development.blackbox`, the same in every release. As with the program for Windows,
+  the release's notes give the checksums of the programs as they were built, and those
+  programs have attestations of their own, so a rebuild can still be compared with them
+  ([docs/development.md](docs/development.md#rebuild-a-release)).
+  [docs/install.md](docs/install.md#check-your-download) says how to check the
+  notarization with `codesign`. The program for Linux is not signed.
+
 ## [0.3.2] - 2026-12-20
 
 ### Added
@@ -156,7 +171,8 @@ The first release.
   the list of the Rust crates the program is built from (an SBOM), and the coverage of
   the tests.
 
-[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.2.0...v0.3.0

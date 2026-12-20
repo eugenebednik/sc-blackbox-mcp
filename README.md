@@ -35,7 +35,8 @@ knows one part of the SDK, the game telemetry of release sc-5.0.4, which a game 
 change. Its tests run on Windows, macOS and Linux with every change, but so far a person
 has used it only on macOS and only against the fake game: not yet on Windows or Linux, and
 not with a real game. From release 0.3.2, the ready-made program for Windows is
-signed; the ones for macOS and Linux are not.
+signed, and from release 0.3.3 the ones for macOS are signed and notarized by Apple; the
+one for Linux is not.
 
 The contact for support and for questions about your data is the issue tracker:
 <https://github.com/eugenebednik/sc-blackbox-mcp/issues>. It is public: never post your

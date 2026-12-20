@@ -71,7 +71,10 @@ The program keeps these promises. Each one is built into the code, and
    release 0.3.2, the program for Windows is also signed with Microsoft Artifact
    Signing, so that Windows shows who published it. The release workflow signs it with a
    token that GitHub makes for that run alone, only for a version tag: no signing key or
-   password is stored anywhere.
+   password is stored anywhere. From release 0.3.3, the programs for macOS are signed with
+   an Apple Developer ID and notarized by Apple. That certificate and the key of Apple's
+   notary service are secrets of the repository's environment `release`, which only a
+   version tag's run can read.
    [Check your download](install.md#check-your-download) says how to check both.
 
 ## What you cannot expect
@@ -100,10 +103,10 @@ The program keeps these promises. Each one is built into the code, and
 - **A review of the game or of CIG's SDK.** CIG is Cloud Imperium Games, the company that
   makes the game and the SDK. This project does not review their security and cannot correct
   anything in them. A weakness there goes to CIG, as [SECURITY.md](../SECURITY.md) says.
-- **Signed programs for macOS and Linux.** The ready-made programs for macOS and Linux
-  carry no code signature, nor do the ones for Windows of release 0.3.1 and older, so your
-  system may warn you the first time you start one. A signed program for Windows can be
-  stopped too, while few people have started it yet. The checksum and the
+- **A signed program for Linux.** The ready-made program for Linux carries no code
+  signature, nor do the ones for Windows of release 0.3.1 and older and the ones for macOS
+  of release 0.3.2 and older, so your system may warn you the first time you start one. A
+  signed program for Windows can be stopped too, while few people have started it yet. The checksum and the
   signed record of the build show that a file is what this project's release workflow built.
 - **Corrections for older releases.** Only the newest release is corrected.
 - **What was not tried.** Nobody has used the program with a real game yet, and a person has

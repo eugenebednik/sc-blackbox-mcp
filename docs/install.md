@@ -46,8 +46,9 @@ tools for it. If you would rather build the program yourself, see
 [Build it from source](#build-it-from-source).
 
 From release 0.3.2, the program for Windows is signed: it carries a certificate
-of Microsoft Artifact Signing, which tells Windows who published it. The programs for macOS
-and Linux are not signed, nor are the ones for Windows of release 0.3.1 and older. So your
+of Microsoft Artifact Signing, which tells Windows who published it. From release 0.3.3,
+the programs for macOS are signed with an Apple Developer ID and notarized by Apple. The
+program for Linux is not signed, nor are the older ones for Windows and macOS. So your
 system may warn you, and each list says what to do then. What tells you that
 your download is the file this project published is the checksum: a number worked out from
 the file, which you compare with the published one. Do that step before anything else.
@@ -203,7 +204,9 @@ installed.
 
    Neither line prints anything. The program is now `~/.local/bin/sc-blackbox-mcp`.
 
-5. Take the download mark off the program:
+5. From release 0.3.3, skip this step: the program is signed with an Apple Developer ID and
+   notarized by Apple, so macOS lets it start although your browser marked the download.
+   With an older release, take the download mark off the program:
 
    ```
    xattr -d com.apple.quarantine ~/.local/bin/sc-blackbox-mcp
@@ -213,11 +216,12 @@ installed.
    and that is fine too.
 
    Why: macOS marks every file a browser downloads, and `tar` passes the mark on to what it
-   unpacks. A marked program is checked for an Apple developer signature when it starts.
-   This program has none, so macOS would refuse it. Taking the mark off skips that check for
-   this one file. Step 3 is the check that counts.
+   unpacks. A marked program is checked for an Apple developer signature and Apple's
+   notarization when it starts. Releases before 0.3.3 have neither, so macOS would refuse
+   them. Taking the mark off skips that check for this one file. Step 3 is the check that
+   counts.
 
-   If you start the program with the mark still on, macOS shows a window saying that it
+   If you start such a program with the mark still on, macOS shows a window saying that it
    could not verify the program, with no button to open it. Close the window and run the
    line above. That window was not brought up while writing this page.
 
@@ -365,6 +369,17 @@ signed. After step 4 of the list for Windows, type in PowerShell:
 It worked if it prints `Valid`. The signature tells Windows who published the program, and
 that nobody changed it after it was signed. That it was built from this repository is what
 the attestation below shows.
+
+**The signature, on macOS.** From release 0.3.3, the programs for macOS are signed and
+notarized. After step 4 of the list for macOS, type in Terminal:
+
+```
+codesign --verify --strict --check-notarization -R='notarized' -v ~/.local/bin/sc-blackbox-mcp
+```
+
+It asks Apple, so it needs the internet. It worked if its last line ends in
+`explicit requirement satisfied`. For a program that is not notarized, it ends in
+`code failed to satisfy specified code requirement(s)`.
 
 **Where it was built.** Each file of a release also has a build provenance attestation: a
 record, signed through GitHub while the file was built, that names the repository, the

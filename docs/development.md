@@ -358,16 +358,20 @@ tools.
    sha256sum release/sc-blackbox-mcp.exe target/x86_64-pc-windows-msvc/release/sc-blackbox-mcp.exe
    ```
 
-   From release 0.3.2, the program for Windows in the archive is signed, and the
-   signature changes its bytes. So compare your rebuild with the program as it was built,
-   before it was signed: the release's notes give its SHA-256 under "The program for
-   Windows", and it has an attestation of its own, which the GitHub CLI finds by its
-   checksum:
+   From release 0.3.2, the program for Windows in the archive is signed, and from release
+   0.3.3 the programs for macOS are too. A signature changes the bytes. So compare your
+   rebuild of one of them with the program as it was built, before it was signed: the
+   release's notes give its SHA-256 under "The signed programs", with the path where your
+   rebuild is, and it has an attestation of its own, which the GitHub CLI finds by its
+   checksum. For the program for Apple silicon:
 
    ```
-   sha256sum target/x86_64-pc-windows-msvc/release/sc-blackbox-mcp.exe
-   gh attestation verify target/x86_64-pc-windows-msvc/release/sc-blackbox-mcp.exe --repo eugenebednik/sc-blackbox-mcp
+   shasum -a 256 target/aarch64-apple-darwin/release/sc-blackbox-mcp
+   gh attestation verify target/aarch64-apple-darwin/release/sc-blackbox-mcp --repo eugenebednik/sc-blackbox-mcp
    ```
+
+   Save the notes' lines in a file, and `shasum -a 256 -c` with that file and
+   `--ignore-missing` compares each rebuild there is with its line.
 
 To check the archive too, make it on Linux from the program you built. This needs GNU tar,
 GNU gzip, Info-ZIP zip, cargo and Node.js 22.18 or newer. Then compare it with the line in
@@ -381,9 +385,9 @@ cd dist && sha256sum -c ../SHA256SUMS --ignore-missing
 
 It worked if it prints `sc-blackbox-mcp-linux-x86_64.tar.gz: OK`. For the archive of
 another system, copy the program you built there to the Linux computer, and give
-`package.sh` that system's name. The archive for Windows holds the signed program: to make
-it again, give `package.sh` the program taken out of the release's archive, not your
-rebuild. `bash scripts/ci/package.sh skill dist` makes
+`package.sh` that system's name. The archives for Windows and macOS hold the signed
+programs: to make one again, give `package.sh` the program taken out of the release's
+archive, not your rebuild. `bash scripts/ci/package.sh skill dist` makes
 `sc-blackbox-skill.zip`.
 
 Two files of a release are left out of this. `coverage.json` is a measurement of a test
