@@ -20,8 +20,8 @@ issue.
   the agent get the passphrase, or send an action to a game without the person's Confirm.
 - **State of the findings.** All were open on the day of the review. Each says what should
   be done. Version 0.3.0 fixes F-1 to F-5, each with a test that fails without the fix, and
-  the mistakes in the documents that this page lists: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17). It fixes N-5 in part. F-6 and
-  the other notes are open.
+  the mistakes in the documents that this page lists: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17). It fixes N-5 in part. After 0.3.0, [pull request #25](https://github.com/eugenebednik/sc-blackbox-mcp/pull/25)
+  fixes N-1. F-6 and the other notes are open.
 
 ## What was reviewed
 
@@ -178,7 +178,7 @@ What each severity means here:
 | F-4 | low | With `overwrite`, a capture's path is checked once and opened again later. | Open the file once, without following a link, and write into it. | fixed in 0.3.0 |
 | F-5 | low | The skill command follows links in the folder it writes. | Refuse a link, and make new files only where nothing is. | fixed in 0.3.0 |
 | F-6 | low | `update` trusts whoever can change a release's files. | Check the release's build attestation, or a signature, before the new program runs. | open |
-| N-1 | note | The redactor finds the forms it knows. | Say in security-model.md which forms. | open |
+| N-1 | note | The redactor finds the forms it knows. | Say in security-model.md which forms. | fixed after 0.3.0 |
 | N-2 | note | Text from outside reaches the agent as it is. | Say so where the documents say that the agent sees the answers. | open |
 | N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. | open |
 | N-4 | note | On Windows, curl's place comes from an environment variable. | Ask the system for its folder, or say so. | open |
@@ -300,6 +300,9 @@ and `{:?}` escape it up to two times, and its first part in front of the ellipsi
 percent-encoded, or split over two values. Only a service that was sent the passphrase can
 make them, and that service has it already. Say in security-model.md which forms are
 covered.
+
+State: fixed after 0.3.0: [security-model.md](security-model.md#what-the-redactor-removes)
+names the forms that are removed and the ones that are not, [pull request #25](https://github.com/eugenebednik/sc-blackbox-mcp/pull/25).
 
 **N-2. Text from outside reaches the agent as it is.** What the game, a capture or a local
 service says becomes part of the agent's conversation: texts in frames, a service's status

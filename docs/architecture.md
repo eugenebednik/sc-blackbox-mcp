@@ -150,9 +150,10 @@ made:
 The settings file of `setup` keeps only the person's choice and the game's folder. In
 memory, the passphrase is held in a type that never shows it when it is printed, and whose
 memory is wiped when it is dropped. Every passphrase the process reads is first registered
-with the redactor, which then removes it, also in escaped or cut form, from every answer and
-every log line. On macOS and Linux, the program that shows the confirmation window is
-started without the environment variable.
+with the redactor, which then removes it from every answer and every log line, in the forms
+that [the security model lists](security-model.md#what-the-redactor-removes). On macOS and
+Linux, the program that shows the confirmation window is started without the environment
+variable.
 
 `sc-blackbox-mcp setup` and `sc-blackbox-mcp doctor --game` send the passphrase to the game
 to test it. Both run only in a terminal that a person opened.
