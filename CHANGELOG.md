@@ -10,6 +10,9 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- [docs/security-model.md](docs/security-model.md#what-the-redactor-removes) names the
+  forms of the passphrase that the redactor removes, and the ones it does not. It said only
+  "also when it was escaped or cut". Note N-1 of the security review is fixed.
 - The install pages and the pages for each agent show `sc-blackbox-mcp VERSION` where they
   show what the program prints, so that no release has to change them; they still showed
   0.1.0. A test fails when such output shows a number.

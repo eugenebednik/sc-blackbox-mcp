@@ -197,6 +197,31 @@ the program applies each.
 One more rule applies across them: defence in depth. The code never puts the passphrase into
 an answer on purpose, and the redactor is the last line that removes it if a mistake did.
 
+#### What the redactor removes
+
+The redactor removes the passphrase:
+
+- as it is, and without the blanks at its start and end;
+- escaped once or twice, the way a JSON string, Rust's `{:?}`, `escape_debug` and
+  `escape_default` escape it: they write quotes, backslashes and some other characters with
+  a backslash in front;
+- from the keys and the values of an answer in JSON, before the answer is written out;
+- where a cut kept only its beginning, of 4 characters or more, right before the ellipsis
+  (…) that marks the cut. Text from outside is scrubbed before it is cut, so this is for a
+  cut that came first anyway.
+
+It does not find the passphrase in any other form, for example:
+
+- with its letters in another case, such as upper case;
+- in base64 or hexadecimal, or percent-encoded as in an address;
+- escaped three times or more;
+- split in two, such as over two values of an answer;
+- cut anywhere but right before that ellipsis, or with fewer than 4 characters left.
+
+Only a service that was sent the passphrase could write it in those forms, and that service
+has it already. The tests in `src/redact.rs` check each form that is removed, and the fuzz
+target `redact` checks the redactor.
+
 ### Common weaknesses
 
 These are the common weaknesses of the CWE Top 25 that can touch a program of this kind, and
@@ -207,7 +232,7 @@ how each is countered. CWE is MITRE's list of kinds of weakness, and each has a 
 | Memory errors: out-of-bounds write and read, use after free, NULL pointer (CWE-787, CWE-125, CWE-416, CWE-476) | The program is written in Rust, which prevents them in safe code. It has three small `unsafe` blocks, each a call of the system with a comment that says why it is sound: the Windows message box in `src/confirm.rs`, and in `src/files.rs` the question of where the folder of a capture is, `GetDriveTypeW` on Windows and `statfs` on macOS and Linux. `#![forbid(unsafe_op_in_unsafe_fn)]` is set. The fuzz targets run with AddressSanitizer. |
 | OS command and code injection (CWE-78, CWE-77, CWE-94) | No shell is used. The window's helper programs and curl are started by a fixed path, curl only with https addresses that the program itself writes. The text of the window is handed over as an argument, never as part of a script. An action name must be visible ASCII of at most 128 characters, and the window shows the action and the address as visible ASCII only. |
 | Improper input validation (CWE-20) | Each tool's arguments are checked against its schema, and the handler checks ranges and allowed values. An address must be a host and a port and nothing else. An action must be in the game's own list. A capture path must be a full path. Sizes and durations have limits. |
-| Exposure of sensitive information, in logs and in storage (CWE-200, CWE-532, CWE-312) | The passphrase is held in a type that never prints it and whose memory is wiped. It is kept in the system's key store, never in the settings file. The redactor removes it from every answer, log line and panic message, also when it was escaped or cut. Tests check this, and a fuzz target checks the redactor. |
+| Exposure of sensitive information, in logs and in storage (CWE-200, CWE-532, CWE-312) | The passphrase is held in a type that never prints it and whose memory is wiped. It is kept in the system's key store, never in the settings file. The redactor removes it from every answer, log line and panic message, in the forms that [What the redactor removes](#what-the-redactor-removes) lists. Tests check this, and a fuzz target checks the redactor. |
 | Hard-coded credentials (CWE-798) | The repository holds no credential. Every passphrase in the tests is made up. GitHub's secret scanning with push protection is on. |
 | Missing authorization for a critical function (CWE-862, CWE-306) | An action needs the two switches and the window. A connection to a game needs `--live`. |
 | The agent chooses where the program connects (CWE-918) | The passphrase goes only to `127.0.0.1:2942`, the game's default address, or exactly to the one the person named. A probe reaches only this computer, or the named address. A capture's path that leads to another computer is refused before any file there is read or written. |
