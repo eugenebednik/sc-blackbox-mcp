@@ -10,6 +10,9 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- [docs/security-model.md](docs/security-model.md#what-you-cannot-expect) says, at "Your
+  agent sees the answers", that text from outside reaches the agent as it is, and that the
+  agent's model may read it as instructions. Note N-2 of the security review is fixed.
 - [docs/security-model.md](docs/security-model.md#what-the-redactor-removes) names the
   forms of the passphrase that the redactor removes, and the ones it does not. It said only
   "also when it was escaped or cut". Note N-1 of the security review is fixed.

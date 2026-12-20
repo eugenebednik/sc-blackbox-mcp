@@ -75,6 +75,13 @@ The program keeps these promises. Each one is built into the code, and
   conversation. If the agent's model runs in a cloud, the conversation leaves your computer,
   and with `--live` it holds your game's data. The passphrase is never part of it.
   [live-mode.md](live-mode.md) says what that means for your data.
+
+  Text from outside reaches your agent as it is: the texts in the game's frames, also those
+  from a capture, the status message of a service, up to 200 characters of what a probed
+  port answers, and the label of the newest version from the site's answer, in the line that
+  says a newer version is out. Your agent's model may read words in any of these as
+  instructions. The program cannot prevent that, and no promise on this page depends on it:
+  an action still needs your Confirm, and the passphrase stays out of the agent's reach.
 - **Protection from programs that run as you.** The program cannot keep anything from other
   programs that run under your own account. They can read what you can read, change how the
   server is started, and press Confirm in your place. If your agent may run commands without

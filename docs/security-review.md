@@ -21,7 +21,7 @@ issue.
 - **State of the findings.** All were open on the day of the review. Each says what should
   be done. Version 0.3.0 fixes F-1 to F-5, each with a test that fails without the fix, and
   the mistakes in the documents that this page lists: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17). It fixes N-5 in part. After 0.3.0, [pull request #26](https://github.com/eugenebednik/sc-blackbox-mcp/pull/26)
-  fixes N-1. F-6 and the other notes are open.
+  fixes N-1, and [pull request #27](https://github.com/eugenebednik/sc-blackbox-mcp/pull/27) fixes N-2. F-6 and the other notes are open.
 
 ## What was reviewed
 
@@ -179,7 +179,7 @@ What each severity means here:
 | F-5 | low | The skill command follows links in the folder it writes. | Refuse a link, and make new files only where nothing is. | fixed in 0.3.0 |
 | F-6 | low | `update` trusts whoever can change a release's files. | Check the release's build attestation, or a signature, before the new program runs. | open |
 | N-1 | note | The redactor finds the forms it knows. | Say in security-model.md which forms. | fixed after 0.3.0 |
-| N-2 | note | Text from outside reaches the agent as it is. | Say so where the documents say that the agent sees the answers. | open |
+| N-2 | note | Text from outside reaches the agent as it is. | Say so where the documents say that the agent sees the answers. | fixed after 0.3.0 |
 | N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. | open |
 | N-4 | note | On Windows, curl's place comes from an environment variable. | Ask the system for its folder, or say so. | open |
 | N-5 | note | Some size limits are checked after the read. | Read with a limit in each place. | partly fixed in 0.3.0: curl's answer is still read whole |
@@ -312,6 +312,9 @@ line that `call_tool` adds after the redactor (`src/server.rs:274`). That line c
 the passphrase, since it is built from a version number. An agent's model may read words in
 any of these as instructions. The program cannot prevent that, and no promise depends on
 it, but the documents could say so where they say that the agent sees the answers.
+
+State: fixed after 0.3.0: [security-model.md](security-model.md#what-you-cannot-expect) says
+it at "Your agent sees the answers", [pull request #27](https://github.com/eugenebednik/sc-blackbox-mcp/pull/27).
 
 **N-3. curl and the program that `update` tries get the passphrase's variable.** The
 window's program starts without `SC_BLACKBOX_TELEMETRY_PASSPHRASE` (`src/confirm.rs:129`).
