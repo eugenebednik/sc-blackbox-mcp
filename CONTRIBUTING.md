@@ -599,8 +599,8 @@ Only the maintainer makes a release. Release 0.1.0 was made with these steps on 
    ```
 
 3. The workflow `release` starts. Watch it on the repository's page under **Actions**. It
-   builds the program for Windows, for macOS on Apple silicon and on Intel, and for Linux.
-   It measures the coverage of the tests on the tagged commit, writes the list of the Rust
+   builds the program for Windows, for macOS on Apple silicon and on Intel, and for Linux,
+   and signs the program for Windows with Microsoft Artifact Signing. It measures the coverage of the tests on the tagged commit, writes the list of the Rust
    crates the program is built from (an SBOM, in the CycloneDX format), and the checksum of
    each file. It has GitHub attest each file: a signed record that this workflow built it,
    which `gh attestation verify` checks. Then it publishes a release with the files that
@@ -611,8 +611,9 @@ Only the maintainer makes a release. Release 0.1.0 was made with these steps on 
 
    It stops before it publishes anything when the tag is not the version in `Cargo.toml`,
    when the tagged commit is not on `main`, when the tag has no message, when
-   `CHANGELOG.md` has no part for the version, when a build fails, or when the two builds
-   of a program or of an archive differ. Its last lines say which. Correct the cause with
+   `CHANGELOG.md` has no part for the version, when a build fails, when the program for
+   Windows could not be signed, or when the two builds of a program or of an archive
+   differ. Its last lines say which. Correct the cause with
    a pull request, then remove the tag and make it again on the new commit:
 
    ```
@@ -629,3 +630,14 @@ Only the maintainer makes a release. Release 0.1.0 was made with these steps on 
 
 A version with a hyphen, such as `v0.2.0-rc.1`, becomes a pre-release: GitHub does not
 offer it as the newest one.
+
+The signing needs two things that are not in the repository's files. On GitHub, the
+repository's environment `release`, which only tags `v*` may use, holds five variables:
+`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `ARTIFACT_SIGNING_ENDPOINT`,
+`ARTIFACT_SIGNING_ACCOUNT` and `ARTIFACT_SIGNING_PROFILE`. In Azure, the app registration
+they name has the role Artifact Signing Certificate Profile Signer on the signing account,
+and a federated credential for the issuer `https://token.actions.githubusercontent.com` and
+the subject `repo:eugenebednik@16110229/sc-blackbox-mcp@1502859309:environment:release`.
+That is the form GitHub sends for this repository: with the numbers of the account and of
+the repository. No secret is stored: the job signs in with a token that GitHub makes for
+that run.

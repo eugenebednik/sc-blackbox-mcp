@@ -45,8 +45,10 @@ The lists use the ready-made program from the Releases page:
 tools for it. If you would rather build the program yourself, see
 [Build it from source](#build-it-from-source).
 
-The program is not signed: it carries no certificate that tells Windows or macOS who made
-it. So your system may warn you, and each list says what to do then. What tells you that
+From the release after 0.3.1, the program for Windows is signed: it carries a certificate
+of Microsoft Artifact Signing, which tells Windows who published it. The programs for macOS
+and Linux are not signed, nor are the ones for Windows of release 0.3.1 and older. So your
+system may warn you, and each list says what to do then. What tells you that
 your download is the file this project published is the checksum: a number worked out from
 the file, which you compare with the published one. Do that step before anything else.
 [Check your download](#check-your-download) says what it proves, and how to check also
@@ -109,15 +111,17 @@ These steps were written on a Mac and were not tried on Windows.
 
    In place of `VERSION` it shows the number of the release you downloaded.
 
-   Because the program is not signed, Windows may stop it here:
+   Windows may stop it here. It is more likely for a program that is not signed, but a
+   signed one can be stopped too, while few people have started it yet:
 
    - A blue window headed "Windows protected your PC": click **More info**, then **Run
      anyway**.
    - A message that the file is blocked: type
      `Unblock-File "$HOME\.local\bin\sc-blackbox-mcp.exe"` and try again.
    - If Smart App Control is switched on in Windows 11, it refuses programs it does not
-     know and offers no "Run anyway". Then this program cannot run on that PC until the
-     releases are signed.
+     know and offers no "Run anyway". Microsoft says that it lets a program with a valid
+     signature run, so a signed release should run there. One of release 0.3.1 or older
+     cannot run on that PC.
 
    If PowerShell says that `sc-blackbox-mcp` is not recognized, you are in a window that
    was open before step 5. Open a new one.
@@ -350,6 +354,17 @@ again. If it fails again, do not use it, and tell us at
 
 The checksum proves that your file is the one in the list. It cannot prove who made the
 list: both come from the same page.
+
+**The signature, on Windows.** From the release after 0.3.1, the program for Windows is
+signed. After step 4 of the list for Windows, type in PowerShell:
+
+```powershell
+(Get-AuthenticodeSignature "$HOME\.local\bin\sc-blackbox-mcp.exe").Status
+```
+
+It worked if it prints `Valid`. The signature tells Windows who published the program, and
+that nobody changed it after it was signed. That it was built from this repository is what
+the attestation below shows.
 
 **Where it was built.** Each file of a release also has a build provenance attestation: a
 record, signed through GitHub while the file was built, that names the repository, the

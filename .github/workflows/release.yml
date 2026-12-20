@@ -17,8 +17,12 @@
 #   SHA256SUMS                   the SHA-256 checksum of each file above
 #   sc-blackbox-mcp.intoto.jsonl the attestations of the files above, as one file
 #
+# The program for Windows in its archive is signed with Microsoft Artifact Signing (the job
+# "sign-windows"), so that Windows shows who published it.
+#
 # Each of these files also gets a build provenance attestation: a statement, signed
-# through GitHub, that this workflow built that exact file from the tagged commit. Anybody
+# through GitHub, that this workflow built that exact file from the tagged commit. So does
+# the program for Windows as it was built, before it was signed. Anybody
 # can check it with `gh attestation verify FILE --repo eugenebednik/sc-blackbox-mcp`
 # (docs/install.md, "Check your download"). GitHub keeps the attestations with the
 # repository, and the release carries them too, as sc-blackbox-mcp.intoto.jsonl: the
@@ -30,7 +34,9 @@
 # Each build job builds its program with scripts/ci/build-release.sh, then once more in
 # another folder with other homes (scripts/ci/check-reproducible.sh), and stops when the
 # two differ. The job "assemble" makes the archives of all four on Linux, makes them a
-# second time, and stops when they differ. docs/development.md, "Rebuild a release", says
+# second time, and stops when they differ. The program for Windows is signed between the
+# two, so a rebuild of it gives the program before signing: the release's notes give its
+# checksum, and it has an attestation of its own. docs/development.md, "Rebuild a release", says
 # how anybody can rebuild a release and compare it with its SHA256SUMS.
 #
 # These names are written down once, in scripts/ci/release-files.txt. The documents tell
@@ -50,7 +56,9 @@
 # Nothing is cached here: a release is built from the tagged commit and nothing else.
 #
 # Only two jobs can write anything. "attest" may sign and store attestations, and
-# "publish" may create the release. Every other job reads only.
+# "publish" may create the release. "sign-windows" may get a token that signs in to Azure,
+# which can sign files and do nothing else; it writes nothing in the repository. Every other
+# job reads only.
 
 name: Release
 
@@ -188,6 +196,88 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The program for Windows is signed with Microsoft Artifact Signing, so that Windows
+  # names its publisher. Only this job uses the environment "release": only tags v* may
+  # use it, and its variables name the Azure account. The job signs in with a token that
+  # GitHub makes for it, which Azure trusts through a federated credential for this
+  # repository and this environment, so no secret is stored anywhere.
+  #
+  # The signature changes the program's bytes, so a rebuild cannot give the signed program.
+  # This job notes the checksum of the program as it was built: the release's notes give
+  # it, and the job "attest" attests that program too, so that a rebuild can be compared
+  # with it (docs/development.md, "Rebuild a release").
+  sign-windows:
+    name: sign the program for Windows
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      # To get the token that signs in to Azure.
+      id-token: write
+    outputs:
+      unsigned: ${{ steps.unsigned.outputs.sha256 }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x86_64
+          path: program
+      - name: Note the checksum of the program as it was built
+        id: unsigned
+        run: echo "sha256=$(sha256sum program/sc-blackbox-mcp.exe | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Sign in to Azure, with a token GitHub makes for this job
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          # The app registration may only sign: it has no role on a subscription, so Azure
+          # lists none for it.
+          allow-no-subscriptions: true
+      - name: Sign the program
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\program\sc-blackbox-mcp.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: SC Blackbox
+          description-url: https://blackbox.development.sc
+          # Only the sign-in of the step before counts.
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: The signature is valid
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature program\sc-blackbox-mcp.exe
+          if ($signature.Status -ne 'Valid') { throw "sc-blackbox-mcp.exe: the signature is $($signature.Status)" }
+          'sc-blackbox-mcp.exe has a valid signature.' | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: The signed program starts and prints the version of the tag
+        run: |
+          printed="$(program/sc-blackbox-mcp.exe --version)"
+          if [ "$printed" != "sc-blackbox-mcp ${TAG#v}" ]; then
+            echo "::error::The signed program says \"$printed\", not \"sc-blackbox-mcp ${TAG#v}\"."
+            exit 1
+          fi
+          echo "$printed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x86_64-signed
+          path: program/sc-blackbox-mcp.exe
+          if-no-files-found: error
+          retention-days: 1
+
   coverage:
     name: line coverage of the tagged commit
     needs: check
@@ -259,7 +349,7 @@ jobs:
 
   assemble:
     name: put the release's files together
-    needs: [build, coverage, sbom]
+    needs: [build, sign-windows, coverage, sbom]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -281,6 +371,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: built
+      # The archive for Windows gets the signed program, not the one the build made.
+      - name: Put the signed program for Windows in place
+        run: |
+          mv -f built/windows-x86_64-signed/sc-blackbox-mcp.exe built/windows-x86_64/sc-blackbox-mcp.exe
+          rmdir built/windows-x86_64-signed
       # All four here, with GNU tar, gzip and Info-ZIP zip, so that the same programs give
       # the same archives (scripts/ci/package.sh says how). Each artifact holds one program.
       - name: Make the archive for each system
@@ -355,10 +450,18 @@ jobs:
         with:
           name: release
           path: dist
+      # The program for Windows as it was built, before it was signed: a rebuild gives
+      # these bytes, and gh attestation verify finds them by their checksum.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x86_64
+          path: as-built
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         id: attest
         with:
-          subject-path: dist/*
+          subject-path: |
+            dist/*
+            as-built/sc-blackbox-mcp.exe
       - name: Keep the attestations as one file of the release
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
@@ -376,7 +479,7 @@ jobs:
 
   publish:
     name: publish the release
-    needs: [assemble, attest]
+    needs: [sign-windows, assemble, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -402,10 +505,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          UNSIGNED: ${{ needs.sign-windows.outputs.unsigned }}
         run: |
+          if ! [[ "$UNSIGNED" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::The job that signs the program for Windows gave no checksum of the program as it was built."
+            exit 1
+          fi
           object="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)"
           {
             gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq .message
+            echo
+            echo '## The program for Windows'
+            echo
+            echo "\`sc-blackbox-mcp.exe\` in \`sc-blackbox-mcp-windows-x86_64.zip\` is signed with Microsoft Artifact Signing, so Windows shows who published it. The signature changes the file, so a rebuild gives the program as it was before it was signed. Its SHA-256 was:"
+            echo
+            echo '```'
+            echo "$UNSIGNED"
+            echo '```'
+            echo
+            echo "[Rebuild a release](https://github.com/eugenebednik/sc-blackbox-mcp/blob/main/docs/development.md#rebuild-a-release) says how to compare a rebuild with it."
             echo
             cat .github/release-notes-footer.md
           } > notes.md
