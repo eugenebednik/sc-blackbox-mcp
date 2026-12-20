@@ -87,13 +87,18 @@ with it but the program's name and version ([install.md](install.md#the-daily-ve
 
 The program's own commands keep to the same line. `sc-blackbox-mcp doctor` contacts no
 game. Two commands send your passphrase to your game to test it: `sc-blackbox-mcp setup`
-and `sc-blackbox-mcp doctor --game`. Both work only in a terminal you opened yourself.
-Started by a program, such as your agent, `doctor --game` prints this and sends nothing:
+and `sc-blackbox-mcp doctor --game`. Both work only when their input and output are a
+terminal, as in a terminal window you opened yourself. Started by a program, such as your
+agent, `doctor --game` prints this and sends nothing:
 
 ```
 [FAIL] Game: not asked. --game sends the passphrase to the game, so it needs a person at a terminal, and there is none here. Nothing was sent.
        Next: open a terminal window yourself and run: sc-blackbox-mcp doctor --game
 ```
+
+The check is only that: a program that runs as you could open a terminal of its own and
+pass it. Programs that run as you are beyond what this program can protect you from, as
+[security-model.md](security-model.md#what-you-cannot-expect) says.
 
 If you name another address with `doctor --game --game-address HOST:PORT`, it asks you
 first, and only `yes` or `y` sends the passphrase there, in capitals or not. Anything else,

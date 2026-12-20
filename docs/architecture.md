@@ -156,7 +156,10 @@ Linux, the program that shows the confirmation window is started without the env
 variable.
 
 `sc-blackbox-mcp setup` and `sc-blackbox-mcp doctor --game` send the passphrase to the game
-to test it. Both run only in a terminal that a person opened.
+to test it. Both run only when their input and output are a terminal. That stops an agent
+that starts them as a plain command, but not a program that runs as you: such a program can
+open a terminal of its own and pass the check. `sc-blackbox-mcp update` checks nothing of
+the kind. It only ever puts in place a newer release whose checksum matched.
 
 ## The confirmation window
 
