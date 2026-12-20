@@ -8,6 +8,16 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Releases sign the program for Windows with Microsoft Artifact Signing, so that Windows
+  shows who published it. Microsoft says that Smart App Control lets a program with a valid
+  signature run, and it refused the unsigned ones. The signature changes the program's
+  bytes, so the release's notes give the checksum of the program as it was built, and that
+  program has an attestation of its own: a rebuild can still be compared with it
+  ([docs/development.md](docs/development.md#rebuild-a-release)). The programs for macOS
+  and Linux are not signed yet.
+
 ## [0.3.1] - 2026-12-19
 
 ### Changed
