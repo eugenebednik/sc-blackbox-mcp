@@ -600,7 +600,8 @@ Only the maintainer makes a release. Release 0.1.0 was made with these steps on 
 
 3. The workflow `release` starts. Watch it on the repository's page under **Actions**. It
    builds the program for Windows, for macOS on Apple silicon and on Intel, and for Linux,
-   and signs the program for Windows with Microsoft Artifact Signing. It measures the coverage of the tests on the tagged commit, writes the list of the Rust
+   signs the program for Windows with Microsoft Artifact Signing, and signs the programs
+   for macOS with an Apple Developer ID and has Apple notarize them. It measures the coverage of the tests on the tagged commit, writes the list of the Rust
    crates the program is built from (an SBOM, in the CycloneDX format), and the checksum of
    each file. It has GitHub attest each file: a signed record that this workflow built it,
    which `gh attestation verify` checks. Then it publishes a release with the files that
@@ -611,9 +612,9 @@ Only the maintainer makes a release. Release 0.1.0 was made with these steps on 
 
    It stops before it publishes anything when the tag is not the version in `Cargo.toml`,
    when the tagged commit is not on `main`, when the tag has no message, when
-   `CHANGELOG.md` has no part for the version, when a build fails, when the program for
-   Windows could not be signed, or when the two builds of a program or of an archive
-   differ. Its last lines say which. Correct the cause with
+   `CHANGELOG.md` has no part for the version, when a build fails, when a program could
+   not be signed, when Apple did not notarize the programs for macOS, or when the two
+   builds of a program or of an archive differ. Its last lines say which. Correct the cause with
    a pull request, then remove the tag and make it again on the new commit:
 
    ```
@@ -639,5 +640,14 @@ they name has the role Artifact Signing Certificate Profile Signer on the signin
 and a federated credential for the issuer `https://token.actions.githubusercontent.com` and
 the subject `repo:eugenebednik@16110229/sc-blackbox-mcp@1502859309:environment:release`.
 That is the form GitHub sends for this repository: with the numbers of the account and of
-the repository. No secret is stored: the job signs in with a token that GitHub makes for
-that run.
+the repository. No secret is stored for Windows: the job signs in with a token that GitHub
+makes for that run.
+
+For macOS, the same environment holds three secrets and three variables of the Apple
+Developer Program membership. The secrets: `APPLE_DEVELOPER_ID_P12`, the Developer ID
+Application certificate with its private key as a `.p12` file in base64;
+`APPLE_DEVELOPER_ID_P12_PASSWORD`, that file's password; and `APPLE_NOTARY_KEY`, the
+text of an App Store Connect team API key (`.p8`) with the role Developer, with which
+`notarytool` signs in. The variables: `APPLE_TEAM_ID`, `APPLE_NOTARY_KEY_ID` and
+`APPLE_NOTARY_ISSUER_ID`. Only the membership's Account Holder can make a Developer ID
+certificate.

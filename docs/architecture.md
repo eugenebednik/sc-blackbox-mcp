@@ -225,18 +225,20 @@ A release starts when a maintainer pushes a tag such as `v0.2.0` with a message.
    from the tagged commit, with nothing cached. It builds each program a second time in
    another folder, makes each archive twice on Linux, and stops when two builds differ: the
    same commit gives the same bytes ([development.md](development.md#rebuild-a-release));
-3. signs the program for Windows with Microsoft Artifact Signing, and notes its checksum
-   from before, which the release's notes give;
+3. signs the program for Windows with Microsoft Artifact Signing, signs the programs for
+   macOS with an Apple Developer ID and has Apple notarize them, and notes the checksum of
+   each from before, which the release's notes give;
 4. measures the coverage of the tests, and writes the list of the Rust crates in the program
    (an SBOM, in the CycloneDX format);
 5. writes the SHA-256 checksum of each file into `SHA256SUMS`;
-6. has GitHub attest each file, and the program for Windows as it was built: a signed
-   record that this workflow built it from that commit;
+6. has GitHub attest each file, and each program for Windows and macOS as it was built: a
+   signed record that this workflow built it from that commit;
 7. publishes the release with these files.
 
-Only the two jobs that attest and publish may write anything. The job that signs may get a
-token that signs in to Azure, which can sign files and nothing else. Every other job only
-reads.
+Only the two jobs that attest and publish may write anything. The job that signs for
+Windows may get a token that signs in to Azure, which can sign files and nothing else, and
+the job that signs for macOS may read the Developer ID and the notary service's key. Every
+other job only reads.
 [CONTRIBUTING.md](../CONTRIBUTING.md#how-a-release-is-made) has the steps for a
 maintainer, and [install.md](install.md#check-your-download) says how you check a
 download.
