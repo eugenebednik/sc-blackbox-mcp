@@ -159,11 +159,13 @@ between two computers when `--game-address` names another one.
    connection to a game needs `--live` and an allowed address. What the game sends is shown
    as data and never run. The version check and `update` reach the web only through the
    system's own curl, run from its fixed place (`System32` on Windows, `/usr/bin` or `/bin`
-   and owned by root elsewhere), only over https, with the certificate checked by the
+   and owned by root elsewhere) and without the passphrase's environment variable, only over
+   https, with the certificate checked by the
    system and no other protocol allowed, also after a redirect. The site's answer is read
    only as a version number, and only up to 4 KiB. `update` puts a program in place only
    when the archive's SHA-256 is the one in the release's `SHA256SUMS` and the new program
-   starts and names the new version. That checksum shows that the download is the file the
+   starts and names the new version; that program, too, is started without the passphrase's
+   environment variable. That checksum shows that the download is the file the
    release lists; it comes from the same release, so it is not a signature. `gh
    attestation verify`, in [Check your download](install.md#check-your-download), shows who
    built a file. Text from outside is cleaned of the

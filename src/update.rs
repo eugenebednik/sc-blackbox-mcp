@@ -462,7 +462,8 @@ pub struct Ran {
 /// Runs a program and waits for it.
 pub type Runner = dyn Fn(&Path, &[&str]) -> io::Result<Ran> + Send + Sync;
 
-/// Runs `program` with `arguments`, its input closed, and keeps what it prints.
+/// Runs `program` with `arguments`, its input closed and without the passphrase's
+/// environment variable, and keeps what it prints.
 pub fn run_program(program: &Path, arguments: &[&str]) -> io::Result<Ran> {
     let mut command = Command::new(program);
     command
@@ -471,7 +472,10 @@ pub fn run_program(program: &Path, arguments: &[&str]) -> io::Result<Ran> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         // The new program asks no site while this one updates it.
-        .env(crate::version::VERSION_CHECK_ENV, "off");
+        .env(crate::version::VERSION_CHECK_ENV, "off")
+        // It only names its version and writes its skill: it has no use for the game's
+        // passphrase.
+        .env_remove(crate::secrets::PASSPHRASE_ENV);
     no_window(&mut command);
     let output = command.output()?;
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();

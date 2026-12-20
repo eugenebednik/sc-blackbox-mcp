@@ -31,6 +31,12 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   happened when its lines were run against the public repository: the plugin installs and
   its server connects. It said the lines had never been run.
 
+### Security
+
+- curl and the new program that `update` tries are started without the environment variable
+  `SC_BLACKBOX_TELEMETRY_PASSPHRASE`, as the confirmation window's program already was.
+  Neither uses the passphrase, so neither gets it. Note N-3 of the security review is fixed.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

@@ -22,7 +22,8 @@ issue.
   be done. Version 0.3.0 fixes F-1 to F-5, each with a test that fails without the fix, and
   the mistakes in the documents that this page lists: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17). It fixes N-5 in part. After 0.3.0, [pull request #26](https://github.com/eugenebednik/sc-blackbox-mcp/pull/26)
   fixes N-1, [pull request #27](https://github.com/eugenebednik/sc-blackbox-mcp/pull/27) fixes N-2,
-  and [pull request #28](https://github.com/eugenebednik/sc-blackbox-mcp/pull/28) fixes N-6. F-6 and the other notes are open.
+  [pull request #28](https://github.com/eugenebednik/sc-blackbox-mcp/pull/28) fixes N-6, and
+  [pull request #29](https://github.com/eugenebednik/sc-blackbox-mcp/pull/29) fixes N-3. F-6 and the other notes are open.
 
 ## What was reviewed
 
@@ -181,7 +182,7 @@ What each severity means here:
 | F-6 | low | `update` trusts whoever can change a release's files. | Check the release's build attestation, or a signature, before the new program runs. | open |
 | N-1 | note | The redactor finds the forms it knows. | Say in security-model.md which forms. | fixed after 0.3.0 |
 | N-2 | note | Text from outside reaches the agent as it is. | Say so where the documents say that the agent sees the answers. | fixed after 0.3.0 |
-| N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. | open |
+| N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. | fixed after 0.3.0 |
 | N-4 | note | On Windows, curl's place comes from an environment variable. | Ask the system for its folder, or say so. | open |
 | N-5 | note | Some size limits are checked after the read. | Read with a limit in each place. | partly fixed in 0.3.0: curl's answer is still read whole |
 | N-6 | note | The program cannot tell a person from a program at a terminal. | Say what the check is. | fixed after 0.3.0 |
@@ -322,6 +323,10 @@ window's program starts without `SC_BLACKBOX_TELEMETRY_PASSPHRASE` (`src/confirm
 curl (`SystemCurl::get`, `src/web.rs`) and the new program that `update` starts
 (`run_program`, `src/update.rs:459`) get it when it is set. Neither uses it. Remove it there
 too.
+
+State: fixed after 0.3.0: both are started without the variable, with a test each that fails
+without the fix (`curl_is_started_without_the_passphrase` in `src/web.rs`, and
+`tests/child_environment.rs`), [pull request #29](https://github.com/eugenebednik/sc-blackbox-mcp/pull/29).
 
 **N-4. On Windows, curl's place comes from an environment variable.** `curl()`
 (`src/web.rs:191`) builds the path from `SystemRoot`, and does not check who owns the file,
