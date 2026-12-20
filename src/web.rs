@@ -27,7 +27,7 @@
 
 use std::{
     fmt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration,
 };
@@ -104,14 +104,7 @@ impl Fetch for SystemCurl {
             return Err(FetchError::NotHttps);
         }
         let curl = curl().ok_or(FetchError::NoCurl)?;
-        let mut command = Command::new(curl);
-        command
-            .args(curl_arguments(url, accept, limits))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        no_window(&mut command);
-        let output = command
+        let output = curl_command(&curl, url, accept, limits)
             .output()
             .map_err(|error| FetchError::Unreachable(format!("curl did not start ({error})")))?;
         let said = String::from_utf8_lossy(&output.stderr);
@@ -121,6 +114,21 @@ impl Fetch for SystemCurl {
             code => Err(failure(code, &said)),
         }
     }
+}
+
+/// The command that starts `curl` for one request: its input closed, what it prints kept,
+/// no window on Windows, and without the passphrase's environment variable.
+fn curl_command(curl: &Path, url: &str, accept: &str, limits: Limits) -> Command {
+    let mut command = Command::new(curl);
+    command
+        .args(curl_arguments(url, accept, limits))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // curl has no use for the game's passphrase.
+        .env_remove(crate::secrets::PASSPHRASE_ENV);
+    no_window(&mut command);
+    command
 }
 
 /// The arguments for one request. `--disable` must come first: it keeps curl from
@@ -235,6 +243,24 @@ pub fn no_window(command: &mut Command) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn curl_is_started_without_the_passphrase() {
+        let limits = Limits {
+            timeout: Duration::from_secs(5),
+            max_bytes: 4096,
+        };
+        let command = curl_command(
+            Path::new("curl"),
+            "https://blackbox.development.sc/latest.json",
+            "application/json",
+            limits,
+        );
+        let removed = command
+            .get_envs()
+            .any(|(name, value)| name == crate::secrets::PASSPHRASE_ENV && value.is_none());
+        assert!(removed, "curl would get {}", crate::secrets::PASSPHRASE_ENV);
+    }
 
     #[test]
     fn every_request_is_https_only_without_curls_own_settings_and_with_limits() {

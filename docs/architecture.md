@@ -153,7 +153,7 @@ memory is wiped when it is dropped. Every passphrase the process reads is first 
 with the redactor, which then removes it from every answer and every log line, in the forms
 that [the security model lists](security-model.md#what-the-redactor-removes). On macOS and
 Linux, the program that shows the confirmation window is started without the environment
-variable.
+variable, and so are curl and the new program that `update` tries, on every system.
 
 `sc-blackbox-mcp setup` and `sc-blackbox-mcp doctor --game` send the passphrase to the game
 to test it. Both run only when their input and output are a terminal. That stops an agent
