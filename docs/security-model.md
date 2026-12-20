@@ -67,8 +67,8 @@ The program keeps these promises. Each one is built into the code, and
    `version-check.json`: when it last asked, and the newest version it heard of. It writes
    no log file and no other cache, and it never changes a file of the game.
 7. **A release file is what this project built.** Each file of a release has a SHA-256
-   checksum and a signed record of the workflow and the commit it was built from. From the
-   release after 0.3.1, the program for Windows is also signed with Microsoft Artifact
+   checksum and a signed record of the workflow and the commit it was built from. From
+   release 0.3.2, the program for Windows is also signed with Microsoft Artifact
    Signing, so that Windows shows who published it. The release workflow signs it with a
    token that GitHub makes for that run alone, only for a version tag: no signing key or
    password is stored anywhere.
