@@ -197,7 +197,7 @@ These files are the server's, and every page names them:
 
 | Address | What it is | Kind |
 |---|---|---|
-| `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png` | The site's icons | `image/x-icon`, `image/svg+xml`, `image/png` |
+| `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png` | The site's icons, made from the logo in `logo/` (its README says from which file) | `image/x-icon`, `image/svg+xml`, `image/png` |
 | `/share.jpg` | The picture a shared link to any page shows, 1200 by 630 points (`SHARE_PICTURE` in `site/settings.mjs`) | `image/jpeg` |
 | `/look/community/made-by-the-community.avif`, `.webp`, `.png` | The "Made by the Community" logo of the Star Citizen Fankit, 288 by 288 points, beside the Fankit's notice at the foot of every page (`COMMUNITY_LOGO`) | `image/avif`, `image/webp`, `image/png` |
 

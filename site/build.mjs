@@ -69,7 +69,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { escapeAttribute, escapeHtml, headingsOf, lettersOf, MarkdownError, parse, plain, slug, toHtml } from './markdown.mjs';
-import { ADDRESS, AUTHOR, BRANCH, COMMUNITY_LOGO, FACTS, HOME, LEGAL, LOOK, NOTICES, PUBLISHER, RAW, REPOSITORY, SENTENCE, SHARE_PICTURE, UNOFFICIAL } from './settings.mjs';
+import { ADDRESS, AUTHOR, BRANCH, COMMUNITY_LOGO, FACTS, HOME, LEGAL, LOGO, LOOK, NOTICES, PUBLISHER, RAW, REPOSITORY, SENTENCE, SHARE_PICTURE, UNOFFICIAL } from './settings.mjs';
 
 const posix = path.posix;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -668,6 +668,37 @@ function needHead(composed, outline) {
   }
 }
 
+/**
+ * The logo as the front page draws it: the SVG file that settings.mjs names, inside the page,
+ * so that it costs no request. Beside the title, which names the project, it says nothing
+ * more: a screen reader passes over it. Its width and height stay for a look without the
+ * stylesheet; site.css sets its size.
+ */
+function ownLogoHtml() {
+  if (!exists(LOGO)) {
+    stop(`${LOGO} is missing: the front page draws the logo from it.`);
+  }
+  // The drawing, from its <svg> to its </svg>: the licence lines above it stay in the file.
+  const file = readFileSync(at(LOGO), 'utf8');
+  const start = file.indexOf('<svg');
+  const end = file.lastIndexOf('</svg>');
+  if (start === -1 || end < start) {
+    stop(`${LOGO} must hold one SVG drawing, from <svg to </svg>.`);
+  }
+  let svg = file.slice(start, end + '</svg>'.length);
+  if (/<(?:script|foreignObject|image|style)\b|\son\w+=/i.test(svg)) {
+    stop(`${LOGO} must be a drawing only, with no script, style, picture or event in it.`);
+  }
+  // Its title names it for someone who opens the file. On the page the heading does that.
+  const title = /<title\b[^>]*>[^<]*<\/title>\s*/.exec(svg);
+  if (title !== null) {
+    svg = svg.slice(0, title.index) + svg.slice(title.index + title[0].length);
+  }
+  return svg.replace(/^<svg\b[^>]*>/, (tag) =>
+    tag.replace(/\s(?:role|aria-labelledby|xmlns)="[^"]*"/g, '').replace(/^<svg/, '<svg class="logo" aria-hidden="true" focusable="false"'),
+  );
+}
+
 /** The front page: the outline's first lines and the sentence at the top, a list of its parts, then the parts. */
 function frontPage(composed) {
   needHead(composed, PAGE);
@@ -714,7 +745,7 @@ function frontPage(composed) {
     title: composed.title,
     description: composed.description,
     markdown: siteAddress('install.md'),
-    main: `<main>\n<div class="top">\n${top}\n${factsHtml()}\n</div>\n${contents}\n<div class="body">\n${rest}\n</div>\n</main>`,
+    main: `<main>\n<div class="top">\n${ownLogoHtml()}\n${top}\n${factsHtml()}\n</div>\n${contents}\n<div class="body">\n${rest}\n</div>\n</main>`,
   });
   return { html, blocks, written: `${top}\n${rest}`, ids: new Set(ids.values()) };
 }
