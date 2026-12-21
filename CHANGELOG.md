@@ -8,6 +8,14 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- SC Blackbox has a logo of its own: a fighter spaceship on the dial of an instrument, one
+  stretch of the dial lit like a live reading. The fighter is the project's own drawing,
+  not a ship of the game. The README and the front page of the site show it, and it is the
+  icon of the Claude Code plugin, in place of the icon of development.sc.
+  [logo/README.md](logo/README.md) says which file is for what.
+
 ## [0.3.3] - 2026-12-20
 
 ### Added

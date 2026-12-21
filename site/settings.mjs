@@ -65,6 +65,12 @@ export const FROM_THE_HOST = [
   '/look/community/made-by-the-community.png',
 ];
 
+/**
+ * The logo, which the front page draws into the page above its title: the drawing for a
+ * dark ground. logo/README.md says what it shows and which file is for what.
+ */
+export const LOGO = 'logo/logo.svg';
+
 /** The home page that this site is a part of. */
 export const HOME = 'https://development.sc';
 

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo/logo.svg">
+    <img src="logo/logo-light.svg" alt="The logo of SC Blackbox: a fighter spaceship on the dial of an instrument" width="160" height="160">
+  </picture>
+</p>
+
 # SC Blackbox
 
 [![CI](https://github.com/eugenebednik/sc-blackbox-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/eugenebednik/sc-blackbox-mcp/actions/workflows/ci.yml?query=branch%3Amain)

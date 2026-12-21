@@ -68,6 +68,7 @@
 
   /* Measures */
   --edge: clamp(1.25rem, 5vw, 6rem);   /* the page's side margin */
+  --logo: clamp(4.5rem, 3.6rem + 3.6vw, 6.5rem);   /* the logo above the title on the front page */
   --rail: 13rem;                       /* wide windows: the column left of the text, for the list of parts */
   --axis-gap: 2.5rem;                  /* the gap between that column and the text */
   --measure: 42rem;                    /* the longest line of text */
@@ -201,6 +202,15 @@ strong {
 }
 
 /* ------------------------------------------------------------------ the opening: for the person */
+
+.logo {
+  /* The logo's colours are its drawing's own: logo/README.md. Its dial stands 8 of the
+     drawing's 104 units in from the edge: this lines the dial up with the text. */
+  display: block;
+  width: var(--logo);
+  height: var(--logo);
+  margin: 0 0 var(--space-3) calc(var(--logo) * -8 / 104);
+}
 
 .title {
   /* The last letter's spacing would push the line out of true: take it back. */
