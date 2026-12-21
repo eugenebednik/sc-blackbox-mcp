@@ -16,6 +16,8 @@
 #   README.md                     what it does, its limits, what it does with data
 #   LICENSE                       this project's own licence
 #   LICENSING.md                  which parts are CIG's, and under which terms
+#   logo/logo.svg                 the logo that README.md shows at its top, for a dark
+#   logo/logo-light.svg           and for a light ground, where README.md looks for it
 #   sdk/<release>/LICENSE         CIG's licence and notice, unchanged: the program
 #   sdk/<release>/NOTICE          contains CIG's crates and documents, and CIG's licence
 #   sdk/<release>/PROVENANCE.md   asks that both go along with every copy
@@ -95,6 +97,13 @@ else
   for file in README.md LICENSE LICENSING.md; do
     [ -f "$file" ] || missing "$file" "Every archive carries it: a release without it would be wrong."
     cp "$file" "$stage/"
+  done
+
+  # The two drawings of the logo that README.md shows at its top, in the folder it names.
+  mkdir -p "$stage/logo"
+  for file in logo/logo.svg logo/logo-light.svg; do
+    [ -f "$file" ] || missing "$file" "README.md shows it at its top: without it, the README in the archive shows a broken picture."
+    cp "$file" "$stage/$file"
   done
 
   releases=0

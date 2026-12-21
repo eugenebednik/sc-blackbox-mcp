@@ -17,6 +17,9 @@ the project's other files ([LICENSING.md](../LICENSING.md)).
 | `icon.svg` | An icon on its own near-black square. `.claude-plugin/icon.png` is this file at 1024 by 1024 pixels, and the site's icon for a phone's home screen is made from it. |
 | `icon-small.svg` | An icon at 48 pixels and less, where fine lines blur: four ticks on the dial instead of 36, heavier lines, no lines on the hull. The site's favicons are made from it. |
 
+The release archives carry `logo.svg` and `logo-light.svg` in a folder `logo/` beside
+`README.md`, so that the README shows the logo there too (`scripts/ci/package.sh`).
+
 Each drawing has two parts, in this order: the dial (its ring, its ticks, and the lit
 stretch in blue), then the fighter, scaled into the dial (its outline, the lines of its
 hull, its canopy and the glow of its two engines, both in blue). The drawings hold no
