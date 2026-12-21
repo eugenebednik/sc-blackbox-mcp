@@ -8,6 +8,8 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-21
+
 ### Added
 
 - SC Blackbox has a logo of its own: a fighter spaceship on the dial of an instrument, one
@@ -180,7 +182,8 @@ The first release.
   the list of the Rust crates the program is built from (an SBOM), and the coverage of
   the tests.
 
-[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.4...HEAD
+[0.3.4]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.0...v0.3.1
