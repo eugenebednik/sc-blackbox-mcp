@@ -678,12 +678,21 @@ function ownLogoHtml() {
   if (!exists(LOGO)) {
     stop(`${LOGO} is missing: the front page draws the logo from it.`);
   }
-  const svg = readFileSync(at(LOGO), 'utf8')
-    .replace(/<!--[\s\S]*?-->\s*/g, '')
-    .replace(/<title\b[^>]*>[\s\S]*?<\/title>\s*/, '')
-    .trim();
-  if (!/^<svg\b[^>]*>[\s\S]*<\/svg>$/.test(svg) || /<(?:script|foreignObject|image|style)\b|\son\w+=/i.test(svg)) {
-    stop(`${LOGO} must be one SVG drawing, with no script, style, picture or event in it.`);
+  // The drawing, from its <svg> to its </svg>: the licence lines above it stay in the file.
+  const file = readFileSync(at(LOGO), 'utf8');
+  const start = file.indexOf('<svg');
+  const end = file.lastIndexOf('</svg>');
+  if (start === -1 || end < start) {
+    stop(`${LOGO} must hold one SVG drawing, from <svg to </svg>.`);
+  }
+  let svg = file.slice(start, end + '</svg>'.length);
+  if (/<(?:script|foreignObject|image|style)\b|\son\w+=/i.test(svg)) {
+    stop(`${LOGO} must be a drawing only, with no script, style, picture or event in it.`);
+  }
+  // Its title names it for someone who opens the file. On the page the heading does that.
+  const title = /<title\b[^>]*>[^<]*<\/title>\s*/.exec(svg);
+  if (title !== null) {
+    svg = svg.slice(0, title.index) + svg.slice(title.index + title[0].length);
   }
   return svg.replace(/^<svg\b[^>]*>/, (tag) =>
     tag.replace(/\s(?:role|aria-labelledby|xmlns)="[^"]*"/g, '').replace(/^<svg/, '<svg class="logo" aria-hidden="true" focusable="false"'),
