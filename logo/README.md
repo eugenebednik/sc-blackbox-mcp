@@ -17,6 +17,11 @@ the project's other files ([LICENSING.md](../LICENSING.md)).
 | `icon.svg` | An icon on its own near-black square. `.claude-plugin/icon.png` is this file at 1024 by 1024 pixels, and the site's icon for a phone's home screen is made from it. |
 | `icon-small.svg` | An icon at 48 pixels and less, where fine lines blur: four ticks on the dial instead of 36, heavier lines, no lines on the hull. The site's favicons are made from it. |
 
+Each drawing has two parts, in this order: the dial (its ring, its ticks, and the lit
+stretch in blue), then the fighter, scaled into the dial (its outline, the lines of its
+hull, its canopy and the glow of its two engines, both in blue). The drawings hold no
+comments: the front page carries none.
+
 Its colours are those of the site ([site/look/site.css](../site/look/site.css)): silver
 `#e9ecef`, steel `#5f6f80` and blue `#9fb9dc`, on near-black `#05070a`; on a light ground,
 slate `#18202a` and a deeper blue `#3d6aa8`.
