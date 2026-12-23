@@ -847,9 +847,14 @@ async fn a_web_server_at_the_games_address_is_not_taken_for_a_game_with_other_sc
     let probe = client.ok("telemetry_probe", json!({})).await;
     assert_eq!(probe["listening"], true, "{probe}");
     assert_eq!(probe["telemetry_service"], false);
-    assert_eq!(probe["grpc_status"], "INTERNAL");
+    // Which of the two comes is a matter of time: whether the call or the connection
+    // notices first that the other side does not speak HTTP/2. Both answers say the same.
     assert!(
-        text(&probe, "result").contains("probably not the telemetry service"),
+        ["INTERNAL", "CANCELLED"].contains(&text(&probe, "grpc_status")),
+        "{probe}"
+    );
+    assert!(
+        text(&probe, "result").contains("not the telemetry service: a web server"),
         "{probe}"
     );
     assert!(
@@ -862,9 +867,9 @@ async fn a_web_server_at_the_games_address_is_not_taken_for_a_game_with_other_sc
     client
         .ok("telemetry_connect", json!({"target": "game"}))
         .await;
-    let status = status_after_the_failed_call(client).await;
+    let status = status_after_a_call_failed(client, &["rpc:INTERNAL", "rpc:CANCELLED"]).await;
     assert!(
-        text(&status, "meaning").contains("probably not the telemetry service"),
+        text(&status, "meaning").contains("not the telemetry service: a web server"),
         "{status}"
     );
     assert!(
@@ -1013,21 +1018,39 @@ async fn a_refusal_by_the_fake_game_does_not_let_the_refused_passphrase_out_agai
     game.shutdown().await;
 }
 
-/// Asks for the status until the connection reports the failed call.
+/// Asks for the status until the connection reports the call that the stand-in failed
+/// with INTERNAL.
 async fn status_after_the_failed_call<R, W>(client: &mut common::Client<R, W>) -> Value
 where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
 {
+    status_after_a_call_failed(client, &["rpc:INTERNAL"]).await
+}
+
+/// Asks for the status until the connection reports a failure of one of these kinds.
+async fn status_after_a_call_failed<R, W>(
+    client: &mut common::Client<R, W>,
+    kinds: &[&str],
+) -> Value
+where
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    let failed = |status: &Value| {
+        status["error_kind"]
+            .as_str()
+            .is_some_and(|kind| kinds.contains(&kind))
+    };
     let mut status = Value::Null;
     for _ in 0..100 {
         status = client.ok("telemetry_status", json!({})).await;
-        if status["error_kind"] == "rpc:INTERNAL" {
+        if failed(&status) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
-    assert_eq!(status["error_kind"], "rpc:INTERNAL", "{status}");
+    assert!(failed(&status), "not one of {kinds:?}: {status}");
     status
 }
 
