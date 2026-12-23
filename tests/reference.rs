@@ -146,6 +146,18 @@ async fn search_finds_by_comment_and_describe_gives_the_exact_definition() {
         .contains("these closest names"));
     assert_eq!(near.as_object().unwrap().len(), 2, "{near}");
 
+    // The same for a part of an action's name.
+    let near = client
+        .err("sdk_describe", json!({"name": "v_ifcs_reset_gmeter"}))
+        .await;
+    assert!(
+        near["error"]
+            .as_str()
+            .unwrap()
+            .contains("v_ifcs_reset_gmeter_max"),
+        "{near}"
+    );
+
     // A name from the SDK's crates is not in the schemas: the answer says where it is.
     let crate_name = client
         .err("sdk_describe", json!({"name": "ConnectionStatus"}))

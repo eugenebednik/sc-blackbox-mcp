@@ -95,8 +95,9 @@ The fake game lists 194 actions: every one that CIG publishes, with its category
 it can be held. 193 are on the list of CIG's Stream Deck plugin
 (<https://github.com/cig-oss/sc-stardeck-plugin>, release v1.0.1, file `actions.toml`), which
 CIG calls "A snapshot of the game's triggerable-action list". The one more,
-`v_master_mode_set_stealth`, only the SDK names. A running game may list others, so read the
-list at run time. To test with other actions, give them in `actions`.
+`v_master_mode_set_stealth`, only the SDK names: its category here is `mock`. A running game
+may list others, so read the list at run time. To test with other actions, give them in
+`actions`.
 
 Every stream starts the frames from the beginning. `interval_ms` sets the time between two
 frames; the default is 50, the game's own default.

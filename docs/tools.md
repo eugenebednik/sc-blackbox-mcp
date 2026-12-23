@@ -306,7 +306,7 @@ fail can be switched on here.
 | `abort_message` | text | For `abort`: the message that goes with the code. |
 | `corrupt_frames` | list of whole numbers | Which messages of each stream to damage so that a client cannot decode them, counted from 0. |
 | `passphrase` | text | A made-up passphrase the fake game demands, without the blanks before and after it. Left out, it demands none. Never the real game's passphrase. |
-| `actions` | list of objects | The actions the fake game lists. Each has an `action_name`, and may have a `category` and `holdable` (true or false). Left out: 194 actions, every one that CIG publishes, with its category and whether it can be held. The list is the file `actions.toml` of CIG's Stream Deck plugin StarDeck, and one name more that only the SDK has. A real game may list others. |
+| `actions` | list of objects | The actions the fake game lists. Each has an `action_name`, and may have a `category` and `holdable` (true or false). Left out: 194 actions, every one that CIG publishes, with its category and whether it can be held. The list is the file `actions.toml` of CIG's Stream Deck plugin StarDeck, and one name more that only the SDK has, with the category `mock`. A real game may list others. |
 | `list_actions` | text | How the call that lists the actions answers. `ok` (when left out). `fail`: an error every time. `ok_then_fail`: the list at first, then an error, as when the game exits. `hang`: never answers. |
 | `list_actions_ok_calls` | whole number | For `ok_then_fail`: how many calls get the list. Left out, 1. |
 | `list_actions_code` | text | For `fail` and `ok_then_fail`: the gRPC status code of the error, any but `OK`. Left out, `UNAVAILABLE`. |

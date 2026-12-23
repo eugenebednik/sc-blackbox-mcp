@@ -375,9 +375,17 @@ fn describe(registry: &Registry, args: &Args) -> ToolResult {
                 out.insert("name".into(), json!(other.name));
                 out.extend(other.details);
                 found.push(Value::Object(out));
+            } else if other
+                .name
+                .to_lowercase()
+                .contains(&name.trim().to_lowercase())
+            {
+                close.push(other.name);
             }
         }
     }
+    // One letter is in most names.
+    close.truncate(16);
     match found.len() {
         1 if ambiguous.is_empty() => Ok(Reply::Json(found.remove(0))),
         0 if ambiguous.is_empty() => {

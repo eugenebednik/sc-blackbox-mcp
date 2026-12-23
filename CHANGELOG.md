@@ -21,12 +21,13 @@ to date with the program.
   Use it to see every part of an app filled. It is there in `telemetry_mock_start`, in
   `telemetry_capture_write_sample` and in a terminal, as
   `sc-blackbox-mcp mock --frames all_readings`. The flight stays the default.
-- The fake game lists every action that CIG publishes: 194, up from 31. Each has the category
-  the game lists it under, and seven can be held. 193 are from the list in CIG's Stream Deck
-  plugin StarDeck. One more, `v_master_mode_set_stealth`, only the SDK names. A running game
-  may list others: its own list is the one that counts.
-- `sdk_reference_search` and `sdk_describe` find these actions by a word of the name or by the
-  category, with no fake game started.
+- The fake game lists every action that CIG publishes: 194, up from 31, and seven can be
+  held. 193 are from the list in CIG's Stream Deck plugin StarDeck, each with the category
+  the game lists it under. One more, `v_master_mode_set_stealth`, only the SDK names: its
+  category here is `mock`. A running game may list others: its own list is the one that
+  counts.
+- `sdk_reference_search` finds these actions by a word of the name or by the category, and
+  `sdk_describe` shows one by its name, with no fake game started.
 - `telemetry_actions` counts the actions of each category, so that you see what there is when
   the list is longer than the answer.
 - When CIG releases a new SDK, the weekly check names every new reading, state and action in

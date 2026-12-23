@@ -697,9 +697,10 @@ async fn offer_the_games_own(
                 terminal.say(&format!(
                     "  The earlier choice to read the game's profile could not be taken back: {error}."
                 ));
-                terminal.say(
-                    "  Run `sc-blackbox-mcp setup --forget`, then `sc-blackbox-mcp setup` again.",
-                );
+                terminal.say(&format!(
+                    "  Run `sc-blackbox-mcp setup --forget`, then `sc-blackbox-mcp setup{}` again.",
+                    at_this_game(services)
+                ));
                 return Decision::Done(false);
             }
             terminal.say("  No: the server no longer reads the game's profile. You type the passphrase instead (4 steps).");
@@ -965,8 +966,9 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
             terminal.say(&format!(
                 "  The earlier choice to read the game's profile could not be taken back: {error}."
             ));
-            terminal
-                .say("  Run `sc-blackbox-mcp setup --forget`, then `sc-blackbox-mcp setup` again.");
+            terminal.say(&format!(
+                "  Run `sc-blackbox-mcp setup --forget`, then `sc-blackbox-mcp setup{at}` again."
+            ));
             return false;
         }
         if profile_chosen {

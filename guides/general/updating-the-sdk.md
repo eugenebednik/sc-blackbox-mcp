@@ -291,8 +291,9 @@ Both lines print nothing. A line `cp: ...: No such file or directory` names a fi
 new release does not have.
 
 The old folder goes. The server serves one release, the build compiles the schemas of one
-release, and `tests/skill_copies.rs` fails when `sdk/` holds two folders. Git keeps the old
-files in the history.
+release, and `tests/skill_copies.rs` fails when `sdk/` holds two folders that start with
+`sc-`. Git keeps the old files in the history. The folder `stardeck-<tag>` stays: the last
+part of this guide is about it.
 
 Copy every file as it is. Do not correct a typo, change a line ending or reformat anything:
 `.gitattributes` keeps Git from changing the line endings under `sdk/`, and a test compares
@@ -613,7 +614,7 @@ python3 scripts/check-docs.py
 node scripts/ci/check-links.mjs
 node scripts/ci/check-release-names.mjs
 node scripts/ci/check-site.mjs
-node --test scripts/ci/sdk-watch.test.mjs
+node --test scripts/ci/sdk-watch.test.mjs scripts/ci/actions-watch.test.mjs
 ```
 
 Each ends with a line that says that everything matches, as `docs/development.md` shows,
@@ -718,7 +719,7 @@ compares, read from its code; they were not seen failing.
 | A `cp: ... No such file` line in step 4 | The new release no longer has a file of the list. | Step 3's list: was it moved or removed? Take it out of `$WORK/files.txt`, and its document out of `src/telemetry/mod.rs`. |
 | `tests/sdk_copies.rs` | A copy or a row of `PROVENANCE.md` is wrong, the folder holds a file that the table does not list, or `Cargo.toml` and the folder name different tags. | Steps 4 to 6. |
 | `tests/reference.rs` | A copied file has no document in `src/telemetry/mod.rs`, or a tag or a count in the test is the old release's. | Steps 6 and 8. |
-| `tests/skill_copies.rs` | A copy in the skill is old, `sdk/` holds two folders, or `SKILL.md` names the old tag. | Steps 4, 8 and 9. |
+| `tests/skill_copies.rs` | A copy in the skill is old, `sdk/` holds two folders that start with `sc-`, or `SKILL.md` names the old tag. | Steps 4, 8 and 9. |
 | A test names a value of the fake game, such as a field, an action or a count | The new mock sends other values. | Ask the server (step 10), then change the test and every document that shows the value. |
 | The examples' test "the numbers are the SDK's own" | A number in `telemetry-client.ts` is the old release's, or the test asked an old program. | Step 7, and `SC_BLACKBOX_MCP` in step 10. |
 | The examples' test of the schema files | A copy or a row of an example's `PROVENANCE.md` is wrong, or the two examples differ. | Step 7. |
@@ -770,14 +771,19 @@ git diff --stat HEAD -M -- sdk
 The last two commands print what changed and the three new hashes. Then:
 
 1. Write the tag and the hashes into `sdk/stardeck-<tag>/PROVENANCE.md`.
-2. Change the tag in `src/telemetry/published.rs`, `tests/sdk_copies.rs` and `LICENSING.md`.
+2. Change the tag in `src/telemetry/published.rs`, `tests/sdk_copies.rs` and `LICENSING.md`,
+   and beside the name `actions.toml` in `guides/telemetry/actions.md` and
+   `guides/telemetry/testing.md`. The other places in the guides that name a release of
+   StarDeck quote other files of it: leave them.
 3. When `LICENSE` or `NOTICE` changed, read it, and do what step 8 says about CIG's licence.
 4. Run `cargo test`. The tests that count the actions fail with the new number: correct them.
    Another one names each action of `NAMED_ACTIONS` that CIG's list has now: take it out
    there.
-5. Correct the number in the documents too: `git grep -n -w 194 -- docs guides examples`
-   finds it. It is the number on CIG's list and one more, `v_master_mode_set_stealth`, which
-   only the SDK names.
+5. Correct the numbers in the documents too:
+   `git grep -n -w -E '193|194' -- docs guides examples` finds them. 193 is the number on
+   CIG's list. 194 is that and one more, `v_master_mode_set_stealth`, which only the SDK
+   names. Where a document shows a whole answer, as `docs/usage.md` and
+   `examples/typescript/README.md` do, copy the new answer: its other numbers change too.
 6. Do steps 9 to 11 above.
 
 The commands and points 1, 2 and 4 were tried on macOS on 2026-12-23 in a throwaway copy,

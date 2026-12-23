@@ -228,7 +228,7 @@ node site/build.mjs
 ```
 
 ```
-Built site/dist: 107 files, 942 kB. Nothing had changed.
+Built site/dist: 107 files, 943 kB. Nothing had changed.
   index.html  44 kB. Read as text it has 28,314 characters.
   install.md  29 kB, the same text as Markdown.
   agents/     17 pages, one for each agent.
