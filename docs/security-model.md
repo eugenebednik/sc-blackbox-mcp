@@ -182,7 +182,8 @@ between two computers when `--game-address` names another one.
 4. **Program and files.** The game's profile is only read, and only up to 8 MiB, counted as
    it is read. The settings file holds no passphrase. A capture is read and written only at
    a full path on this computer. It is written only to a file whose name ends in `.bin`,
-   never inside the game's folder, and replaces no file unless the agent asks; even then
+   never inside the game's folder, also not through a link that leads there, and replaces
+   no file unless the agent asks; even then
    only an earlier capture or an empty file. No write follows a link: a new capture is
    made only where nothing is, and a capture that replaces another is a new file renamed
    over it. The skill command writes only the skill's own files, refuses a link where the

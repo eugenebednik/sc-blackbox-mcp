@@ -1235,6 +1235,55 @@ async fn a_capture_that_cannot_be_written_in_full_leaves_no_file() {
     }
 }
 
+/// A link that leads into the game's folder is no way around the rule that no capture is
+/// written there.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_capture_is_written_into_the_game_folder_through_a_link() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let client_folder = folder.path().join("StarCitizen/LIVE/USER/Client/0");
+    std::fs::create_dir_all(&client_folder).expect("folders");
+    std::fs::create_dir_all(folder.path().join("StarCitizen/LIVE/Bin64")).expect("Bin64");
+    std::os::unix::fs::symlink(&client_folder, folder.path().join("captures")).expect("a link");
+    let path = path_text(&folder.path().join("captures/flight.bin"));
+
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_mock_start", json!({"interval_ms": 5}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    for overwrite in [false, true] {
+        for tool in ["telemetry_capture_write_sample", "telemetry_capture_record"] {
+            let arguments = json!({"path": path, "frames": 1, "overwrite": overwrite});
+            let refused = client.err(tool, arguments).await;
+            assert_eq!(
+                refused["error"],
+                format!("{path} is inside the game's folder: a link in the path leads there. Nothing was written."),
+                "{tool}"
+            );
+        }
+    }
+    assert_eq!(
+        std::fs::read_dir(&client_folder).expect("listed").count(),
+        0,
+        "nothing was made in the game's folder"
+    );
+
+    // A link to a folder of the person's own is fine.
+    std::fs::create_dir(folder.path().join("own")).expect("a folder");
+    std::os::unix::fs::symlink(folder.path().join("own"), folder.path().join("other"))
+        .expect("a link");
+    client
+        .ok(
+            "telemetry_capture_write_sample",
+            json!({"path": path_text(&folder.path().join("other/flight.bin"))}),
+        )
+        .await;
+    assert!(folder.path().join("own/flight.bin").exists());
+    harness.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn inspecting_a_capture_counts_repeated_frames_gaps_and_deaths() {
     let folder = tempfile::tempdir().expect("a temporary folder");

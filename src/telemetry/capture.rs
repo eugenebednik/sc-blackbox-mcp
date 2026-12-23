@@ -252,6 +252,9 @@ fn not_a_regular_file(path: &Path) -> ToolError {
     )
 }
 
+/// What a refusal of a path in the game's folder says next.
+const OUTSIDE_THE_GAME_FOLDER: &str = "Write captures into the app's own folder, for example <project>/captures/flight.bin, never into the game's folder.";
+
 /// The folder of a Star Citizen installation that holds `path`, if any: an ancestor with a
 /// `Bin64` folder or a `Data.p4k` file. A capture is never written there.
 fn game_folder_holding(path: &Path) -> Option<PathBuf> {
@@ -264,8 +267,8 @@ fn game_folder_holding(path: &Path) -> Option<PathBuf> {
 }
 
 /// Checks a path that a capture is about to be written to. Its name must end in `.bin`
-/// ([`check_capture_name`]), it must not be inside the game's folder, its folder must
-/// exist, and with `overwrite` an existing file is replaced only when it is empty or
+/// ([`check_capture_name`]), it must not be inside the game's folder, also not through a
+/// link, its folder must exist, and with `overwrite` an existing file is replaced only when it is empty or
 /// [`is_a_capture`], so a mistaken path does not replace another file of the player.
 fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
     check_capture_name(path)?;
@@ -276,7 +279,7 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
                 path.display(),
                 folder.display()
             ),
-            "Write captures into the app's own folder, for example <project>/captures/flight.bin, never into the game's folder.",
+            OUTSIDE_THE_GAME_FOLDER,
         ));
     }
     if let Some(parent) = path.parent() {
@@ -284,6 +287,20 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
             return Err(ToolError::new(
                 format!("The folder {} does not exist.", parent.display()),
                 "Create the folder first, or choose a path in a folder that exists.",
+            ));
+        }
+        // The path as written says nothing of a link on the way. The folder it really leads
+        // to is used for this question only: Windows writes it in a form of its own.
+        let through_a_link = parent
+            .canonicalize()
+            .is_ok_and(|folder| game_folder_holding(&folder.join("flight.bin")).is_some());
+        if through_a_link {
+            return Err(ToolError::new(
+                format!(
+                    "{} is inside the game's folder: a link in the path leads there. Nothing was written.",
+                    path.display()
+                ),
+                OUTSIDE_THE_GAME_FOLDER,
             ));
         }
     }

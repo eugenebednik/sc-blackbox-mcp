@@ -991,7 +991,8 @@ The two tools that write a capture refuse three more things, and then write noth
   holds a colon. A capture is written only as a `.bin` file, never as a file of another
   kind, such as a script or a settings file, that another program might read.
 - A path inside the game's folder, which is any folder that holds `Bin64` or `Data.p4k`.
-  Keep captures in your app's own folder.
+  A path that leads there through a link, a name that stands for another folder, is refused
+  too. Keep captures in your app's own folder.
 - A file that is already there. With `overwrite` set to true, a file is replaced only when
   it is empty or an earlier capture; any other file is still refused. An earlier capture is
   told by its content: it reads as frames, and at least one of them has something in it.
