@@ -1366,9 +1366,10 @@ impl Telemetry {
     pub async fn disconnect(&self) -> Option<Arc<Connection>> {
         let _lifecycle = self.lifecycle.lock().await;
         let open = lock(&self.connection).take()?;
-        if open.target == Target::Game {
-            // The passphrase may be on its way: wait for the answer, so that a refusal is
-            // known and the same passphrase is not sent again at once.
+        if open.target == Target::Game && matches!(open.status(), ConnectionStatus::Connecting) {
+            // The passphrase is on its way: wait for the answer, so that a refusal is known
+            // and the same passphrase is not sent again at once. In any other state a wait
+            // would only give the SDK's task the time to dial once more.
             self.settle(&open, Duration::from_secs(2)).await;
         }
         self.remember_rejection(&open);
@@ -2207,6 +2208,61 @@ mod tests {
         assert!(held.error.contains("seconds ago"), "{held:?}");
         assert!(!held.next.contains("in 30 seconds"), "{held:?}");
         assert_eq!(game.counters().rejected_calls, 1);
+        game.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn closing_a_connection_waits_for_an_answer_on_its_way_and_never_dials_again() {
+        let request = |wait| ConnectRequest {
+            target: Target::Game,
+            address: None,
+            passphrase: None,
+            fast_retry: None,
+            wait,
+        };
+
+        // The connection is closed while the passphrase is on its way: the refusal counts,
+        // so the same passphrase does not go out again.
+        let game = sc_telemetry_mock::MockServer::builder()
+            .passphrase("made-up-and-right")
+            .start()
+            .await;
+        let state = live_state(&game.addr().to_string(), "made-up-and-refused");
+        state
+            .connect(request(Duration::ZERO))
+            .await
+            .expect("a first dial");
+        state.disconnect().await.expect("a connection was open");
+        let held = state
+            .connect(request(Duration::ZERO))
+            .await
+            .err()
+            .expect("held back");
+        assert!(held.error.contains("It was not sent again"), "{held:?}");
+        assert_eq!(game.counters().rejected_calls, 1);
+        game.shutdown().await;
+
+        // The game has ended the stream, and the SDK would dial again after a second.
+        // Closing the connection does not wait for that.
+        let game = sc_telemetry_mock::MockServer::builder()
+            .passphrase("made-up-and-right")
+            .after_frames(sc_telemetry_mock::AfterFrames::EndStream)
+            .start()
+            .await;
+        let state = live_state(&game.addr().to_string(), "made-up-and-right");
+        let connection = state
+            .connect(request(Duration::ZERO))
+            .await
+            .expect("a first dial");
+        let mut status = connection.receivers.status.clone();
+        status
+            .wait_for(|status| matches!(status, ConnectionStatus::Disconnected { .. }))
+            .await
+            .expect("the stream ends");
+        let calls = game.counters().list_actions_calls.len();
+        state.disconnect().await.expect("a connection was open");
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        assert_eq!(game.counters().list_actions_calls.len(), calls);
         game.shutdown().await;
     }
 
