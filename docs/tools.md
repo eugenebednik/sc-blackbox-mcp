@@ -635,6 +635,10 @@ schema. A frame is one message of the telemetry stream; the game sends about 20 
 | `sections` | list of texts | The parts to return: `header`, `vehicle`, `weapons`, `events`, `actor`, `force_feedback`, `turret`, `game`, or a path into the frame such as `vehicle.state.flight.instruments`. Left out, the whole frame, which is large. |
 | `wait_ms` | whole number | Wait up to this many milliseconds for a frame newer than the last one, from 0 to 10000. Left out, it answers at once. |
 
+With `wait_ms`, the answer has `waited`, which says whether a newer frame arrived. The game
+can send the same frame again, with the same sequence number. That is not a newer frame, so
+the tool goes on waiting.
+
 ```json
 {"sections": ["header", "vehicle.state.flight.instruments"]}
 ```

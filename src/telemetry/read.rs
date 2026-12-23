@@ -58,15 +58,24 @@ fn newest_frame(connection: &Connection) -> Result<TelemetryStreamResponse, Tool
     connection.frame().ok_or_else(|| no_frame(connection))
 }
 
-/// Waits up to `wait` for a frame that is newer than the one there now. With `wait` zero
-/// and no frame yet, waits up to two seconds for the first one.
+/// Whether `frame` is `before`, sent again: it has the same sequence number (the schema says
+/// so) or, when neither has a header, the same content.
+fn sent_again(before: &TelemetryStreamResponse, frame: &TelemetryStreamResponse) -> bool {
+    match (frames::sequence(before), frames::sequence(frame)) {
+        (None, None) => before == frame,
+        (before, now) => before == now,
+    }
+}
+
+/// Waits up to `wait` for a frame that is newer than the one there now: the same frame sent
+/// again is not. With `wait` zero and no frame yet, waits up to two seconds for the first one.
 async fn wait_for_frame(
     connection: &Connection,
     wait: Duration,
 ) -> Result<(TelemetryStreamResponse, bool), ToolError> {
     let mut receiver = connection.receivers.frames.clone();
-    let have = receiver.borrow_and_update().is_some();
-    let wait = if wait.is_zero() && !have {
+    let mut before = receiver.borrow_and_update().clone();
+    let wait = if wait.is_zero() && before.is_none() {
         Duration::from_secs(2)
     } else {
         wait
@@ -79,8 +88,11 @@ async fn wait_for_frame(
             if receiver.changed().await.is_err() {
                 return false;
             }
-            if receiver.borrow_and_update().is_some() {
-                return true;
+            match (&before, &*receiver.borrow_and_update()) {
+                (Some(before), Some(frame)) if sent_again(before, frame) => {}
+                (_, Some(_)) => return true,
+                // The session ended: whatever the next one sends is new.
+                (_, None) => before = None,
             }
         }
     };
