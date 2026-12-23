@@ -146,7 +146,7 @@ fn files_below(folder: &Path) -> BTreeMap<String, PathBuf> {
 fn sdk_release() -> PathBuf {
     let releases: Vec<PathBuf> = sorted_children(&repository().join("sdk"))
         .into_iter()
-        .filter(|path| path.is_dir())
+        .filter(|path| path.is_dir() && name_of(path).starts_with("sc-"))
         .collect();
     assert_eq!(
         releases.len(),

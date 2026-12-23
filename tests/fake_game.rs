@@ -70,7 +70,7 @@ async fn start_connect_read_and_stop() {
     assert_eq!(connected["status"], "connected");
     assert_eq!(connected["connected_to"], "mock");
     assert_eq!(connected["address"], address);
-    assert_eq!(connected["actions_listed"], 36);
+    assert_eq!(connected["actions_listed"], 194);
     let again = client.err("telemetry_connect", json!({})).await;
     assert!(again["error"]
         .as_str()
@@ -1084,7 +1084,21 @@ async fn actions_are_listed_and_triggered_and_the_fake_game_counts_them() {
     client.ok("telemetry_connect", json!({})).await;
 
     let actions = client.ok("telemetry_actions", json!({})).await;
-    assert_eq!(actions["total"], 36);
+    assert_eq!(actions["total"], 194);
+    // The first 100 are shown. The categories count them all, so nothing is hidden.
+    assert_eq!(actions["shown"], 100);
+    let counts = actions["categories"].as_object().expect("the categories");
+    assert_eq!(counts["spaceship_weapons"], 21);
+    assert_eq!(counts.values().filter_map(Value::as_u64).sum::<u64>(), 194);
+    let all = client.ok("telemetry_actions", json!({"limit": 2000})).await;
+    let held: Vec<&str> = all["actions"]
+        .as_array()
+        .expect("actions")
+        .iter()
+        .filter(|action| action["holdable"] == true)
+        .filter_map(|action| action["action_name"].as_str())
+        .collect();
+    assert_eq!(held.len(), 7, "{held:?}");
     assert!(actions["source"]
         .as_str()
         .unwrap()
@@ -1102,7 +1116,7 @@ async fn actions_are_listed_and_triggered_and_the_fake_game_counts_them() {
     assert!(ping["source"].as_str().unwrap().contains("just now"));
     assert_eq!(
         ping["actions"],
-        json!([{"action_name": "v_invoke_ping", "category": "mock", "holdable": true}])
+        json!([{"action_name": "v_invoke_ping", "category": "spaceship_radar", "holdable": true}])
     );
     let gear = client
         .ok("telemetry_actions", json!({"query": "landing_system"}))

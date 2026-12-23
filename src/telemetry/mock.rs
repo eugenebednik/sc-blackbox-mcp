@@ -23,7 +23,6 @@ use std::{
 };
 
 use futures_util::FutureExt;
-use sc_field_catalog::{Access, FIELDS};
 use sc_telemetry_mock::{
     sample_frames, AfterFrames, Behaviour, Counters, ListActions, MockServer, MockServerBuilder,
 };
@@ -33,7 +32,9 @@ use tonic::Code;
 
 use super::{
     capture::{check_capture_path, read_capture, REPLAY_PRIVACY},
-    frames, scenario,
+    frames,
+    published::published_actions,
+    scenario,
     status::{
         code_name, parse_code, parse_trigger_status, trigger_status_name, CODE_NAMES,
         TRIGGER_STATUSES,
@@ -210,49 +211,27 @@ impl MockSettings {
     }
 }
 
-/// Actions that the SDK names and that no field of its catalog is bound to. The first three
-/// are in the comments of the schema files, the other two in those of the catalog's
-/// `fields.toml`. `scripts/ci/sdk-watch.mjs` lists the ones a newer release adds.
-const NAMED_ACTIONS: &[&str] = &[
-    "v_ifcs_reset_gmeter_max",
-    "v_master_mode_set_scm",
-    "v_master_mode_set_stealth",
-    "v_flight_advanced_hud_toggle",
-    "v_operator_mode_cycle_forward",
-];
+/// Actions that the SDK names and that are not on the list CIG publishes. The one here is in
+/// a comment of the schema files. `scripts/ci/sdk-watch.mjs` lists the actions a newer
+/// release of the SDK adds.
+pub(super) const NAMED_ACTIONS: &[&str] = &["v_master_mode_set_stealth"];
 
-/// The actions the fake game lists when none are given: every action that the SDK names.
-/// These are the ones its field catalog binds to a field, [`NAMED_ACTIONS`], and one
-/// holdable action the schema names as an example. The SDK has no full list of the game's
-/// actions: only a running game does, in its answer to `ListTriggerableActions`.
+/// The actions the fake game lists when none are given: every action that CIG publishes
+/// ([`published_actions`]), with its category and whether it can be held, and
+/// [`NAMED_ACTIONS`]. A running game may list others: its answer to `ListTriggerableActions`
+/// is what counts.
 pub fn default_actions() -> Vec<TriggerableAction> {
-    let mut names: Vec<&str> = NAMED_ACTIONS.to_vec();
-    for def in FIELDS {
-        match def.access {
-            Access::ReadOnly => {}
-            Access::Toggle { action, .. } => names.push(action),
-            Access::Cycle { forward, back } => {
-                names.push(forward);
-                names.push(back);
-            }
-        }
-    }
-    names.sort_unstable();
-    names.dedup();
-    let mut actions: Vec<TriggerableAction> = names
-        .into_iter()
-        .map(|name| TriggerableAction {
-            action_name: name.to_owned(),
-            category: "mock".to_owned(),
-            holdable: false,
-        })
-        .collect();
-    actions.push(TriggerableAction {
-        action_name: "v_invoke_ping".to_owned(),
-        category: "mock".to_owned(),
-        holdable: true,
+    let published = published_actions().iter().map(|action| TriggerableAction {
+        action_name: action.name.to_owned(),
+        category: action.category.to_owned(),
+        holdable: action.holdable,
     });
-    actions
+    let named = NAMED_ACTIONS.iter().map(|name| TriggerableAction {
+        action_name: (*name).to_owned(),
+        category: "mock".to_owned(),
+        holdable: false,
+    });
+    published.chain(named).collect()
 }
 
 fn code_choices() -> Vec<&'static str> {
@@ -343,7 +322,7 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
         ),
         ArgSpec::object_list(
             "actions",
-            "The actions to list. Default: every action that the SDK names; a real game may list more.",
+            "The actions to list. Default: every action that CIG publishes; a real game may list others.",
             vec![
                 ArgSpec::string("action_name", "The action's name.").required(),
                 ArgSpec::string("category", "Default \"mock\"."),
@@ -1479,13 +1458,15 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
 
 #[cfg(test)]
 mod tests {
+    use sc_field_catalog::{Access, FIELDS};
+
     use super::*;
 
     #[test]
-    fn the_default_actions_are_every_action_the_sdk_names() {
+    fn the_default_actions_are_every_action_that_cig_publishes_or_the_sdk_names() {
         let actions = default_actions();
-        // Every action that a schema file names in a comment. The field catalog's own are
-        // read from the catalog itself.
+        // Every action that a schema file names in a comment, and every one that the field
+        // catalog binds to a field.
         let mut missing: Vec<String> = Vec::new();
         for message in frames::pool().files() {
             let file = message.file_descriptor_proto();
@@ -1506,28 +1487,38 @@ mod tests {
                 }
             }
         }
+        for def in FIELDS {
+            let bound = match def.access {
+                Access::ReadOnly => vec![],
+                Access::Toggle { action, .. } => vec![action],
+                Access::Cycle { forward, back } => vec![forward, back],
+            };
+            for name in bound {
+                if !actions.iter().any(|action| action.action_name == name) {
+                    missing.push(name.to_owned());
+                }
+            }
+        }
         assert!(
             missing.is_empty(),
-            "the schema files name actions that the fake game does not list: {missing:?}. Add \
-             them to NAMED_ACTIONS in src/telemetry/mock.rs."
+            "the SDK names actions that the fake game does not list: {missing:?}. Add them to \
+             NAMED_ACTIONS in src/telemetry/mock.rs."
         );
         for name in NAMED_ACTIONS {
             assert!(
-                !FIELDS.iter().any(|def| match def.access {
-                    Access::ReadOnly => false,
-                    Access::Toggle { action, .. } => action == *name,
-                    Access::Cycle { forward, back } => forward == *name || back == *name,
-                }),
-                "the field catalog binds {name} now: take it out of NAMED_ACTIONS"
+                !published_actions()
+                    .iter()
+                    .any(|action| action.name == *name),
+                "CIG's list has {name} now: take it out of NAMED_ACTIONS"
             );
         }
-        let holdable: Vec<&str> = actions
-            .iter()
-            .filter(|action| action.holdable)
-            .map(|action| action.action_name.as_str())
-            .collect();
-        assert_eq!(holdable, ["v_invoke_ping"]);
+        assert_eq!(
+            actions.len(),
+            published_actions().len() + NAMED_ACTIONS.len(),
+            "every action that CIG publishes is listed"
+        );
         let mut names: Vec<&str> = actions.iter().map(|a| a.action_name.as_str()).collect();
+        names.sort_unstable();
         let before = names.len();
         names.dedup();
         assert_eq!(names.len(), before, "no action is listed twice");

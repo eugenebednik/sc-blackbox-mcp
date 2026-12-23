@@ -92,9 +92,9 @@ pub fn tools(registry: Arc<Registry>, env: Arc<Env>) -> Vec<ToolDef> {
             ToolDef::new(
                 "sdk_reference_search",
                 "Search the API reference",
-                "Use this to find a message, field, enum value or call when you know a word but \
-                 not the exact name. Searches the names and the schema comments. Every word of \
-                 the query must match. Returns the best matches with their type and comment; \
+                "Use this to find a message, field, enum value, call or game action when you know \
+                 a word but not the exact name. Searches the names and the schema comments. \
+                 Every word of the query must match. Returns the best matches with their type and comment; \
                  then call sdk_describe on a name for the full definition.",
                 move |args| {
                     let registry = registry.clone();
@@ -119,11 +119,12 @@ pub fn tools(registry: Arc<Registry>, env: Arc<Env>) -> Vec<ToolDef> {
             let registry = registry.clone();
             ToolDef::new(
                 "sdk_describe",
-                "Describe a message, enum, service or call",
+                "Describe a message, enum, service, call or action",
                 "Use this for the exact definition before you write code against the API. For a \
                  message: every field with its number, name, type, whether it is optional or \
                  repeated, whether it can be absent, and its comment. For an enum: every value. \
-                 For a service: every call. Takes a short name (\"VehicleState\", \
+                 For a service: every call. For a game action: its category and whether it can \
+                 be held. Takes a short name (\"VehicleState\", \
                  \"Gauge.max\", \"TelemetryStream\") or a full one \
                  (\"sc.game.telemetry.v1.VehicleState\"). When several items share the name, it \
                  lists them so you can pick.",
@@ -135,7 +136,7 @@ pub fn tools(registry: Arc<Registry>, env: Arc<Env>) -> Vec<ToolDef> {
             .arg(
                 ArgSpec::string(
                     "name",
-                    "The name of a message, enum, service, call, field (Message.field) or enum value.",
+                    "The name of a message, enum, service, call, field (Message.field), enum value or game action.",
                 )
                 .required(),
             )
@@ -295,7 +296,30 @@ fn search(registry: &Registry, args: &Args) -> ToolResult {
     for entry in modules(registry, args)? {
         let found = entry.index.search(&query);
         total += found.len();
-        results.extend(found.into_iter().map(|item| (entry.module.id(), item)));
+        results.extend(
+            found
+                .into_iter()
+                .map(|item| item_json(entry.module.id(), item)),
+        );
+    }
+    // Names that are not in the schemas come after the ones that are.
+    let words: Vec<String> = query
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    for entry in modules(registry, args)? {
+        for other in entry.module.other_names() {
+            if other.matches(&words) {
+                total += 1;
+                results.push(json!({
+                    "api": entry.module.id(),
+                    "kind": other.kind,
+                    "name": other.name,
+                    "is": other.is,
+                }));
+            }
+        }
     }
     if results.is_empty() {
         let mut next = "Try one word, or a part of a word. Every word of the query has to match \
@@ -307,11 +331,7 @@ fn search(registry: &Registry, args: &Args) -> ToolResult {
             next,
         ));
     }
-    let shown: Vec<Value> = results
-        .iter()
-        .take(limit)
-        .map(|(api, item)| item_json(api, item))
-        .collect();
+    let shown: Vec<Value> = results.into_iter().take(limit).collect();
     let mut out = Map::new();
     out.insert("query".into(), json!(query));
     out.insert("total".into(), json!(total));
@@ -346,6 +366,16 @@ fn describe(registry: &Registry, args: &Args) -> ToolResult {
                     .map(|item| item_json(entry.module.id(), item)),
             ),
             Lookup::Missing(items) => close.extend(items.into_iter().map(|item| item.name.clone())),
+        }
+        for other in entry.module.other_names() {
+            if other.name.eq_ignore_ascii_case(name.trim()) {
+                let mut out = Map::new();
+                out.insert("api".into(), json!(entry.module.id()));
+                out.insert("kind".into(), json!(other.kind));
+                out.insert("name".into(), json!(other.name));
+                out.extend(other.details);
+                found.push(Value::Object(out));
+            }
         }
     }
     match found.len() {

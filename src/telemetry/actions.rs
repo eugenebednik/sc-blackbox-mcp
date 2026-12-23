@@ -22,7 +22,7 @@
 //! Nothing here triggers an action by itself: only an explicit call of
 //! `telemetry_trigger_action` does.
 
-use std::{sync::Arc, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use sc_field_catalog::{Access, FIELDS};
 use sc_telemetry_client::{
@@ -34,10 +34,13 @@ use serde_json::{json, Map, Value};
 
 use super::{
     connection::{status_name, Connection},
+    mock::{default_actions, NAMED_ACTIONS},
+    published::STARDECK_RELEASE,
     status::{client_error, rpc_error, trigger_status_meaning, trigger_status_name, Target},
     Telemetry,
 };
 use crate::{
+    api::OtherName,
     confirm::{is_plain_action_name, ConfirmRequest, Confirmation, CONFIRM_TIMEOUT},
     tool::{clip, ArgSpec, Args, Reply, ToolDef, ToolError, ToolResult},
 };
@@ -68,6 +71,54 @@ fn catalog_fields_for(action_name: &str) -> Vec<&'static str> {
             Access::Cycle { forward, back } => forward == action_name || back == action_name,
         })
         .map(|def| def.id)
+        .collect()
+}
+
+/// Every action the fake game lists, for `sdk_reference_search` and `sdk_describe`.
+pub(super) fn names() -> Vec<OtherName> {
+    default_actions()
+        .into_iter()
+        .map(|action| {
+            let fields = catalog_fields_for(&action.action_name);
+            let on_cigs_list = !NAMED_ACTIONS.contains(&action.action_name.as_str());
+            let mut is = if on_cigs_list {
+                format!("game action, category {}", action.category)
+            } else {
+                "game action, named by the SDK".to_owned()
+            };
+            if action.holdable {
+                is.push_str(", can be held");
+            }
+            if !fields.is_empty() {
+                is.push_str(&format!(", changes the catalog field {}", fields.join(", ")));
+            }
+            let mut details = Map::new();
+            if on_cigs_list {
+                details.insert("category".into(), json!(action.category));
+                details.insert("holdable".into(), json!(action.holdable));
+            }
+            if !fields.is_empty() {
+                details.insert("changes_catalog_fields".into(), json!(fields));
+            }
+            details.insert(
+                "source".into(),
+                json!(if on_cigs_list {
+                    format!("CIG's published list of actions, the file actions.toml of its Stream Deck plugin StarDeck {STARDECK_RELEASE}. It is a snapshot.")
+                } else {
+                    "A comment in the SDK's schema files. CIG's published list of actions does not have it, so a game may not take it.".to_owned()
+                }),
+            );
+            details.insert(
+                "note".into(),
+                json!("Only the game's own list says what it accepts: read it at run time with ListTriggerableActions. telemetry_actions shows it, for the fake game too. The guide \"actions\" has the rules."),
+            );
+            OtherName {
+                kind: "action",
+                name: action.action_name,
+                is,
+                details,
+            }
+        })
         .collect()
 }
 
@@ -119,6 +170,10 @@ async fn actions_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
                 || action.category.to_lowercase().contains(&query)
         })
         .collect();
+    let mut categories: BTreeMap<&str, usize> = BTreeMap::new();
+    for action in &matching {
+        *categories.entry(action.category.as_str()).or_default() += 1;
+    }
     let shown: Vec<Value> = matching
         .iter()
         .take(limit)
@@ -140,6 +195,7 @@ async fn actions_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     out.insert("total".into(), json!(actions.len()));
     out.insert("matching".into(), json!(matching.len()));
     out.insert("shown".into(), json!(shown.len()));
+    out.insert("categories".into(), json!(categories));
     out.insert("actions".into(), Value::Array(shown));
     let mut note = "The list is the game's allowlist: only these can be triggered, and it changes between game patches, so read it at run time and never hard-code it.".to_owned();
     if matching.len() > limit {

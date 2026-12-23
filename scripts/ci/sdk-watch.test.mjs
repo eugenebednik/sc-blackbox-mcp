@@ -230,9 +230,21 @@ access = { Cycle = { forward = "door_open", back = "door_close" } }
     assert.ok(result.lines.some((line) => line.startsWith('To do: add to the fake game. New actions: door_close')));
   });
 
+  test('the names of a new API are not for the fake game of this one', async () => {
+    const sdk = sdkWith(CRATES, ['sc.game.telemetry.v1', 'sc.game.made_up.v1']);
+    mkdirSync(path.join(sdk, 'crates/sc-made-up-proto'), { recursive: true });
+    writeFileSync(
+      path.join(sdk, 'crates/sc-made-up-proto/offer.proto'),
+      'package sc.game.made_up.v1;\nmessage Offer { int32 price = 1; }\n',
+    );
+    const result = await watchWith({ releases: [release('sc-7.0.5')], sdk, before: sdkWith() });
+    assert.ok(!result.issue.body.includes('Offer.price'), result.issue.body);
+    assert.ok(result.issue.body.includes('has schema packages that the server does not cover: `sc.game.made_up.v1`'));
+  });
+
   test('a newer release that adds nothing says so', async () => {
     const result = await watchWith({ releases: [release('sc-7.0.5')] });
-    assert.ok(result.issue.body.includes('Nothing: `sc-7.0.5` has no reading, no state and no action that `sc-7.0.4` does not have.'));
+    assert.ok(result.issue.body.includes('Nothing: what the server covers of `sc-7.0.5` has no reading, no state and no action that `sc-7.0.4` does not have.'));
   });
 });
 

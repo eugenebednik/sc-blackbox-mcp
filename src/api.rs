@@ -21,6 +21,8 @@
 
 use std::{collections::HashSet, sync::Arc};
 
+use serde_json::{Map, Value};
+
 use crate::{
     docs::Document,
     reference::ReferenceIndex,
@@ -106,6 +108,28 @@ pub fn embedded_guides(group: &str) -> Vec<Guide> {
     guides
 }
 
+/// A name of an API that is not in its schemas, such as an action of the game.
+/// `sdk_reference_search` and `sdk_describe` find it beside the names of the schemas.
+#[derive(Debug, Clone)]
+pub struct OtherName {
+    /// What it is, in one word, such as `action`.
+    pub kind: &'static str,
+    /// The name, exactly as the API takes it.
+    pub name: String,
+    /// A short description, for a list of results.
+    pub is: String,
+    /// What else there is to know, for the full answer.
+    pub details: Map<String, Value>,
+}
+
+impl OtherName {
+    /// Whether every one of these lowercase words is in the name or in what it is.
+    pub fn matches(&self, words: &[String]) -> bool {
+        let text = format!("{} {}", self.name, self.is).to_lowercase();
+        !words.is_empty() && words.iter().all(|word| text.contains(word.as_str()))
+    }
+}
+
 /// One API of the SDK, as this server offers it.
 pub trait ApiModule: Send + Sync {
     /// A short lowercase id, such as `telemetry`. Tools of the module start with it.
@@ -142,6 +166,11 @@ pub trait ApiModule: Send + Sync {
     /// answer that found nothing. `None` when there is no such place.
     fn beyond_the_schemas(&self) -> Option<String> {
         None
+    }
+
+    /// The names of this API that are not in its schemas and that can be listed.
+    fn other_names(&self) -> Vec<OtherName> {
+        Vec::new()
     }
 }
 

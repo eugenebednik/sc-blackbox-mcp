@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 eugenebednik and contributors
 // SPDX-License-Identifier: MIT
 
-//! The copies of CIG's SDK files: unchanged, with the licence and the notice beside them,
-//! and the same files the pinned crates were built from.
+//! The copies of CIG's files: unchanged, with the licence and the notice beside them. The
+//! SDK's are the same files the pinned crates were built from. CIG's list of actions comes
+//! from its Stream Deck plugin, StarDeck.
 
 use std::{
     collections::BTreeMap,
@@ -14,17 +15,21 @@ use std::{
 use sha2::{Digest, Sha256};
 
 const RELEASE: &str = "sc-5.0.4";
+const STARDECK: &str = "stardeck-v1.0.1";
 
-fn copies_dir() -> PathBuf {
+/// Each folder of copies, the release its `PROVENANCE.md` names, and how many files it has.
+const FOLDERS: [(&str, &str, usize); 2] = [(RELEASE, RELEASE, 11), (STARDECK, "v1.0.1", 3)];
+
+fn copies_dir(folder: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("sdk")
-        .join(RELEASE)
+        .join(folder)
 }
 
 /// The file names and hashes of the table in `PROVENANCE.md`.
-fn recorded_hashes() -> BTreeMap<String, String> {
+fn recorded_hashes(folder: &str) -> BTreeMap<String, String> {
     let provenance =
-        fs::read_to_string(copies_dir().join("PROVENANCE.md")).expect("PROVENANCE.md exists");
+        fs::read_to_string(copies_dir(folder).join("PROVENANCE.md")).expect("PROVENANCE.md exists");
     provenance
         .lines()
         .filter_map(|line| {
@@ -54,42 +59,66 @@ fn files_below(dir: &Path, root: &Path, found: &mut Vec<String>) {
 
 #[test]
 fn every_copy_has_the_hash_that_was_recorded_when_it_was_copied() {
-    let recorded = recorded_hashes();
-    assert_eq!(recorded.len(), 11, "the table lists every copied file");
-    for (file, hash) in &recorded {
-        let bytes = fs::read(copies_dir().join(file))
-            .unwrap_or_else(|error| panic!("{file} is missing: {error}"));
-        let actual: String = Sha256::digest(&bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        assert_eq!(&actual, hash, "{file} was changed after it was copied");
+    for (folder, _, files) in FOLDERS {
+        let recorded = recorded_hashes(folder);
+        assert_eq!(
+            recorded.len(),
+            files,
+            "the table of {folder} lists every file"
+        );
+        for (file, hash) in &recorded {
+            let bytes = fs::read(copies_dir(folder).join(file))
+                .unwrap_or_else(|error| panic!("{folder}/{file} is missing: {error}"));
+            let actual: String = Sha256::digest(&bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            assert_eq!(
+                &actual, hash,
+                "{folder}/{file} was changed after it was copied"
+            );
+        }
     }
 }
 
 #[test]
-fn nothing_is_in_the_folder_that_the_table_does_not_list() {
-    let mut found = Vec::new();
-    files_below(&copies_dir(), &copies_dir(), &mut found);
-    found.sort();
-    let mut expected: Vec<String> = recorded_hashes().into_keys().collect();
-    expected.push("PROVENANCE.md".to_owned());
-    expected.sort();
-    assert_eq!(found, expected);
+fn nothing_is_in_a_folder_that_its_table_does_not_list() {
+    let mut folders: Vec<String> = fs::read_dir(copies_dir(""))
+        .expect("the folder sdk/")
+        .map(|entry| entry.expect("an entry"))
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    folders.sort();
+    assert_eq!(folders, FOLDERS.map(|(folder, _, _)| folder));
+    for folder in folders {
+        let mut found = Vec::new();
+        files_below(&copies_dir(&folder), &copies_dir(&folder), &mut found);
+        found.sort();
+        let mut expected: Vec<String> = recorded_hashes(&folder).into_keys().collect();
+        expected.push("PROVENANCE.md".to_owned());
+        expected.sort();
+        assert_eq!(found, expected);
+    }
 }
 
 #[test]
 fn the_licence_and_the_notice_of_cig_are_beside_the_copies() {
-    let licence = fs::read_to_string(copies_dir().join("LICENSE")).expect("LICENSE");
-    assert!(licence.contains("Star Citizen Developer Terms"));
-    let notice = fs::read_to_string(copies_dir().join("NOTICE")).expect("NOTICE");
-    assert!(notice.contains("Cloud Imperium"));
-    let provenance = fs::read_to_string(copies_dir().join("PROVENANCE.md")).expect("provenance");
-    assert!(
-        provenance.contains(RELEASE),
-        "it says which release the copies come from"
-    );
-    assert!(provenance.contains("unchanged"));
+    for (folder, release, _) in FOLDERS {
+        let read = |file: &str| {
+            fs::read_to_string(copies_dir(folder).join(file))
+                .unwrap_or_else(|error| panic!("{folder}/{file}: {error}"))
+        };
+        assert!(read("LICENSE").contains("Star Citizen Developer Terms"));
+        assert!(read("NOTICE").contains("Cloud Imperium"));
+        let provenance = read("PROVENANCE.md");
+        assert!(
+            provenance.contains(&format!("release tag\n`{release}`"))
+                || provenance.contains(&format!("release tag `{release}`")),
+            "it says which release the copies come from"
+        );
+        assert!(provenance.contains("unchanged"));
+    }
 }
 
 /// The folder cargo fetched the pinned SDK into: the root of CIG's repository at the tag.
@@ -136,8 +165,8 @@ fn pinned_sdk_checkout() -> PathBuf {
 #[test]
 fn every_copy_is_the_file_the_pinned_crates_were_built_from() {
     let checkout = pinned_sdk_checkout();
-    for file in recorded_hashes().keys() {
-        let copy = fs::read(copies_dir().join(file)).expect("the copy");
+    for file in recorded_hashes(RELEASE).keys() {
+        let copy = fs::read(copies_dir(RELEASE).join(file)).expect("the copy");
         let pinned = fs::read(checkout.join(file))
             .unwrap_or_else(|error| panic!("{file} is not in the pinned SDK: {error}"));
         assert!(

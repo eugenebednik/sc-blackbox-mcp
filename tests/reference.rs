@@ -802,3 +802,65 @@ async fn every_copied_sdk_file_is_a_document_the_tools_serve_whole() {
     }
     harness.shut_down().await;
 }
+
+#[tokio::test]
+async fn the_games_actions_are_found_and_described_beside_the_schemas() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let found = client
+        .ok("sdk_reference_search", json!({"query": "v_power_toggle"}))
+        .await;
+    assert_eq!(found["results"][0]["kind"], "action", "{found}");
+    assert_eq!(found["results"][0]["name"], "v_power_toggle");
+
+    // A category finds its actions, and "can be held" the ones with a hold.
+    let salvage = client
+        .ok(
+            "sdk_reference_search",
+            json!({"query": "spaceship_salvage", "limit": 100}),
+        )
+        .await;
+    assert_eq!(salvage["total"], 16, "{salvage}");
+
+    let ping = client
+        .ok("sdk_describe", json!({"name": "v_invoke_ping"}))
+        .await;
+    assert_eq!(ping["kind"], "action");
+    assert_eq!(ping["category"], "spaceship_radar");
+    assert_eq!(ping["holdable"], true);
+    assert!(ping["source"].as_str().unwrap().contains("snapshot"));
+    let gear = client
+        .ok("sdk_describe", json!({"name": "v_toggle_landing_system"}))
+        .await;
+    assert_eq!(gear["changes_catalog_fields"], json!(["gear"]));
+
+    // The SDK names this one, and CIG's list does not have it: the answer says so.
+    let stealth = client
+        .ok("sdk_describe", json!({"name": "v_master_mode_set_stealth"}))
+        .await;
+    assert!(stealth["category"].is_null(), "{stealth}");
+    assert!(stealth["source"]
+        .as_str()
+        .unwrap()
+        .contains("may not take it"));
+
+    // The names of the schemas stay first.
+    let quantum = client
+        .ok(
+            "sdk_reference_search",
+            json!({"query": "quantum", "limit": 100}),
+        )
+        .await;
+    let kinds: Vec<&str> = quantum["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["kind"].as_str())
+        .collect();
+    let first_action = kinds.iter().position(|kind| *kind == "action");
+    assert!(first_action.is_some_and(|at| at > 0), "{kinds:?}");
+    assert!(kinds[first_action.unwrap()..]
+        .iter()
+        .all(|kind| *kind == "action"));
+}

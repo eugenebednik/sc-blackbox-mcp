@@ -8,6 +8,7 @@
 //!
 //! - the SDK's reference and documents (through the generic `sdk_*` tools);
 //! - [`mock`]: the fake game, which is the SDK's mock server;
+//! - [`published`]: the game's actions as CIG publishes them;
 //! - [`connection`]: the connection, which is the SDK client's own game task;
 //! - [`read`]: frames, the SDK's field catalog, samples, events and the tracked contract;
 //! - [`actions`]: the list of actions and triggering one;
@@ -22,6 +23,7 @@ pub mod connection;
 pub mod constants;
 pub mod frames;
 pub mod mock;
+pub mod published;
 pub mod read;
 pub mod scenario;
 pub mod status;
@@ -29,7 +31,7 @@ pub mod status;
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    api::{embedded_guides, ApiModule, Guide},
+    api::{embedded_guides, ApiModule, Guide, OtherName},
     docs::{DocKind, Document},
     env::Env,
     tool::ToolDef,
@@ -248,8 +250,12 @@ impl ApiModule for TelemetryModule {
 
     fn beyond_the_schemas(&self) -> Option<String> {
         Some(
-            "Names from CIG's Rust crates are not in the schemas: telemetry_client_constants lists the connection statuses, client errors, time-outs, backoff and the passphrase rule with their values, and sdk_docs with topic \"rust-crates\" describes the crates."
+            "Names from CIG's Rust crates are not in the schemas: telemetry_client_constants lists the connection statuses, client errors, time-outs, backoff and the passphrase rule with their values, and sdk_docs with topic \"rust-crates\" describes the crates. The ids of the SDK's field catalog are in telemetry_field_catalog."
                 .to_owned(),
         )
+    }
+
+    fn other_names(&self) -> Vec<OtherName> {
+        actions::names()
     }
 }

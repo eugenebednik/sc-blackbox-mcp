@@ -26,6 +26,9 @@
 // schema package that the server does not cover is the sign of a new API: after the move,
 // guides/general/adding-an-api.md.
 //
+// The game's full list of actions is not in the SDK. scripts/ci/actions-watch.mjs watches the
+// one that CIG publishes with its Stream Deck plugin.
+//
 // It asks GitHub's API for CIG's releases, and fetches the newest one with git into a
 // temporary folder, which it removes again. It changes nothing in this repository. A
 // release marked as a draft or a pre-release, and a tag that is not "sc-" and a version,
@@ -60,7 +63,7 @@ export const CIG_REPOSITORY = 'cig-oss/starcitizen-sdk';
 const CIG_URL = `https://github.com/${CIG_REPOSITORY}`;
 
 /** This project's repository, for the links in an issue when GITHUB_REPOSITORY is not set. */
-const THIS_REPOSITORY = 'eugenebednik/sc-blackbox-mcp';
+export const THIS_REPOSITORY = 'eugenebednik/sc-blackbox-mcp';
 
 /** The guide for a new release, the guide for a new API, and the checklist an issue carries. */
 export const UPDATE_GUIDE = 'guides/general/updating-the-sdk.md';
@@ -268,14 +271,21 @@ export function actionNames(text) {
   return [...names];
 }
 
-/** What a release of the SDK, unpacked in a folder, can show and do: its names, sorted. */
-export function sdkNames(folder) {
+/**
+ * What a release of the SDK, unpacked in a folder, can show and do: its names, sorted. With
+ * `packages`, only the schema files of these packages count: a new API has no place in this
+ * fake game, and gets one of its own.
+ */
+export function sdkNames(folder, packages = null) {
   const fields = new Set();
   const values = new Set();
   const catalog = new Set();
   const actions = new Set();
   for (const file of filesBelow(folder, (name) => name.endsWith('.proto') || name === 'fields.toml')) {
     const text = readFileSync(file, 'utf8');
+    if (packages && file.endsWith('.proto') && !packages.includes(schemaPackage(text))) {
+      continue;
+    }
     actionNames(text).forEach((name) => actions.add(name));
     if (file.endsWith('.proto')) {
       const names = schemaNames(text);
@@ -399,7 +409,7 @@ export function issueBody({ repository, pinned, newest, findings, added = null, 
     lines.push(
       found.length > 0
         ? '\nEvery one of them belongs in the fake game, so that people can build with it: step 6 of the guide says where.'
-        : `Nothing: \`${newest.tag_name}\` has no reading, no state and no action that \`${pinned.tag}\` does not have.`,
+        : `Nothing: what the server covers of \`${newest.tag_name}\` has no reading, no state and no action that \`${pinned.tag}\` does not have.`,
     );
   }
   if (findings.newer) {
@@ -476,14 +486,14 @@ export async function watch({ repositoryFolder, repository, releases, fetchSdk, 
   if (findings.newer) {
     lines.push(`To do: move from ${pinned.tag} to ${newest.tag_name}, as ${UPDATE_GUIDE} says.`);
   }
-  const added = findings.newer ? addedNames(sdkNames(await fetchSdk(pinned.tag)), sdkNames(newestFolder)) : null;
+  const added = findings.newer ? addedNames(sdkNames(await fetchSdk(pinned.tag), covered.packages), sdkNames(newestFolder, covered.packages)) : null;
   if (added) {
     const found = KINDS.filter(([kind]) => added[kind].length > 0);
     for (const [kind, words] of found) {
       lines.push(`To do: add to the fake game. ${words}: ${added[kind].join(', ')}.`);
     }
     if (found.length === 0) {
-      lines.push(`Nothing to add to the fake game: ${newest.tag_name} has no new reading, state or action.`);
+      lines.push(`Nothing to add to the fake game: what the server covers of ${newest.tag_name} has no new reading, state or action.`);
     }
   }
   if (findings.newCrates.length + findings.newPackages.length > 0) {
@@ -508,30 +518,38 @@ export async function watch({ repositoryFolder, repository, releases, fetchSdk, 
   };
 }
 
+/** One answer of GitHub's API. */
+async function askGithub(address, token, accept) {
+  const headers = { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'sdk-watch' };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const answer = await fetch(address, { headers });
+  if (!answer.ok) {
+    throw new Error(`GitHub answered ${answer.status} ${answer.statusText} for ${address}.`);
+  }
+  return answer;
+}
+
+/** The text of one file from GitHub's API. */
+export async function githubText(address, token) {
+  return (await askGithub(`https://api.github.com${address}`, token, 'application/vnd.github.raw+json')).text();
+}
+
 /** Every entry of a list from GitHub's API, page by page. */
-async function githubList(address, token) {
+export async function githubList(address, token) {
   const entries = [];
   let next = `https://api.github.com${address}`;
   for (let page = 0; next && page < MOST_PAGES; page += 1) {
-    const headers = {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'sdk-watch',
-    };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-    const answer = await fetch(next, { headers });
-    if (!answer.ok) {
-      throw new Error(`GitHub answered ${answer.status} ${answer.statusText} for ${next}.`);
-    }
+    const answer = await askGithub(next, token, 'application/vnd.github+json');
     entries.push(...(await answer.json()));
     next = /<([^>]+)>;\s*rel="next"/.exec(answer.headers.get('link') ?? '')?.[1] ?? null;
   }
   return entries;
 }
 
-function readArguments(argv) {
+/** The arguments of this script and of actions-watch.mjs. */
+export function readArguments(argv) {
   let body = null;
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === '--body' && argv[index + 1]) {
