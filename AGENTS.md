@@ -45,8 +45,10 @@ the top.** It is the whole job: the rules, then seven steps that each end with a
 
 ## Part 2. You build an app with SC Blackbox
 
-**First: look at your own list of tools. If `sdk_overview` is there, call it.** If it is not
-there, the server is not connected: do Part 1, then come back.
+**First: find the tool `sdk_overview` and call it.** If it is not in your list of tools,
+search for it: some agents load a server's tools only when you ask for them, or put the
+server's name, `sc-blackbox`, in front of each. If you cannot find it, the server is not
+connected: do Part 1, then come back.
 
 Then read [skills/sc-blackbox/SKILL.md](skills/sc-blackbox/SKILL.md), unless your agent has
 loaded the skill `sc-blackbox` already. It has the order of work for "build me an app that
@@ -222,15 +224,15 @@ The Gemini CLI extension does not load `GEMINI.md`: `gemini-extension.json` name
 reaches those who work on this repository, and not everyone who installs the extension.
 
 No pointer file is needed for the agents whose documentation says they read `AGENTS.md`
-itself: Codex, Cursor, GitHub Copilot in VS Code, Windsurf (Devin), Cline, Zed, goose and
-Junie. That was checked against each product's documentation on 2026-12-18; the pages in
-`docs/agents/` name the addresses.
+itself: Codex, Cursor and Grok Build, GitHub Copilot in VS Code and in Visual Studio 2026
+(from version 18.12 on), Google Antigravity, Windsurf (Devin), Cline, Zed, goose, Junie, Kiro
+and OpenCode. That was checked against each product's documentation on 2026-12-23.
 
-One agent with a page in `docs/agents/` reads neither: JetBrains AI Assistant, the chat in
-JetBrains IDEs. Its documentation names only rules files in `.aiassistant/rules/` of a
-project, and does not mention `AGENTS.md`. Whether a rules file there can make it read this
-file was not checked, so there is no pointer file for it, and its chat gets none of these
-rules in this repository. Junie, JetBrains' other agent, reads this file.
+One chat with a page in `docs/agents/` reads neither: the plain Chat mode of JetBrains AI
+Assistant. Its documentation names only rules files in `.aiassistant/rules/` of a project, so
+it gets none of these rules in this repository, and there is no pointer file for it. The
+agents in the JetBrains IDEs do read instruction files: Junie, Codex and GitHub Copilot read
+`AGENTS.md`, and Claude Agent reads `CLAUDE.md`.
 
 `tests/agent_files.rs` fails when a pointer file holds more than its line, when this file
 does not name a pointer file, and when another instruction file for agents appears at the

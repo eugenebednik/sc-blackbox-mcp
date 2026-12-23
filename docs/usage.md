@@ -958,9 +958,10 @@ No. It is free, and CIG's licence requires that tools built on the SDK stay free
 
 Any agent that can start a local MCP server. MCP, the Model Context Protocol, is the way
 an agent uses helper programs. [install.md](install.md#add-it-to-your-agent) has a page for
-Claude Code, Claude Desktop, Codex, Cursor, VS Code with GitHub Copilot, Gemini CLI,
-Windsurf, Cline, Zed, goose and the JetBrains IDEs, and one for any other agent. Each page
-says what was tried with that agent and what was not.
+Claude Code, Claude Desktop, Codex, Cursor and Grok Build, GitHub Copilot in VS Code, in
+Visual Studio and in a terminal, Google Antigravity, Gemini CLI, Windsurf (Devin Desktop),
+Cline, Zed, goose, the JetBrains IDEs, Kiro and OpenCode, and one for any other agent. Each
+page says what was tried with that agent and what was not.
 
 ### Which version of the game does it fit?
 
