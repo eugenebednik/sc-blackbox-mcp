@@ -329,6 +329,35 @@ fn create(path: &Path) -> Result<File, ToolError> {
     })
 }
 
+/// Ends the writing of the new capture that [`create`] made at `path`, and returns its
+/// file. `written` is how the writing went so far. When it failed, now or before, for
+/// example on a full disk, the unfinished file is removed: it would not read as a capture,
+/// and it would stand in the way of the next try.
+fn finish(
+    path: &Path,
+    out: BufWriter<File>,
+    written: std::io::Result<()>,
+) -> Result<File, ToolError> {
+    let (error, out) = match written {
+        Ok(()) => match out.into_inner() {
+            Ok(file) => return Ok(file),
+            Err(error) => error.into_parts(),
+        },
+        Err(error) => (error, out),
+    };
+    // Taken out of the writer, so that nothing more is written.
+    let (file, _) = out.into_parts();
+    let mut failed = describe_capture_error(path, &CaptureError::Io(error));
+    failed
+        .error
+        .push_str(if files::remove_if_still_ours(path, file) {
+            " The unfinished file was removed."
+        } else {
+            " An unfinished file may still be there."
+        });
+    Err(failed)
+}
+
 /// Writes `frames` as a capture in place of the file at `path`, after the checks of
 /// `overwrite`. The frames go into a new file beside it, which is renamed over it at the
 /// end ([`files::replace`]): a link put at the path is replaced, never followed. Returns
@@ -383,6 +412,7 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         Some(BufWriter::new(create(&path)?))
     };
     let mut kept: Vec<TelemetryStreamResponse> = Vec::new();
+    let mut writing = Ok(());
     let mut written: u64 = 0;
     let mut first_sequence = None;
     let mut last_sequence = None;
@@ -401,9 +431,11 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
                     last_sequence = Some(sequence);
                 }
                 match writer.as_mut() {
-                    Some(writer) => capture::write_frame(writer, &frame)
-                        .map_err(|error| describe_capture_error(&path, &CaptureError::Io(error)))?,
+                    Some(writer) => writing = capture::write_frame(writer, &frame),
                     None => kept.push(frame),
+                }
+                if writing.is_err() {
+                    break;
                 }
                 written += 1;
                 if written == frames_wanted {
@@ -429,9 +461,7 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     drop(stream);
     let bytes = match writer {
         Some(writer) => {
-            let file = writer.into_inner().map_err(|error| {
-                describe_capture_error(&path, &CaptureError::Io(error.into_error()))
-            })?;
+            let file = finish(&path, writer, writing)?;
             if written == 0 {
                 // Leave no empty file behind: the one made above, and nothing else.
                 files::remove_if_still_ours(&path, file);
@@ -711,10 +741,9 @@ async fn write_sample_tool(_state: Arc<Telemetry>, args: Args) -> ToolResult {
         replace(&path, &sample)?
     } else {
         // The SDK's write, into a file made just now, through its handle.
-        let io = |error| describe_capture_error(&path, &CaptureError::Io(error));
         let mut out = BufWriter::new(create(&path)?);
-        capture::write(&mut out, &sample).map_err(io)?;
-        let file = out.into_inner().map_err(|error| io(error.into_error()))?;
+        let written = capture::write(&mut out, &sample);
+        let file = finish(&path, out, written)?;
         file.metadata().map_or(0, |metadata| metadata.len())
     };
     let mut out = Map::new();
@@ -1101,6 +1130,30 @@ mod tests {
         assert!(error.error.contains("is larger than"), "{error:?}");
         assert_eq!(error.next, "Record a shorter capture.");
         assert_eq!(read_capture_now(&path).expect("read").len(), 3);
+    }
+
+    #[test]
+    fn a_new_capture_that_cannot_be_written_in_full_is_removed() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let path = folder.path().join("flight.bin");
+        // One frame fails when the writer is emptied at the end, a thousand before that.
+        for count in [1, 1000] {
+            create(&path).expect("made");
+            // Open for reading only, so that the system refuses every write.
+            let mut out = BufWriter::new(File::open(&path).expect("opened"));
+            let written = capture::write(&mut out, &sample_frames(count));
+            assert_eq!(written.is_err(), count == 1000);
+            let error = finish(&path, out, written).expect_err("nothing can be written");
+            assert!(
+                error.error.contains("flight.bin could not be used: "),
+                "{error:?}"
+            );
+            assert!(
+                error.error.ends_with(" The unfinished file was removed."),
+                "{error:?}"
+            );
+            assert!(!path.exists(), "no part of a capture is left");
+        }
     }
 
     #[test]

@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::Harness;
+use common::{Client, Harness};
 use sc_telemetry_mock::capture;
 use serde_json::{json, Value};
 
@@ -1094,6 +1094,64 @@ async fn a_recording_says_why_it_stopped_and_one_that_gets_nothing_writes_nothin
         .unwrap()
         .contains("Create the folder first"));
     harness.shut_down().await;
+}
+
+/// The disk is full, or as here the system lets the program write only 10 or 20 KB into one
+/// file: what was written so far is no capture, and it must not stand in the way of the
+/// next try.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_capture_that_cannot_be_written_in_full_leaves_no_file() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let path = path_text(&folder.path().join("flight.bin"));
+    // The shell sets the limit (in blocks of 512 or 1024 bytes) and becomes the program.
+    // The signal that comes with the limit is ignored, so that the write fails instead.
+    let mut child = tokio::process::Command::new("sh")
+        .args(["-c", "trap '' XFSZ; ulimit -f 20; exec \"$0\""])
+        .arg(env!("CARGO_BIN_EXE_sc-blackbox-mcp"))
+        .env_remove("SC_BLACKBOX_TELEMETRY_PASSPHRASE")
+        .env("SC_BLACKBOX_VERSION_CHECK", "off")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("the program starts");
+    let mut client = Client::new(
+        child.stdout.take().expect("stdout"),
+        child.stdin.take().expect("stdin"),
+    );
+    client.initialize().await;
+    client
+        .ok("telemetry_mock_start", json!({"interval_ms": 1}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+
+    for (tool, arguments) in [
+        ("telemetry_capture_write_sample", json!({"path": path})),
+        (
+            "telemetry_capture_record",
+            json!({"path": path, "frames": 60}),
+        ),
+    ] {
+        let failed = client.err(tool, arguments).await;
+        let error = failed["error"].as_str().unwrap();
+        assert!(error.contains("flight.bin could not be used"), "{error}");
+        assert!(
+            error.ends_with("The unfinished file was removed."),
+            "{tool}: {error}"
+        );
+        assert!(!folder.path().join("flight.bin").exists(), "{tool}");
+        // The same path works for a capture that fits.
+        let again = client
+            .ok(
+                "telemetry_capture_record",
+                json!({"path": path, "frames": 3}),
+            )
+            .await;
+        assert_eq!(again["frames"], 3);
+        std::fs::remove_file(folder.path().join("flight.bin")).expect("removed");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
