@@ -968,6 +968,9 @@ reads and writes nothing:
   as NFS or SMB (macOS, Linux). The system is asked which kind of drive or file system
   holds the folder, and no file there is opened.
 
+A capture is read only when it is at most 256 MiB and holds at most 200,000 frames, which
+is nearly three hours at the game's own pace.
+
 To use a capture from another computer, copy it to this one first. A path of the first
 kind, given to `telemetry_capture_inspect`:
 
@@ -990,7 +993,8 @@ The two tools that write a capture refuse three more things, and then write noth
 - A path inside the game's folder, which is any folder that holds `Bin64` or `Data.p4k`.
   Keep captures in your app's own folder.
 - A file that is already there. With `overwrite` set to true, a file is replaced only when
-  it is empty or an earlier capture; any other file is still refused.
+  it is empty or an earlier capture; any other file is still refused. An earlier capture is
+  told by its content: it reads as frames, and at least one of them has something in it.
 
 No write follows a link. A new capture is made only where nothing is, not even a link.
 With `overwrite`, the capture is written into a new file beside the old one, which then

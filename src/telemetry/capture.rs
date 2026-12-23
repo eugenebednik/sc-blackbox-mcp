@@ -47,6 +47,12 @@ use crate::{
 /// The largest capture file a tool reads into memory.
 pub const MAX_CAPTURE_BYTES: u64 = 256 * 1024 * 1024;
 
+/// The most frames a capture may hold for a tool to read it: nearly three hours at the
+/// game's own pace, and ten times the longest recording. A frame takes more than 1 KB in
+/// memory however short it is in the file, down to one byte, so the limit on bytes alone
+/// would let a file filled with zeros take all of the memory.
+const MAX_CAPTURE_FRAMES: usize = 200_000;
+
 /// The most frames one recording holds.
 const MAX_RECORD_FRAMES: u64 = 20_000;
 
@@ -172,8 +178,9 @@ pub async fn read_capture(path: &Path) -> Result<Vec<TelemetryStreamResponse>, T
 
 /// Reads a capture file with the SDK's reader.
 ///
-/// Only a regular file is opened: a pipe or a device never ends, or never answers. And no
-/// more than [`MAX_CAPTURE_BYTES`] are read, whatever the file's size is said to be.
+/// Only a regular file is opened: a pipe or a device never ends, or never answers. No more
+/// than [`MAX_CAPTURE_BYTES`] are read, whatever the file's size is said to be, and a file
+/// with more than [`MAX_CAPTURE_FRAMES`] is refused before a frame of it is decoded.
 pub fn read_capture_now(path: &Path) -> Result<Vec<TelemetryStreamResponse>, ToolError> {
     read_at_most(path, MAX_CAPTURE_BYTES)
 }
@@ -201,7 +208,34 @@ fn read_at_most(path: &Path, most: u64) -> Result<Vec<TelemetryStreamResponse>, 
             "Record a shorter capture.",
         ));
     }
+    if holds_more_frames_than(MAX_CAPTURE_FRAMES, &bytes) {
+        return Err(ToolError::new(
+            format!(
+                "{} holds more than {MAX_CAPTURE_FRAMES} frames, the most this server reads from a capture.",
+                path.display()
+            ),
+            "Check that the path is the right one: a file filled with zeros reads as empty frames, one for each byte. If it is a capture, record a shorter one.",
+        ));
+    }
     capture::read(&mut bytes.as_slice()).map_err(|error| describe_capture_error(path, &error))
+}
+
+/// Whether these bytes of a capture file hold more than `most` frames. Only the length in
+/// front of each frame is read. A damaged length ends the count: the SDK's reader stops
+/// there too, and says at which frame.
+fn holds_more_frames_than(most: usize, mut bytes: &[u8]) -> bool {
+    let mut frames = 0;
+    while !bytes.is_empty() && frames <= most {
+        let Ok(length) = prost::decode_length_delimiter(&mut bytes) else {
+            break;
+        };
+        let Some(rest) = bytes.get(length..) else {
+            break;
+        };
+        bytes = rest;
+        frames += 1;
+    }
+    frames > most
 }
 
 fn not_a_regular_file(path: &Path) -> ToolError {
@@ -227,8 +261,8 @@ fn game_folder_holding(path: &Path) -> Option<PathBuf> {
 
 /// Checks a path that a capture is about to be written to. Its name must end in `.bin`
 /// ([`check_capture_name`]), it must not be inside the game's folder, its folder must
-/// exist, and with `overwrite` an existing file is replaced only when it is empty or reads
-/// as a capture, so a mistaken path cannot replace a player's file.
+/// exist, and with `overwrite` an existing file is replaced only when it is empty or
+/// [`is_a_capture`], so a mistaken path does not replace another file of the player.
 fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
     check_capture_name(path)?;
     if let Some(folder) = game_folder_holding(path) {
@@ -258,7 +292,7 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
     if !metadata.file_type().is_file() {
         return Err(not_a_regular_file(path));
     }
-    if metadata.len() == 0 || read_at_most(path, MAX_CAPTURE_BYTES).is_ok() {
+    if metadata.len() == 0 || is_a_capture(path) {
         return Ok(());
     }
     Err(ToolError::new(
@@ -268,6 +302,15 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
         ),
         "overwrite replaces only an earlier capture. Choose a new path for this one.",
     ))
+}
+
+/// Whether the file at `path` is an earlier capture: it reads as one, and at least one
+/// frame has something in it. Zeros, and the records of another program whose parts the
+/// schemas do not know, read as frames with nothing in them.
+fn is_a_capture(path: &Path) -> bool {
+    let nothing = TelemetryStreamResponse::default();
+    read_at_most(path, MAX_CAPTURE_BYTES)
+        .is_ok_and(|frames| frames.iter().any(|frame| *frame != nothing))
 }
 
 /// Makes the file for a new capture, where nothing is yet. It is made at once, without
@@ -857,6 +900,21 @@ mod tests {
         let error = replace(&notes, &frames).expect_err("not a capture");
         assert!(error.error.contains("is not a capture"), "{}", error.error);
         assert_eq!(std::fs::read(&notes).expect("kept"), b"my own notes");
+        // Two files that the SDK's reader takes, as frames with nothing in them: records of
+        // another program, with a part (field 15, a text) that the schemas do not have, and
+        // zeros.
+        let mut scores = Vec::new();
+        for _ in 0..2 {
+            scores.extend_from_slice(b"\x14\x7a\x12my own high scores");
+        }
+        for (name, content) in [("scores.bin", scores), ("zeros.bin", vec![0; 4096])] {
+            let other = root.join(name);
+            std::fs::write(&other, &content).expect("written");
+            capture::read_file(&other).expect("it reads as frames");
+            let error = replace(&other, &frames).expect_err(name);
+            assert!(error.error.contains("is not a capture"), "{}", error.error);
+            assert_eq!(std::fs::read(&other).expect("kept"), content, "{name}");
+        }
         let empty = root.join("empty.bin");
         std::fs::write(&empty, b"").expect("empty");
         replace(&empty, &frames).expect("an empty file may be replaced");
@@ -1043,5 +1101,34 @@ mod tests {
         assert!(error.error.contains("is larger than"), "{error:?}");
         assert_eq!(error.next, "Record a shorter capture.");
         assert_eq!(read_capture_now(&path).expect("read").len(), 3);
+    }
+
+    #[test]
+    fn a_file_of_zeros_is_refused_before_it_fills_the_memory() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let path = folder.path().join("zeros.bin");
+        std::fs::write(&path, vec![0; MAX_CAPTURE_FRAMES + 1]).expect("written");
+        let error = read_capture_now(&path).expect_err("one frame too many");
+        assert!(
+            error
+                .error
+                .contains("zeros.bin holds more than 200000 frames"),
+            "{error:?}"
+        );
+        assert!(error.next.contains("filled with zeros"), "{error:?}");
+    }
+
+    #[test]
+    fn frames_are_counted_by_their_lengths_alone() {
+        let mut bytes = Vec::new();
+        capture::write(&mut bytes, &sample_frames(3)).expect("written");
+        assert!(holds_more_frames_than(2, &bytes));
+        assert!(!holds_more_frames_than(3, &bytes));
+        assert!(!holds_more_frames_than(0, &[]));
+        // A cut frame, and a length that never ends: the count stops, and the SDK's reader
+        // says what is wrong.
+        assert!(!holds_more_frames_than(2, &bytes[..bytes.len() - 1]));
+        assert!(!holds_more_frames_than(0, &[0xff; 20]));
+        assert!(!holds_more_frames_than(0, &[0x05, 0x01]));
     }
 }
