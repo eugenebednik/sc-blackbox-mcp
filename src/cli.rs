@@ -1065,6 +1065,9 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
     let mut failed = 0;
     let redactor = Redactor::new();
     let mut in_use: Option<(Passphrase, InUse)> = None;
+    // Whether the server stops at a source that cannot be used, as `game_passphrase` in
+    // src/secrets.rs does: then none of the sources after it is in use.
+    let mut stopped = false;
     match &services.env_passphrase {
         Some(secret) => {
             redactor.add(secret.expose());
@@ -1080,6 +1083,7 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                 )),
                 Err(error) => {
                     failed += 1;
+                    stopped = true;
                     terminal.say(&format!(
                         "[FAIL] Passphrase: the text in {PASSPHRASE_ENV} cannot be used: {}.",
                         passphrase_error(error)
@@ -1095,6 +1099,8 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
     match services.settings.load() {
         Err(error) => {
             failed += 1;
+            // With a passphrase in the environment the server does not read the settings.
+            stopped |= in_use.is_none();
             terminal.say(&format!("[FAIL] Settings: {error}"));
             terminal.say("       Next: run `sc-blackbox-mcp setup` again. It writes the settings anew.");
         }
@@ -1119,6 +1125,7 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                         found.via.describe()
                     ));
                     match &in_use {
+                        None if stopped => {}
                         None => {
                             in_use = Some((
                                 found.passphrase().clone(),
@@ -1152,6 +1159,7 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                         store.name()
                     ));
                     match &in_use {
+                        None if stopped => {}
                         None => in_use = Some((parsed, InUse::KeyStore)),
                         Some((_, InUse::GameProfile(_))) => terminal.say(
                             "       The game's profile comes first, so the stored one is not used. The server takes it when the profile cannot be read.",
@@ -1176,7 +1184,7 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                 "[info] Passphrase: none is stored in {}.",
                 store.name()
             ));
-            if in_use.is_none() {
+            if in_use.is_none() && !stopped {
                 terminal.say("       Next, only if you want to use a real game: run `sc-blackbox-mcp setup`.");
             }
         }
@@ -1193,7 +1201,12 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
             "[ok]   Passphrase in use: the one from {}.",
             source.words()
         )),
-        None => terminal.say("[info] Passphrase in use: none."),
+        None => {
+            terminal.say("[info] Passphrase in use: none.");
+            if stopped {
+                terminal.say("       The server stops at the problem marked [FAIL] above and does not try the next source.");
+            }
+        }
     }
 
     // 3. The confirmation window. Described, never shown.
@@ -1281,7 +1294,9 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
             terminal.say(&format!(
                 "[info] Game at {address}: its telemetry service answers and demands a passphrase."
             ));
-            terminal.say(&format!("       Next: run `sc-blackbox-mcp setup{at}`."));
+            if !stopped {
+                terminal.say(&format!("       Next: run `sc-blackbox-mcp setup{at}`."));
+            }
         }
         GameAnswer::Game(GameCheck::NothingListens) => {
             terminal.say(&format!(

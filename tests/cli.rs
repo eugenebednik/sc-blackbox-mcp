@@ -14,9 +14,9 @@ use clap::{CommandFactory, Parser};
 use common::{no_network, scratch_settings, MemoryStore, ScriptedConfirm, ScriptedTerminal};
 use sc_blackbox_mcp::{
     cli::{self, build_server, Cli, Command, MockOptions, ServeArgs, Services},
-    env::parse_address,
+    env::{parse_address, Env},
     game_profile::no_places,
-    secrets::Secret,
+    secrets::{game_passphrase, Secret},
     settings::Settings,
 };
 use sc_telemetry_client::{connect, list_triggerable_actions, service_client, Passphrase};
@@ -433,6 +433,72 @@ async fn doctor_marks_a_passphrase_that_cannot_be_used_and_ends_with_the_next_st
         result_line(&terminal.printed()),
         "Result: the server works with the fake game. For a real game, run `sc-blackbox-mcp setup` once and start the server with --live."
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn doctor_names_no_source_where_the_server_would_stop() {
+    // The server asks the sources in order, and it stops at a text in the variable that
+    // cannot be a passphrase and at settings that cannot be read. The good passphrase in
+    // the key store is not reached then, so doctor may neither name it nor send it.
+    let game = start_game(PASSPHRASE).await;
+    let bad_variable = new_stage(
+        &game.addr().to_string(),
+        Some(PASSPHRASE),
+        Some("caf\u{e9}-made-up"),
+    );
+    let bad_settings = new_stage(&game.addr().to_string(), Some(PASSPHRASE), None);
+    block_the_settings_file(&bad_settings);
+    for stage in [&bad_variable, &bad_settings] {
+        // What the server itself does with these sources.
+        let env = Env::new(stage.confirm.clone(), stage.store.clone())
+            .with_env_passphrase(stage.services.env_passphrase.clone())
+            .with_game_profile(stage.services.settings.clone(), no_places());
+        assert!(
+            game_passphrase(
+                env.env_passphrase.as_ref(),
+                || env.game_profile("127.0.0.1:2942"),
+                stage.store.as_ref(),
+                &env.redactor,
+            )
+            .is_err(),
+            "the server has a passphrase"
+        );
+
+        let mut terminal = ScriptedTerminal::new(&[], &[]);
+        assert!(cli::doctor(&mut terminal, &stage.services, true).await);
+        let printed = terminal.printed();
+        assert!(printed.contains("[FAIL] "), "{printed}");
+        assert!(
+            printed.contains(
+                "[info] Passphrase in use: none.\n       The server stops at the problem marked [FAIL] above and does not try the next source."
+            ),
+            "{printed}"
+        );
+        assert!(!printed.contains("accepted the passphrase"), "{printed}");
+        // The next step is the one under [FAIL], and no other.
+        assert_eq!(printed.matches("Next: ").count(), 1, "{printed}");
+        assert!(
+            result_line(&printed)
+                .ends_with("For a real game, first fix what is marked [FAIL] above."),
+            "{printed}"
+        );
+    }
+    assert!(
+        game.counters().list_actions_calls.is_empty(),
+        "the stored passphrase was sent"
+    );
+
+    // A good variable comes before the settings: the server does not read them then.
+    let stage = new_stage(&game.addr().to_string(), None, Some(PASSPHRASE));
+    block_the_settings_file(&stage);
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    assert!(cli::doctor(&mut terminal, &stage.services, true).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains("[ok]   Passphrase in use: the one from the environment variable."),
+        "{printed}"
+    );
+    assert!(!printed.contains("The server stops"), "{printed}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
