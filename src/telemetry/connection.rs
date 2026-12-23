@@ -150,6 +150,8 @@ struct LogInner {
     frames_missed: u64,
     last_frame: Option<TelemetryStreamResponse>,
     last_frame_at: Option<Instant>,
+    /// As `last_frame_at`, but only for a frame of the session that is open now.
+    session_frame_at: Option<Instant>,
     entries: VecDeque<Entry>,
     next_id: u64,
     dropped: u64,
@@ -176,6 +178,8 @@ pub struct LogCounters {
     pub frames_missed: u64,
     /// Milliseconds since the newest frame.
     pub last_frame_ms_ago: Option<u64>,
+    /// The same, when that frame came in the session that is open now.
+    pub session_frame_ms_ago: Option<u64>,
     /// How often the status became connected.
     pub sessions: u64,
     /// Entries the log dropped because it was full.
@@ -228,6 +232,7 @@ impl Log {
         let mut inner = lock(&self.inner);
         inner.frames_received += 1;
         inner.last_frame_at = Some(Instant::now());
+        inner.session_frame_at = inner.last_frame_at;
         let sequence = frames::sequence(frame);
         let repeated = match (&inner.last_frame, sequence) {
             (Some(last), Some(sequence)) => match frames::sequence(last) {
@@ -266,9 +271,12 @@ impl Log {
         self.tick.send_replace(received);
     }
 
-    /// Notes that the session ended: the next frame is not compared with the last one.
+    /// Notes that the session ended: the next frame is not compared with the last one, and
+    /// a session that follows is not silent because this one ended long ago.
     pub fn session_ended(&self) {
-        lock(&self.inner).last_frame = None;
+        let mut inner = lock(&self.inner);
+        inner.last_frame = None;
+        inner.session_frame_at = None;
     }
 
     /// Takes in a status from the status channel. Only a change is logged.
@@ -306,13 +314,13 @@ impl Log {
     /// The counters now.
     pub fn counters(&self) -> LogCounters {
         let inner = lock(&self.inner);
+        let ms_ago = |at: Instant| at.elapsed().as_millis() as u64;
         LogCounters {
             frames_received: inner.frames_received,
             repeated_frames: inner.repeated_frames,
             frames_missed: inner.frames_missed,
-            last_frame_ms_ago: inner
-                .last_frame_at
-                .map(|at| at.elapsed().as_millis() as u64),
+            last_frame_ms_ago: inner.last_frame_at.map(ms_ago),
+            session_frame_ms_ago: inner.session_frame_at.map(ms_ago),
             sessions: inner.sessions,
             dropped: inner.dropped,
             latest_id: inner.next_id,
@@ -573,6 +581,8 @@ async fn watch_for_refusal(
 }
 
 async fn collect(mut receivers: Receivers, log: Arc<Log>) {
+    // The log can be one that an earlier connection used.
+    log.session_ended();
     log.absorb_status(&receivers.status.borrow_and_update().clone());
     loop {
         tokio::select! {
@@ -1365,7 +1375,7 @@ pub fn status_json(connection: &Connection) -> Value {
     let (meaning, next): (String, String) = match &status {
         ConnectionStatus::Connected => {
             let silent_for = counters
-                .last_frame_ms_ago
+                .session_frame_ms_ago
                 .filter(|ms| *ms >= STALLED_AFTER.as_millis() as u64);
             if let Some(ms) = silent_for {
                 // The SDK has a status for this (Stale) but its task never sets it.
@@ -1382,7 +1392,7 @@ pub fn status_json(connection: &Connection) -> Value {
                 )
             } else {
                 let meaning = "The service answered: the channel is open and the list of actions was fetched. \"connected\" does not mean a frame arrived.".to_owned();
-                let next = if counters.frames_received == 0 {
+                let next = if counters.session_frame_ms_ago.is_none() {
                     "No frame has arrived yet. Call telemetry_frame with wait_ms to wait for one."
                         .to_owned()
                 } else {
@@ -1433,9 +1443,23 @@ pub fn status_json(connection: &Connection) -> Value {
             (meaning, next)
         }
         ConnectionStatus::Disconnected { last_error: None } => {
-            if counters.sessions == 0 && connection.opened.elapsed() < Duration::from_secs(1) {
+            // The status before the first try is the same as after a clean end. A short
+            // session can end uncounted, so the time decides too.
+            let first_try_within = if connection.after_rejection {
+                stream::AUTH_RETRY_GAP + Duration::from_secs(1)
+            } else {
+                Duration::from_secs(1)
+            };
+            if connection.own_sessions(&counters) == 0
+                && connection.opened.elapsed() < first_try_within
+            {
                 (
-                    "The SDK's task has not made its first try yet.".to_owned(),
+                    if connection.after_rejection {
+                        "The SDK's task has not made its first try yet: it waits one second before it, because the last passphrase was refused."
+                    } else {
+                        "The SDK's task has not made its first try yet."
+                    }
+                    .to_owned(),
                     "Call telemetry_status again in a moment.".to_owned(),
                 )
             } else {
