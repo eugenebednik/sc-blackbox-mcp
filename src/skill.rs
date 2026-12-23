@@ -124,6 +124,39 @@ fn look(path: &Path) -> Result<Present, SkillError> {
     }
 }
 
+/// The words that name the home folder in a shell: `$HOME` in PowerShell and in the shells
+/// of macOS and Linux, `%USERPROFILE%` in the Windows Command Prompt.
+const HOME_IN_A_SHELL: [&str; 2] = ["$HOME", "%USERPROFILE%"];
+
+/// Refuses a folder that starts with one of [`HOME_IN_A_SHELL`] as it was typed: the shell
+/// did not know the word, or it stood in single quotes. The skill would go into a folder of
+/// that name in the current one, where no agent finds it. The answer has what to type
+/// instead. A folder that is really called so can be named as `./$HOME`.
+fn check_home(named: &Path) -> Result<(), SkillError> {
+    let text = named.to_string_lossy();
+    let (first, rest) = text.split_at(text.find(['/', '\\']).unwrap_or(text.len()));
+    if !HOME_IN_A_SHELL
+        .iter()
+        .any(|word| first.eq_ignore_ascii_case(word))
+    {
+        return Ok(());
+    }
+    // Every shell takes `/` in a folder, and macOS and Linux nothing else.
+    let rest = rest.replace('\\', "/");
+    Err(SkillError::Io {
+        path: named.to_path_buf(),
+        error: io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "your shell did not put your home folder in the place of {first}. Nothing was \
+                 written. In the Windows Command Prompt, type \"%USERPROFILE%{rest}\". In \
+                 PowerShell, on macOS and on Linux, type \"$HOME{rest}\", with these double \
+                 quotes"
+            ),
+        ),
+    })
+}
+
 /// Writes the skill into `named` (see [`skill_folder`]).
 ///
 /// Everything is checked before the first file is written: when one file of the skill is
@@ -135,6 +168,7 @@ pub fn write_skill(named: &Path, replace: bool) -> Result<Written, SkillError> {
     if named.starts_with("~") {
         return Err(SkillError::Tilde);
     }
+    check_home(named)?;
     let folder = skill_folder(named);
 
     let mut report = Written {
