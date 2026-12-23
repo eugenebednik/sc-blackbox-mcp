@@ -98,7 +98,7 @@ async fn every_way_to_start_the_fake_game_is_a_method_of_the_sdks_builder() {
     assert_eq!(
         rust,
         "MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50))\
-         .list_actions(ListActions::Ok(<31 actions>)).start().await"
+         .list_actions(ListActions::Ok(<36 actions>)).start().await"
     );
     stop(client).await;
 
@@ -285,7 +285,7 @@ async fn every_way_to_start_the_fake_game_is_a_method_of_the_sdks_builder() {
     )
     .await;
     assert!(
-        rust.contains(".list_actions(ListActions::OkThenFail { calls_ok: 2, actions: <31 actions>, code: Code::Internal,"),
+        rust.contains(".list_actions(ListActions::OkThenFail { calls_ok: 2, actions: <36 actions>, code: Code::Internal,"),
         "{rust}"
     );
     stop(client).await;

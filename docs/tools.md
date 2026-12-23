@@ -280,13 +280,13 @@ Called with no arguments:
 
 Starts the fake game on a free port of this computer and says at which address it listens.
 Your own app can connect to that address as it would to the game. Without arguments it
-sends a made-up flight, lists 31 actions and demands no passphrase. Every way the game can
+sends a made-up flight, lists 36 actions and demands no passphrase. Every way the game can
 fail can be switched on here.
 
 | Argument | Type | What it does |
 |---|---|---|
-| `frames` | text | What each stream sends. `flight` (when left out): a ship takes off, leaves the atmosphere, spools its quantum drive and travels. `on_foot`: no vehicle; vitals fall, then the events downed, dead and respawn. `sdk_sample`: the SDK's own sample frames, which carry only a heart rate. `capture`: a capture file. `json`: frames of your own. `none`: no frames, so every stream ends at once. |
-| `loops` | whole number | For `flight` and `on_foot`: how many times in a row it plays, from 1 to 200. Left out, 20, which is one minute of the flight. |
+| `frames` | text | What each stream sends. `flight` (when left out): a ship takes off, leaves the atmosphere, spools its quantum drive and travels. `on_foot`: no vehicle; vitals fall, then the events downed, dead and respawn. `all_readings`: a test card, in which every reading of the SDK has data and every state takes each of its values. `sdk_sample`: the SDK's own sample frames, which carry only a heart rate. `capture`: a capture file. `json`: frames of your own. `none`: no frames, so every stream ends at once. |
+| `loops` | whole number | For `flight`, `on_foot` and `all_readings`: how many times in a row it plays, from 1 to 200. Left out, 20, which is one minute of the flight. |
 | `sample_count` | whole number | For `sdk_sample`: how many frames, from 1 to 5000. Left out, 10. |
 | `capture_path` | text | For `capture`: the full path of the capture file to replay, in a folder on this computer. |
 | `frames_json` | text | For `json`: a JSON array of frames, written as text, each in the shape `telemetry_frame` returns. At most 2000 frames. |
@@ -296,7 +296,7 @@ fail can be switched on here.
 | `abort_message` | text | For `abort`: the message that goes with the code. |
 | `corrupt_frames` | list of whole numbers | Which messages of each stream to damage so that a client cannot decode them, counted from 0. |
 | `passphrase` | text | A made-up passphrase the fake game demands. Left out, it demands none. Never the real game's passphrase. |
-| `actions` | list of objects | The actions the fake game lists. Each has an `action_name`, and may have a `category` and `holdable` (true or false). Left out: the 31 actions that the SDK's field catalog knows. |
+| `actions` | list of objects | The actions the fake game lists. Each has an `action_name`, and may have a `category` and `holdable` (true or false). Left out: the 36 actions that the SDK names. A real game may list more. |
 | `list_actions` | text | How the call that lists the actions answers. `ok` (when left out). `fail`: an error every time. `ok_then_fail`: the list at first, then an error, as when the game exits. `hang`: never answers. |
 | `list_actions_ok_calls` | whole number | For `ok_then_fail`: how many calls get the list. Left out, 1. |
 | `list_actions_code` | text | For `fail` and `ok_then_fail`: the gRPC status code of the error. Left out, `UNAVAILABLE`. |
@@ -321,19 +321,24 @@ Called with no arguments:
     "corrupt_frames": [],
     "passphrase": "none: every call is accepted",
     "list_actions": "ok",
-    "actions_listed": 31,
+    "actions_listed": 36,
     "holdable_actions": ["v_invoke_ping"],
     "trigger_status": "OK"
   },
   "uri": "http://127.0.0.1:50046",
   ...
   "sdk_builder": {
-    "rust": "MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<31 actions>)).start().await",
+    "rust": "MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<36 actions>)).start().await",
     "note": "The same fake game in a test of your own, with the SDK's sc-telemetry-mock crate. telemetry_mock_reconfigure is MockServer::reconfigure there."
   },
-  "next": "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up."
+  "next": "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up. To see every reading of the SDK with data, use frames \"all_readings\"."
 }
 ```
+
+A flight leaves readings out, as a real one does: nobody sits in a turret, and the game's
+debug statistics are off. To see every part of a screen filled, start it with
+`{"frames": "all_readings"}`. That is a test card and no real situation: the ship lands and
+flies, and is on foot and in a seat, all within ten seconds.
 
 The line under `sdk_builder` is for Rust projects: it is the call that makes the same fake
 game in a test of your own.
@@ -463,7 +468,7 @@ Called with no arguments while the fake game runs:
   "passphrase_sent": false,
   "telemetry_service": true,
   "needs_passphrase": false,
-  "result": "A telemetry service answers and demands no passphrase. It lists 31 actions.",
+  "result": "A telemetry service answers and demands no passphrase. It lists 36 actions.",
   "next": "Call telemetry_connect with target \"mock\"."
 }
 ```
@@ -518,7 +523,7 @@ needs this first.
   "frames_received": 1,
   "last_frame_ms_ago": 7,
   "sessions": 1,
-  "actions_listed": 31,
+  "actions_listed": 36,
   "life_events": {"count": 1, "last": "revived"},
   "contract_tracked": false,
   "latest_event_id": 4
@@ -580,7 +585,7 @@ After the fake game's passphrase was changed, which had ended the stream:
   "frames_received": 2,
   "last_frame_ms_ago": 7,
   "sessions": 2,
-  "actions_listed": 31,
+  "actions_listed": 36,
   ...
   "after_rejection": "The passphrase was refused on the last dial to this address, so the SDK's task waited one second before its first call (Dial::after_rejection, AUTH_RETRY_GAP).",
   "did": "The SDK's task had stopped for good (the passphrase was refused, or the task ended), so it was aborted and a new one was spawned with the passphrase read again. The SDK waits one second before its first call after a refusal."
@@ -898,7 +903,7 @@ the catalog fields it changes. Needs `telemetry_connect` first.
 {
   "from": "mock",
   "source": "the list the SDK's task fetched when the session opened",
-  "total": 31,
+  "total": 36,
   "matching": 1,
   "shown": 1,
   "actions": [
@@ -1154,8 +1159,8 @@ safe to keep in a project as a fixture for its tests.
 | Argument | Type | What it does |
 |---|---|---|
 | `path` | text, required | The full path of the file to write, in a folder on this computer. Its name ends in `.bin` and does not start with a dot. |
-| `frames` | whole number | How many frames. For `flight` and `on_foot`: at most the scenario's length; left out, all of it. For `sdk_sample`: from 1 to 5000; left out, 10. |
-| `source` | text | Which frames: `flight` (when left out), `on_foot`, or `sdk_sample`, the SDK's sample frames that carry only a heart rate. |
+| `frames` | whole number | How many frames. For `flight`, `on_foot` and `all_readings`: at most the scenario's length; left out, all of it. For `sdk_sample`: from 1 to 5000; left out, 10. |
+| `source` | text | Which frames: `flight` (when left out), `on_foot`, `all_readings`, or `sdk_sample`, the SDK's sample frames that carry only a heart rate. |
 | `overwrite` | true or false | true: replace an existing file, if it is empty or an earlier capture. Any other file is refused. Left out, an existing file is refused. |
 
 ```json

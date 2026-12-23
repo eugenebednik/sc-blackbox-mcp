@@ -93,11 +93,14 @@ whether the passphrase may go to that address.";
 const MOCK_HELP: &str = "\
 Use it to try a program of your own without the game. It prints the address it listens
 at, on this computer only: point your program at that address. Without --capture it
-sends a made-up flight of one minute and then repeats its last frame. It lists made-up
-actions and answers OK to each one; nothing happens in any game.
+sends a made-up flight of one minute and then repeats its last frame. With
+--frames all_readings every reading of the SDK has data and every state takes each of its
+values, so that you can see all of your screen. It lists every action that the SDK names
+and answers OK to each one; nothing happens in any game.
 
-Example:
-  sc-blackbox-mcp mock --passphrase test-passphrase";
+Examples:
+  sc-blackbox-mcp mock --passphrase test-passphrase
+  sc-blackbox-mcp mock --frames all_readings";
 
 const UPDATE_HELP: &str = "\
 It asks GitHub for the newest release. If it is newer than this program, it downloads
@@ -238,9 +241,19 @@ pub enum Command {
     /// Run the fake game in the foreground and print its address. Ctrl-C stops it.
     #[command(after_help = MOCK_HELP)]
     Mock {
-        /// Replay this capture file. Without it a made-up flight is sent.
+        /// Replay this capture file. Without it a made-up scenario is sent.
         #[arg(long, value_name = "FILE")]
         capture: Option<PathBuf>,
+        /// The made-up scenario to send: flight, on_foot, or all_readings, in which every
+        /// reading has data.
+        #[arg(
+            long,
+            value_name = "SCENARIO",
+            conflicts_with = "capture",
+            default_value = scenario::SCENARIOS[0].name,
+            value_parser = clap::builder::PossibleValuesParser::new(scenario::names())
+        )]
+        frames: String,
         /// A made-up passphrase the fake game demands. Never the real game's.
         #[arg(long, value_name = "TEXT")]
         passphrase: Option<String>,
@@ -1368,6 +1381,8 @@ async fn fake_game_self_test() -> Result<usize, String> {
 pub struct MockOptions {
     /// A capture file to replay.
     pub capture: Option<PathBuf>,
+    /// The name of the made-up scenario to send when there is no capture file.
+    pub frames: String,
     /// A made-up passphrase the fake game demands.
     pub passphrase: Option<String>,
     /// Milliseconds between two frames.
@@ -1421,15 +1436,20 @@ pub async fn mock(
                 return false;
             }
         },
-        None => match scenario::frames("flight", 20) {
+        None => match scenario::frames(&options.frames, 20) {
             Some(Ok(frames)) => {
                 let count = frames.len();
-                (frames, format!("{count} frames of a made-up flight"))
+                let what = match options.frames.as_str() {
+                    "flight" => "a made-up flight".to_owned(),
+                    name => format!("the made-up scenario {name}"),
+                };
+                (frames, format!("{count} frames of {what}"))
             }
             _ => {
-                terminal.say(
-                    "The made-up flight could not be built. This is a bug in sc-blackbox-mcp.",
-                );
+                terminal.say(&format!(
+                    "The made-up scenario {} could not be built. This is a bug in sc-blackbox-mcp.",
+                    options.frames
+                ));
                 return false;
             }
         },
@@ -1767,6 +1787,7 @@ pub async fn run(cli: Cli, mut services: Services) -> u8 {
         }
         Some(Command::Mock {
             capture,
+            frames,
             passphrase,
             interval_ms,
         }) => {
@@ -1775,6 +1796,7 @@ pub async fn run(cli: Cli, mut services: Services) -> u8 {
             };
             let options = MockOptions {
                 capture,
+                frames,
                 passphrase,
                 interval_ms,
             };

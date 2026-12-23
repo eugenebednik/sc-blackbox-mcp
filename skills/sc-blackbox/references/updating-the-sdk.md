@@ -85,7 +85,10 @@ Three ways, from the least work to the most:
   Nothing to do: this project is on CIG's newest release and covers all of it.
   ```
 
-  When CIG's release is newer, the last lines start with `To do:` and name this guide.
+  When CIG's release is newer, the last lines start with `To do:` and name this guide. They
+  also name every reading, every value of a state and every action that the new release adds,
+  each of which step 6 adds to the fake game. The issue of the weekly check lists the same
+  names.
 - **CIG's own list.** The releases are at
   <https://github.com/cig-oss/starcitizen-sdk/releases>. The tags, with no browser:
 
@@ -246,7 +249,8 @@ reviewer sees it too.
 
 | What changed | What it means | What to do |
 |---|---|---|
-| A schema file gained a message, a field, an enum value or a call | Added. Nothing breaks. | Nothing for the move: after it, `sdk_reference_search` and `sdk_describe` know it. If a guide or a tool should use it, that is a change of its own, after the move. |
+| A schema file gained a message, a field, an enum value or a call | Added. Nothing breaks. | Add each field and each enum value to the fake game: step 6 says where, and the tests fail until it is done. `sdk_reference_search` and `sdk_describe` know it without more work. If a guide or a tool should use it, that is a change of its own, after the move. |
+| CIG names an action that it did not name before, in `fields.toml` or in a comment | Added. Nothing breaks. | The fake game lists it by itself when the field catalog binds it to a field. Add any other one: step 6. |
 | A schema file changed a comment, a name or a type | Changed. | Look for each name in this project: `git grep -n NAME`. The build and the tests show what breaks (step 10). |
 | A schema file lost a field, or reserved its number | Removed. Code that reads it no longer compiles. | The same as above. A guide that names the field must change too. |
 | A new package version of an API the server covers, such as `sc.game.telemetry.v2` | A change that breaks every client. | Stop and open an issue first. This has not happened yet, and no step here covers it. |
@@ -416,6 +420,24 @@ have `ListActions::Hang` and `wait_for_trigger_calls`, which `sc-5.0.4` added. A
 `src/telemetry/constants.rs` lists every connection status of the SDK on purpose, so that a
 new one stops the build until its meaning is written there.
 
+Then add what is new to the fake game, so that people can build with it before they have it
+in the game. Step 1 listed the names:
+
+- **A reading or a value of a state**: give it data in `all_readings_frame` in
+  `src/telemetry/scenario.rs`. That scenario carries everything that the schemas define. A
+  test walks the schemas and names each one that is missing. When a flight or a person on
+  foot would have it too, add it to those scenarios as well.
+- **An action** that no field of the catalog is bound to: add its name to `NAMED_ACTIONS` in
+  `src/telemetry/mock.rs`. A test names the ones from the schema files. The ones in the
+  comments of `fields.toml` are only in the list of step 1, because the program does not
+  carry that file.
+
+```
+cargo test --lib telemetry::
+```
+
+It ends with a line that starts with `test result: ok`.
+
 ## 7. Move the examples to the new release
 
 Each of the two examples in `examples/` carries its own copy of four of CIG's files, with a
@@ -501,7 +523,7 @@ Some things change with the SDK without naming its tag. Look at them for each fi
   ```
 
 - **Counts.** The documents say how many values the field catalog has (138) and how many
-  actions the fake game lists (31). If step 3 showed `fields.toml` or the mock changed, ask
+  actions the fake game lists (36). If step 3 showed `fields.toml` or the mock changed, ask
   the server in step 10 and correct each count.
 - **Sentences about what the SDK does.** `src/telemetry/constants.rs` and the guides
   `connection`, `passphrase` and `fields` describe the client's behaviour, checked against

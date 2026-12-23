@@ -255,7 +255,8 @@ Only.
 
 **Language.** TypeScript on Node: the page is web code anyway.
 
-**Test against the fake game.** The flight (`telemetry_mock_start`); on foot, where the
+**Test against the fake game.** Every reading once, to see each part of the page filled
+(`frames: "all_readings"`); the flight (`telemetry_mock_start`); on foot, where the
 vehicle part is absent (`frames: "on_foot"`); the stream ends (`after_frames: "end_stream"`),
 breaks (`"abort"`) or goes silent (`"hang"`); a refused passphrase; nothing listening.
 Check that the page says what happened each time.

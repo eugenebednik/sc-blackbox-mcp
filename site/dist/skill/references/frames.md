@@ -147,6 +147,8 @@ turns these into what the player expects: km/h and percent (guide `fields`).
 
 - The flight, where altitude becomes absent: `telemetry_mock_start`, then `telemetry_fields`
   with `ids: ["alt"]` a few times.
+- Every reading of the SDK, each with data: `frames: "all_readings"`. It is a test card, not
+  a situation of the game.
 - On foot, with no vehicle and with events: `frames: "on_foot"`, then `telemetry_frame` and
   `telemetry_events`.
 - Frames of your own, to reach a case you need: `frames: "json"` with `frames_json`, in the

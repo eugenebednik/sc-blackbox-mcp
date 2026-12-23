@@ -19,7 +19,7 @@ answers with the address:
 ```
 "address": "127.0.0.1:63750",
 "frames_from": "the made-up scenario \"flight\", played 20 times in a row",
-"settings": { "frames": 1200, "interval_ms": 50, ... "actions_listed": 31 }
+"settings": { "frames": 1200, "interval_ms": 50, ... "actions_listed": 36 }
 ```
 
 **From the person or a test script, as a command:**
@@ -35,8 +35,9 @@ Fake game listening at 127.0.0.1:63702
   Point your client at that address. Press Ctrl-C to stop.
 ```
 
-The command has three options: `--passphrase TEXT`, `--capture FILE` to replay a capture
-file, and `--interval-ms N`. It makes no failures. When it stops, it says what it counted:
+The command has four options: `--passphrase TEXT`, `--frames SCENARIO` with `flight`,
+`on_foot` or `all_readings`, `--capture FILE` to replay a capture file, and
+`--interval-ms N`. It makes no failures. When it stops, it says what it counted:
 
 ```
 Stopped. Streams opened: 1, frames sent: 60, actions triggered: 0, calls refused for the passphrase: 1.
@@ -53,10 +54,20 @@ Set `frames` in `telemetry_mock_start`:
 |---|---|
 | `"flight"` (default) | A ship takes off, leaves the atmosphere (altitude becomes absent), spools its quantum drive and travels. A tracked contract appears and changes. 60 frames, played `loops` times in a row: 20 by default, which is one minute at 50 ms. |
 | `"on_foot"` | On foot with no vehicle. Vitals fall, then the events downed, dead and respawn arrive. 40 frames. |
+| `"all_readings"` | A test card. Every reading of the SDK has data, every number moves, every switch is on and off, and every state takes each of its values. 200 frames. |
 | `"sdk_sample"` | The SDK's own sample frames, which carry only a heart rate. |
 | `"capture"` | A capture file: set `capture_path`. |
 | `"json"` | Frames of your own: set `frames_json` to a JSON array in the shape `telemetry_frame` returns. |
 | `"none"` | No frames: every stream ends at once. |
+
+Use `"all_readings"` to see every part of a screen filled, and to check that your app has a
+word for every state. It is no real situation: a turret, the pilot's seat and a loading
+screen come within ten seconds, and nothing is ever absent. So test with the flight and on
+foot as well: they show what your app does when a reading is missing.
+
+The fake game lists 36 actions: every one that CIG's SDK names. The SDK has no full list of
+the game's actions. Only a running game has it, and it may list more, so read the list at run
+time. To test with other actions, give them in `actions`.
 
 Every stream starts the frames from the beginning. `interval_ms` sets the time between two
 frames; the default is 50, the game's own default.
@@ -133,7 +144,7 @@ A replay sends its frames at the fake game's interval.
 
 | Tool | What it does |
 |---|---|
-| `telemetry_capture_write_sample` | Writes made-up frames: the flight, on foot, or the SDK's samples. Safe to keep in a repository as a test fixture. |
+| `telemetry_capture_write_sample` | Writes made-up frames: the flight, on foot, every reading, or the SDK's samples. Safe to keep in a repository as a test fixture. |
 | `telemetry_capture_record` | Records the open connection to a file: up to 20,000 frames or 30 seconds. |
 | `telemetry_capture_inspect` | Says what a file holds: frames, parts, the range of `sequence`, events, contract revisions. Also says where a damaged file breaks. |
 | `telemetry_capture_frame` | Shows one frame of a file as JSON. |
@@ -187,7 +198,7 @@ In a Rust project, the tests can use the SDK's mock directly. `telemetry_mock_st
 the builder calls that make the same fake game:
 
 ```
-MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<31 actions>)).start().await
+MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<36 actions>)).start().await
 ```
 
 ## What the fake game cannot tell you

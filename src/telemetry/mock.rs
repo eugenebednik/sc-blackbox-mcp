@@ -165,10 +165,23 @@ pub struct MockSettings {
     pub passphrase: Option<Option<String>>,
 }
 
-/// The actions the fake game lists when none are given: every action the SDK's field
-/// catalog binds to a field, and one holdable action the schema names as an example.
+/// Actions that the SDK names and that no field of its catalog is bound to. The first three
+/// are in the comments of the schema files, the other two in those of the catalog's
+/// `fields.toml`. `scripts/ci/sdk-watch.mjs` lists the ones a newer release adds.
+const NAMED_ACTIONS: &[&str] = &[
+    "v_ifcs_reset_gmeter_max",
+    "v_master_mode_set_scm",
+    "v_master_mode_set_stealth",
+    "v_flight_advanced_hud_toggle",
+    "v_operator_mode_cycle_forward",
+];
+
+/// The actions the fake game lists when none are given: every action that the SDK names.
+/// These are the ones its field catalog binds to a field, [`NAMED_ACTIONS`], and one
+/// holdable action the schema names as an example. The SDK has no full list of the game's
+/// actions: only a running game does, in its answer to `ListTriggerableActions`.
 pub fn default_actions() -> Vec<TriggerableAction> {
-    let mut names: Vec<&str> = Vec::new();
+    let mut names: Vec<&str> = NAMED_ACTIONS.to_vec();
     for def in FIELDS {
         match def.access {
             Access::ReadOnly => {}
@@ -232,7 +245,8 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
             "loops",
             "With a scenario: how many times it plays in a row before the stream reaches its \
              last frame, from 1 to 200. Sequence numbers and the game clock keep rising. \
-             Default 20, which is one minute of the flight at 50 ms.",
+             Default 20, which is one minute of the flight at 50 ms, and more than three of \
+             all_readings.",
         ),
         ArgSpec::integer(
             "sample_count",
@@ -288,8 +302,8 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
         ),
         ArgSpec::object_list(
             "actions",
-            "The actions the fake game lists. Default: every action the SDK's field catalog \
-             binds to a field, and the holdable v_invoke_ping.",
+            "The actions the fake game lists. Default: every action that the SDK names, among \
+             them the holdable v_invoke_ping. A real game may list more.",
             vec![
                 ArgSpec::string("action_name", "The action's name.").required(),
                 ArgSpec::string("category", "The action's category. Default \"mock\"."),
@@ -1128,15 +1142,25 @@ fn mock_json(running: &RunningMock) -> Value {
 
 async fn start(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let settings = parse_settings(&args, true).await?;
+    // What was asked for has readings that it leaves out on purpose: say where they are.
+    let leaves_out = settings
+        .frames
+        .as_ref()
+        .is_some_and(|frames| !matches!(frames, FrameSource::Frames(_, from) if from.contains(scenario::ALL_READINGS)));
     let running = state.start_mock(settings).await?;
     let mut out = mock_json(&running);
     out["sdk_builder"] = json!({
         "rust": running.built_with,
         "note": "The same fake game in a test of your own, with the SDK's sc-telemetry-mock crate. telemetry_mock_reconfigure is MockServer::reconfigure there.",
     });
-    out["next"] = json!(
-        "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up."
-    );
+    let mut next = "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up.".to_owned();
+    if leaves_out {
+        next.push_str(&format!(
+            " To see every reading of the SDK with data, use frames \"{}\".",
+            scenario::ALL_READINGS
+        ));
+    }
+    out["next"] = json!(next);
     Ok(Reply::Json(out))
 }
 
@@ -1347,9 +1371,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_actions_come_from_the_field_catalog() {
+    fn the_default_actions_are_every_action_the_sdk_names() {
         let actions = default_actions();
-        assert!(actions.len() > 5, "the catalog binds several actions");
+        // Every action that a schema file names in a comment. The field catalog's own are
+        // read from the catalog itself.
+        let mut missing: Vec<String> = Vec::new();
+        for message in frames::pool().files() {
+            let file = message.file_descriptor_proto();
+            for location in file.source_code_info.iter().flat_map(|info| &info.location) {
+                let comments = [
+                    location.leading_comments.as_deref(),
+                    location.trailing_comments.as_deref(),
+                ];
+                for word in comments
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|text| text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')))
+                    .filter(|word| word.starts_with("v_"))
+                {
+                    if !actions.iter().any(|action| action.action_name == word) {
+                        missing.push(word.to_owned());
+                    }
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "the schema files name actions that the fake game does not list: {missing:?}. Add \
+             them to NAMED_ACTIONS in src/telemetry/mock.rs."
+        );
+        for name in NAMED_ACTIONS {
+            assert!(
+                !FIELDS.iter().any(|def| match def.access {
+                    Access::ReadOnly => false,
+                    Access::Toggle { action, .. } => action == *name,
+                    Access::Cycle { forward, back } => forward == *name || back == *name,
+                }),
+                "the field catalog binds {name} now: take it out of NAMED_ACTIONS"
+            );
+        }
         let holdable: Vec<&str> = actions
             .iter()
             .filter(|action| action.holdable)

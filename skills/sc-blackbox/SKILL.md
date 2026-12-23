@@ -108,7 +108,9 @@ Work in this order.
 8. **Test it against the fake game, failures included.** Start it with
    `telemetry_mock_start`, or in a terminal with
    `sc-blackbox-mcp mock --passphrase test-passphrase`, and point the app at the address it
-   prints. Then make the fake game fail and check that the app says what happened each
+   prints. With `frames` set to `all_readings` (`--frames all_readings` in a terminal) every
+   reading of the SDK has data, so that you see each part of the app filled; the default
+   flight leaves some out, as a real one does. Then make the fake game fail and check that the app says what happened each
    time: the stream ends, breaks or goes silent, the passphrase is refused, nothing
    listens, the player is on foot and the ship's values are absent.
    `references/testing.md` has every case and the arguments for it.

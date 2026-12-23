@@ -677,6 +677,7 @@ async fn the_mock_command_runs_the_fake_game_until_it_is_stopped() {
             &mut for_command,
             MockOptions {
                 capture: None,
+                frames: "flight".to_owned(),
                 passphrase: Some("made-up-for-the-mock".to_owned()),
                 interval_ms: 5,
             },
@@ -699,7 +700,7 @@ async fn the_mock_command_runs_the_fake_game_until_it_is_stopped() {
     let actions = list_triggerable_actions(&link)
         .await
         .expect("it lists actions");
-    assert_eq!(actions.len(), 31);
+    assert_eq!(actions.len(), 36);
     let no_passphrase = connect(&address, None).await.expect("it listens");
     assert!(list_triggerable_actions(&no_passphrase).await.is_err());
 
@@ -726,6 +727,7 @@ async fn the_mock_command_replays_a_capture_and_refuses_what_it_cannot_run() {
     let mut for_command = terminal.clone();
     let options = MockOptions {
         capture: Some(file.clone()),
+        frames: "flight".to_owned(),
         passphrase: None,
         interval_ms: 5,
     };
@@ -759,6 +761,7 @@ async fn the_mock_command_replays_a_capture_and_refuses_what_it_cannot_run() {
     let mut terminal = ScriptedTerminal::new(&[], &[]);
     let missing = MockOptions {
         capture: Some(folder.path().join("missing.bin")),
+        frames: "flight".to_owned(),
         passphrase: None,
         interval_ms: 50,
     };
@@ -771,6 +774,7 @@ async fn the_mock_command_replays_a_capture_and_refuses_what_it_cannot_run() {
         let mut terminal = ScriptedTerminal::new(&[], &[]);
         let device = MockOptions {
             capture: Some(std::path::PathBuf::from("/dev/zero")),
+            frames: "flight".to_owned(),
             passphrase: None,
             interval_ms: 50,
         };
@@ -794,6 +798,7 @@ async fn the_mock_command_replays_a_capture_and_refuses_what_it_cannot_run() {
     let mut terminal = ScriptedTerminal::new(&[], &[]);
     let options = MockOptions {
         capture: Some(empty),
+        frames: "flight".to_owned(),
         passphrase: None,
         interval_ms: 50,
     };
@@ -803,6 +808,7 @@ async fn the_mock_command_replays_a_capture_and_refuses_what_it_cannot_run() {
     let mut terminal = ScriptedTerminal::new(&[], &[]);
     let options = MockOptions {
         capture: None,
+        frames: "flight".to_owned(),
         passphrase: None,
         interval_ms: 0,
     };
@@ -810,6 +816,64 @@ async fn the_mock_command_replays_a_capture_and_refuses_what_it_cannot_run() {
     assert!(terminal
         .printed()
         .contains("--interval-ms must be from 1 to 60000"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_mock_command_sends_every_reading_when_it_is_asked_to() {
+    let cli = Cli::try_parse_from(["sc-blackbox-mcp", "mock", "--frames", "all_readings"])
+        .expect("a scenario by its name");
+    let Some(Command::Mock { frames, .. }) = cli.command else {
+        panic!("expected mock");
+    };
+    let terminal = ScriptedTerminal::new(&[], &[]);
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let mut for_command = terminal.clone();
+    let options = MockOptions {
+        capture: None,
+        frames,
+        passphrase: None,
+        interval_ms: 5,
+    };
+    let running = tokio::spawn(async move {
+        cli::mock(&mut for_command, options, async {
+            let _ = stopped.await;
+        })
+        .await
+    });
+    let address = printed_address(&terminal).await;
+    let link = connect(&address, None).await.expect("it listens");
+    let mut stream = service_client(&link)
+        .telemetry_stream(TelemetryStreamRequest {})
+        .await
+        .expect("a stream")
+        .into_inner();
+    let first = stream.message().await.expect("a frame").expect("a frame");
+    assert!(first.turret.is_some() && first.vehicle.is_some());
+    assert!(first.game.expect("the game").debug.is_some());
+    drop(stream);
+    stop.send(()).expect("the command is running");
+    assert!(running.await.expect("the command ends"));
+    assert!(terminal
+        .printed()
+        .contains("4000 frames of the made-up scenario all_readings"));
+
+    // Without it, the flight. A name that is no scenario, and a scenario together with a
+    // capture file, are refused.
+    let plain = Cli::try_parse_from(["sc-blackbox-mcp", "mock"]).expect("no arguments is fine");
+    assert!(matches!(plain.command, Some(Command::Mock { frames, .. }) if frames == "flight"));
+    for refused in [
+        &["sc-blackbox-mcp", "mock", "--frames", "nothing"][..],
+        &[
+            "sc-blackbox-mcp",
+            "mock",
+            "--frames",
+            "flight",
+            "--capture",
+            "a.bin",
+        ][..],
+    ] {
+        assert!(Cli::try_parse_from(refused).is_err(), "{refused:?}");
+    }
 }
 
 #[test]
@@ -903,6 +967,7 @@ fn the_command_line_has_the_switches_of_the_rules_and_no_way_around_them() {
             capture,
             passphrase,
             interval_ms,
+            ..
         }) => {
             assert_eq!(capture.as_deref(), Some(Path::new("/tmp/x.bin")));
             assert_eq!(passphrase.as_deref(), Some("made-up"));

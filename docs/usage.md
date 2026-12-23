@@ -216,7 +216,7 @@ The agent calls `telemetry_mock_start`. The answer says where the fake game list
   ...
   "frames_from": "the made-up scenario \"flight\", played 20 times in a row",
   ...
-  "next": "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up."
+  "next": "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up. To see every reading of the SDK with data, use frames \"all_readings\"."
 }
 ```
 
@@ -230,13 +230,13 @@ node src/main.ts --mock 127.0.0.1:50577 --passphrase test-passphrase --seconds 2
 ```
 Schemas: CIG's SDK release sc-5.0.4, loaded from sdk/sc-5.0.4/
 status: connecting to the fake game
-actions: 31 can be triggered, 1 of them can be held (v_invoke_ping)
+actions: 36 can be triggered, 1 of them can be held (v_invoke_ping)
+  v_flight_advanced_hud_toggle  [mock]
   v_ifcs_command_toggle  [mock]
   v_ifcs_core_toggle  [mock]
   v_ifcs_gravity_compensation_toggle  [mock]
   v_ifcs_proximity_assist_toggle  [mock]
-  v_ifcs_speed_limiter_toggle  [mock]
-  ... and 26 more
+  ... and 31 more
 status: connected
 event: GAME_EVENT_TYPE_ACTOR_SPAWN (frame 1000)
 event: GAME_EVENT_TYPE_ACTOR_ENTER_SEAT (frame 1002)
@@ -465,7 +465,7 @@ The agent calls `telemetry_actions` with the query "landing":
 {
   "from": "mock",
   ...
-  "total": 31,
+  "total": 36,
   "matching": 1,
   ...
   "actions": [
@@ -570,7 +570,7 @@ First it looks for the passphrase in the game's own profile on this computer.
   No passphrase was stored. The choice is kept in <the settings file> (the choice and the game's folder, never the passphrase).
 
 Testing it against the game at 127.0.0.1:49527
-  The game accepted the passphrase. It lists 31 actions.
+  The game accepted the passphrase. It lists 36 actions.
 
 Done. What to do next:
   In your MCP client's configuration, start the server with --live, so that it may connect to your game:
@@ -604,7 +604,7 @@ Step 3 of 4: store it
 
 Step 4 of 4: test it
   Is the game running? Test the passphrase against 127.0.0.1:49532 now? [Y/n]
-  The game accepted the passphrase. It lists 31 actions.
+  The game accepted the passphrase. It lists 36 actions.
 ```
 
 In that test a stand-in took the key store's place: nothing was written to a real key
@@ -819,7 +819,7 @@ that made the setup run above, they read:
 
 ```
 [ok]   Passphrase in use: the one from the game's own profile (LIVE).
-[ok]   Game at 127.0.0.1:49527: accepted the passphrase from the game's own profile (LIVE). It lists 31 actions.
+[ok]   Game at 127.0.0.1:49527: accepted the passphrase from the game's own profile (LIVE). It lists 36 actions.
 
 Result: the server works with the fake game. Your game accepts the passphrase. To use it, start the server with --live in your MCP client's configuration (`sc-blackbox-mcp serve --live`).
 ```

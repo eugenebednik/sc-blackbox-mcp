@@ -294,7 +294,7 @@ describe('against the fake game of sc-blackbox-mcp', () => {
       statuses.map((entry) => entry.status.state),
       ['connecting', 'connected'],
     );
-    assert.equal(client.actions?.length, 31);
+    assert.equal(client.actions?.length, 36);
     assert.ok(client.actions?.some((action) => action.action_name === 'v_invoke_ping' && action.holdable));
     assert.equal(frames[0]?.header?.sequence, '1000', 'the first frame of the made-up flight');
     const seen = await counters();
@@ -511,7 +511,7 @@ describe('against the fake game of sc-blackbox-mcp', () => {
     const output = await run(['--mock', address, '--passphrase', MADE_UP, '--seconds', '2.5']);
     assert.equal(output.code, 0, output.text);
     assert.match(output.text, /^status: connected$/m);
-    assert.match(output.text, /^actions: 31 can be triggered, 1 of them can be held \(v_invoke_ping\)$/m);
+    assert.match(output.text, /^actions: 36 can be triggered, 1 of them can be held \(v_invoke_ping\)$/m);
     assert.match(output.text, /^frame \d+ \| speed [\d.]+ km\/h \| altitude (\d+ m|no data) \| hydrogen fuel \d+ % \| /m);
     assert.match(output.text, /^event: GAME_EVENT_TYPE_ACTOR_ENTER_SEAT \(frame 1002\)$/m);
     assert.match(output.text, /^Received \d+ frames\.$/m);

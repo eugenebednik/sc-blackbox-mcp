@@ -196,8 +196,14 @@ list:
   first the move above, then [guides/general/adding-an-api.md](guides/general/adding-an-api.md),
   in a pull request of its own.
 
+**Every new reading, every new value of a state and every new action goes into the fake
+game**, in the same pull request as the move, so that people can build with all of the SDK.
+The scenario `all_readings` carries them, and tests fail when the schemas have one that it
+does not.
+
 Each Monday the workflow `.github/workflows/sdk-watch.yml` compares CIG's newest release
-with `Cargo.toml` and opens an issue with the steps as a checklist. To make the same
+with `Cargo.toml` and opens an issue with the steps as a checklist. The issue names each
+new reading, state and action. To make the same
 comparison yourself, run `node scripts/ci/sdk-watch.mjs`.
 
 ## The pointer files

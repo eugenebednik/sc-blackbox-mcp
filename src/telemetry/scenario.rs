@@ -19,6 +19,11 @@
 //!   once per revision.
 //! - `on_foot`: no vehicle at all (the vehicle part is absent), vitals change, and the
 //!   events "downed", "dead" and "respawn" arrive, each in a single frame.
+//! - `all_readings`: a test card. Every reading of the schemas has data, every number moves,
+//!   every switch is on and off, and every state takes each of its values. No game is ever
+//!   in such a state (seated, in a turret and in a loading screen at once): it is there so
+//!   that a developer sees every reading once. A test walks the schemas and fails when a
+//!   reading or a state of a newer SDK release is not in it yet.
 
 use sc_telemetry_proto::v1::TelemetryStreamResponse;
 use serde_json::{json, Value};
@@ -50,7 +55,16 @@ pub const SCENARIOS: &[Scenario] = &[
                   fall, then the events downed, dead and respawn arrive.",
         frames: 40,
     },
+    Scenario {
+        name: ALL_READINGS,
+        summary: "A test card, not a game: every reading of the schemas has data, every number \
+                  moves, and every state takes each of its values.",
+        frames: 200,
+    },
 ];
+
+/// The scenario that carries every reading.
+pub const ALL_READINGS: &str = "all_readings";
 
 /// The names of the scenarios.
 pub fn names() -> Vec<&'static str> {
@@ -64,7 +78,8 @@ pub fn frames(name: &str, loops: usize) -> Option<Result<Vec<TelemetryStreamResp
     let scenario = SCENARIOS.iter().find(|scenario| scenario.name == name)?;
     let build: fn(usize) -> Value = match scenario.name {
         "flight" => flight_frame,
-        _ => on_foot_frame,
+        "on_foot" => on_foot_frame,
+        _ => all_readings_frame,
     };
     let once: Result<Vec<TelemetryStreamResponse>, String> = (0..scenario.frames)
         .map(|index| {
@@ -444,6 +459,339 @@ fn on_foot_frame(index: usize) -> Value {
     })
 }
 
+/// How long the test card stays on one value of a state: a second at the game's pace.
+const CARD_STEP: usize = 20;
+
+/// A number that goes from `from` to `to` in the first half of the test card and back in the
+/// second, so that the card can be played again without a jump.
+fn sweep(index: usize, from: f64, to: f64) -> f64 {
+    let step = if index <= 100 { index } else { 200 - index };
+    let part = step as f64 / 100.0;
+    round(from + (to - from) * part, 3)
+}
+
+/// The value of `values` that is shown now: each for [`CARD_STEP`] frames, in order.
+fn turn<'a>(index: usize, values: &[&'a str]) -> &'a str {
+    values[(index / CARD_STEP) % values.len()]
+}
+
+/// A switch that is on for one step and off for the next. Switches with another `place`
+/// change at another moment, so that a developer can tell neighbours apart.
+fn switch(index: usize, place: usize) -> bool {
+    ((index + place * 4) / CARD_STEP) % 2 == 0
+}
+
+/// The three states of a setting that a ship may lack: not installed, off and on.
+fn setting(index: usize, place: usize) -> Value {
+    match ((index + place * 4) / CARD_STEP) % 3 {
+        0 => json!({ "enabled": true, "active": true }),
+        1 => json!({ "enabled": true, "active": false }),
+        _ => json!({ "enabled": false, "active": false }),
+    }
+}
+
+/// The test card. A new reading of a newer SDK release gets its line here.
+fn all_readings_frame(index: usize) -> Value {
+    const DEPLOYMENT: &[&str] = &[
+        "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+        "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING",
+        "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED",
+        "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING",
+    ];
+    const WEAPONS: &[&str] = &[
+        "Mock Laser Repeater",
+        "Mock Ballistic Cannon",
+        "Mock Missile Rack",
+        "Mock Tractor Beam",
+    ];
+    let preset = ["Mock guns", "Mock missiles", "Mock everything"][(index / 50) % 3];
+    // Each light of the warning panel is one state ahead of the light before it.
+    let light = |place: usize| {
+        turn(
+            index + place * CARD_STEP,
+            &[
+                "ANNUNCIATOR_STATE_NOMINAL",
+                "ANNUNCIATOR_STATE_OFF",
+                "ANNUNCIATOR_STATE_MINOR_FLASHING",
+                "ANNUNCIATOR_STATE_MINOR_ON",
+                "ANNUNCIATOR_STATE_MAJOR_FLASHING",
+                "ANNUNCIATOR_STATE_MAJOR_ON",
+            ],
+        )
+    };
+    let axis = |place: usize| {
+        json!({
+            "resistance": sweep((index + place * 10) % 200, 0.05, 1.0),
+            "damping": sweep((index + place * 10 + 50) % 200, 0.05, 1.0),
+        })
+    };
+    let gauge =
+        |from: f64, to: f64, max: f64| json!({ "current": sweep(index, from, to), "max": max });
+    // The game sends the debug statistics anew about once a second.
+    let second = index / CARD_STEP;
+    let refreshed = second * CARD_STEP;
+    // The details come once per revision, in its first frame, as the game sends them.
+    let revision = index / 50 + 1;
+    let contract = json!({
+        "revision": revision,
+        "details": if index % 50 == 0 {
+            json!({
+                "contract_id": "mock_test_card_contract",
+                "title": "Mock Test Card",
+                "giver_name": "Mock Logistics",
+                "current_objective": { "text": format!("Deliver {revision}/4 boxes to Mock Outpost") },
+                "objectives_completed": revision,
+                "objectives_total": revision + 1,
+                "ends_at_unix_ms": GAME_CLOCK_START_MS + 3_600_000 * revision as i64,
+            })
+        } else {
+            Value::Null
+        },
+    });
+
+    json!({
+        "header": header(index),
+        "game": {
+            "state": match index {
+                0..=9 => "GAME_STATE_FRONT_END",
+                10..=19 => "GAME_STATE_LOADING",
+                _ => "GAME_STATE_IN_GAME",
+            },
+            "menu_open": (20..40).contains(&index),
+            "game_mode": "SC_Default",
+            "debug": {
+                "fps": sweep(refreshed, 48.0, 120.0),
+                "frame_time_ms": sweep(refreshed, 20.8, 8.3),
+                "main_thread_ms": sweep(refreshed, 14.2, 6.1),
+                "render_thread_ms": sweep(refreshed, 11.7, 5.4),
+                "gpu_ms": sweep(refreshed, 19.5, 7.9),
+                "vram": { "used_mb": 6_200 + 120 * second, "budget_mb": 15_000 + 10 * second },
+                "network": {
+                    "ping_ms": sweep(refreshed, 28.0, 140.0),
+                    "packet_loss_percent": sweep(refreshed, 0.1, 3.5),
+                    "bits_per_second_in": 900_000 + 25_000 * second,
+                    "bits_per_second_out": 120_000 + 5_000 * second,
+                },
+                "server": {
+                    "fps": sweep(refreshed, 30.0, 9.0),
+                    "min_frame_time_ms": sweep(refreshed, 21.0, 60.0),
+                    "max_frame_time_ms": sweep(refreshed, 45.0, 190.0),
+                    "hitch_count": 1 + second,
+                },
+                "universe_time_unix_ms": GAME_CLOCK_START_MS + FRAME_MS * refreshed as i64,
+                "shard_id": "mock_shard_001",
+                "shard_name": "Mock Shard 001",
+            },
+        },
+        "events": match index {
+            4 => events(&["GAME_EVENT_TYPE_ACTOR_SPAWN"]),
+            24 => events(&["GAME_EVENT_TYPE_ACTOR_ENTER_SEAT"]),
+            84 => events(&["GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT"]),
+            104 => events(&["GAME_EVENT_TYPE_ACTOR_DOWNED"]),
+            124 => events(&["GAME_EVENT_TYPE_ACTOR_DEAD"]),
+            144 => events(&["GAME_EVENT_TYPE_ACTOR_RESPAWN"]),
+            _ => Value::Null,
+        },
+        "actor": {
+            "vitals": {
+                "health": gauge(100.0, 5.0, 100.0),
+                "oxygen": gauge(1.0, 0.1, 1.0),
+                "hunger": gauge(95.0, 10.0, 100.0),
+                "thirst": gauge(90.0, 5.0, 100.0),
+                "body_temperature": gauge(36.6, 41.5, 45.0),
+                "heart_rate": sweep(index, 60.0, 185.0),
+                "gravity": sweep(index, 1.0, 0.1),
+                "pressure": sweep(index, 1.0, 0.1),
+                "intoxication_level": (index / 50) as i32,
+            },
+            "state": {
+                "locomotion": turn(index, &[
+                    "ACTOR_LOCOMOTION_STATE_ON_FOOT",
+                    "ACTOR_LOCOMOTION_STATE_EVA",
+                    "ACTOR_LOCOMOTION_STATE_SEATED",
+                ]),
+                "crew_role": turn(index, &[
+                    "ACTOR_CREW_ROLE_PILOT",
+                    "ACTOR_CREW_ROLE_GUNNER",
+                    "ACTOR_CREW_ROLE_CREW",
+                ]),
+                "seat_name": "Mock seat",
+                "uec_balance": 125_000 + 1_500 * index as i64,
+                "operator_mode": turn(index, &[
+                    "ACTOR_OPERATOR_MODE_INACTIVE",
+                    "ACTOR_OPERATOR_MODE_FLIGHT",
+                    "ACTOR_OPERATOR_MODE_COMBAT",
+                    "ACTOR_OPERATOR_MODE_TURRET",
+                    "ACTOR_OPERATOR_MODE_MISSILE",
+                    "ACTOR_OPERATOR_MODE_SCANNING",
+                    "ACTOR_OPERATOR_MODE_MINING",
+                    "ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION",
+                    "ACTOR_OPERATOR_MODE_REFUEL",
+                    "ACTOR_OPERATOR_MODE_SALVAGE",
+                ]),
+                "location": location("mock_station", "Mock Station", switch(index, 0)),
+                "tracked_contract": contract,
+                "crime_stat": index / 40 + 1,
+                "player_name": "mock_pilot",
+            },
+            "environment": {
+                "external_temperature": sweep(index, 21.0, -150.0),
+                "ambient_radiation_rate": sweep(index, 0.01, 4.0),
+                "breathable_atmosphere": switch(index, 1),
+            },
+        },
+        "vehicle": { "state": {
+            "name": "Mock Runner",
+            "class_name": "MOCK_Runner",
+            "manufacturer": "Mock Aerospace",
+            "type": turn(index, &[
+                "VEHICLE_TYPE_SPACESHIP",
+                "VEHICLE_TYPE_GROUND",
+                "VEHICLE_TYPE_GRAVLEV",
+                "VEHICLE_TYPE_BOAT",
+            ]),
+            "lights_enabled": switch(index, 0),
+            "doors": {
+                "open_state": turn(index, &["DOOR_OPEN_STATE_CLOSED", "DOOR_OPEN_STATE_OPENED"]),
+                "lock_state": turn(index, &["DOOR_LOCK_STATE_LOCKED", "DOOR_LOCK_STATE_UNLOCKED"]),
+            },
+            "annunciators": {
+                "pwr": light(0), "wpn": light(1), "thr": light(2), "shld": light(3),
+                "cool": light(4), "qdrv": light(5), "radr": light(6), "prox": light(7),
+                "hit": light(8), "misl": light(9),
+            },
+            "flight": {
+                "state": {
+                    "is_landed": switch(index, 0),
+                    "gear": turn(index, DEPLOYMENT),
+                    "vtol": turn(index + CARD_STEP, DEPLOYMENT),
+                    "transformation": turn(index + 2 * CARD_STEP, DEPLOYMENT),
+                },
+                "settings": {
+                    "ifcs_coupled": setting(index, 0),
+                    "ifcs_esp": setting(index, 1),
+                    "ifcs_gravity_compensation": setting(index, 2),
+                    "ifcs_g_safe": setting(index, 3),
+                    "ifcs_cruise_mode": setting(index, 4),
+                    "ifcs_spacebreak_enables_boost": switch(index, 0),
+                    "ifcs_speed_limiter": setting(index, 5),
+                    "ifcs_proximity_assist": setting(index, 6),
+                    "ifcs_proximity_assist_landing": setting(index, 7),
+                    "ifcs_stability": setting(index, 8),
+                    "ifcs_core": setting(index, 9),
+                    "advanced_hud_enabled_scm": switch(index, 1),
+                    "advanced_hud_enabled_nav": switch(index, 2),
+                    "advanced_hud_labels": switch(index, 3),
+                    "course_prediction": switch(index, 4),
+                    "ifcs_wind_compensation": setting(index, 10),
+                    "ifcs_g_safe_disabled_by_boost": switch(index, 5),
+                    "ifcs_command_behaviour": setting(index, 11),
+                    "flight_light_amplification": switch(index, 6),
+                },
+                "instruments": {
+                    "speed": sweep(index, 5.0, 1_200.0),
+                    "hydrogen_fuel": sweep(index, 1.0, 0.05),
+                    "quantum_fuel": sweep(index, 1.0, 0.1),
+                    "g_meter": {
+                        "current": sweep(index, 1.0, 9.0),
+                        // The peak so far, which does not fall with the current value.
+                        "max": sweep(index.min(100), 1.0, 9.0),
+                    },
+                    "boost": {
+                        "engaged": switch(index, 0),
+                        "output": sweep(index, 0.05, 1.0),
+                        "reserves": sweep(index, 1.0, 0.05),
+                        "critical": (80..120).contains(&index),
+                    },
+                    "altitude": sweep(index, 120.0, 61_500.0),
+                    "radar_altitude": sweep(index, 100.0, 61_310.0),
+                    "vertical_speed_indicator": sweep(index, 180.0, -180.0),
+                    "atmospheric_density": sweep(index, 1.21, 0.01),
+                    "heading": round(index as f64 * 1.8, 1),
+                },
+            },
+            "power": {
+                "powerplants": switch(index, 0), "engines": switch(index, 1),
+                "weapons": switch(index, 2), "coolers": switch(index, 3),
+                "life_support": switch(index, 4), "gravity_generators": switch(index, 5),
+                "sensors": switch(index, 6), "shield_generators": switch(index, 7),
+                "shield_emitters": switch(index, 8),
+            },
+            "shields": {
+                "level": sweep(index, 1.0, 0.05),
+                // Front, back, left, right.
+                "faces": [
+                    sweep(index, 1.0, 0.05),
+                    sweep((index + 50) % 200, 1.0, 0.05),
+                    sweep((index + 100) % 200, 1.0, 0.05),
+                    sweep((index + 150) % 200, 1.0, 0.05),
+                ],
+            },
+            "health": sweep(index, 1.0, 0.05),
+            "master_mode": {
+                "mode": turn(index, &[
+                    "VEHICLE_MASTER_MODE_SCM",
+                    "VEHICLE_MASTER_MODE_NAVIGATION",
+                    "VEHICLE_MASTER_MODE_STEALTH",
+                ]),
+                // Each mode spools for half of its step.
+                "spooled": index % CARD_STEP >= CARD_STEP / 2,
+            },
+            "quantum_travel": {
+                "state": turn(index, &[
+                    "QUANTUM_TRAVEL_STATE_OFF",
+                    "QUANTUM_TRAVEL_STATE_IDLE",
+                    "QUANTUM_TRAVEL_STATE_ALIGNING",
+                    "QUANTUM_TRAVEL_STATE_TRAVELING",
+                    "QUANTUM_TRAVEL_STATE_COOLDOWN",
+                ]),
+                "spool_ratio": sweep(index, 0.05, 1.0),
+                "calibration_ratio": sweep((index + 50) % 200, 0.05, 1.0),
+                "destination": { "id": "mock_outpost", "display_name": "Mock Outpost" },
+                "eta_seconds": sweep(index, 240.0, 5.0),
+                "remaining_distance_m": sweep(index, 4.2e10, 1.5e6),
+            },
+        } },
+        "weapons": {
+            "settings": {
+                "fallback_convergence_distance": switch(index, 0),
+                "magnified_ui": switch(index, 1),
+                "precision_lines": switch(index, 2),
+                "staggered_fire": switch(index, 3),
+                "use_lag_pips": switch(index, 4),
+                "use_single_pips": switch(index, 5),
+                "use_fading_pips": switch(index, 6),
+                "gimbals_locked": switch(index, 7),
+            },
+            "preset_index": (index / 50) % 3,
+            "preset_name": preset,
+            "weapons": WEAPONS
+                .iter()
+                .enumerate()
+                .map(|(place, name)| {
+                    json!({
+                        "name": name,
+                        "is_powered": switch(index, place),
+                        "ready_to_fire": switch(index, place + 1),
+                        "contained_in_preset": switch(index, place + 2),
+                    })
+                })
+                .collect::<Vec<_>>(),
+            "countermeasures": [
+                { "type": "COUNTERMEASURE_TYPE_DECOY", "amount": 24 - index / 10 },
+                { "type": "COUNTERMEASURE_TYPE_NOISE", "amount": 21 - index / 10 },
+            ],
+        },
+        "force_feedback": {
+            "angular": { "x": axis(0), "y": axis(1), "z": axis(2) },
+            "linear": { "x": axis(3), "y": axis(4), "z": axis(5) },
+            "gunfire": sweep(index, 0.05, 1.0),
+            "stick_shaker": sweep((index + 50) % 200, 0.05, 1.0),
+        },
+        "turret": { "light_amplification": switch(index, 0) },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -563,5 +911,128 @@ mod tests {
         }
         assert_eq!(life.seq, 3, "spawn, dead, respawn");
         assert_eq!(life.last, Some(LifeEvent::Revived));
+    }
+
+    /// What one field of the schemas shows in the test card, over all of its frames.
+    #[derive(Default)]
+    struct Seen {
+        /// Every different value, as text.
+        values: std::collections::BTreeSet<String>,
+    }
+
+    /// Every reading that the schemas define below `message`, as a dotted path.
+    fn readings(
+        message: &prost_reflect::MessageDescriptor,
+        path: &str,
+        out: &mut Vec<(String, prost_reflect::Kind)>,
+    ) {
+        for field in message.fields() {
+            let path = format!("{path}{}", field.name());
+            match field.kind() {
+                prost_reflect::Kind::Message(inner) => readings(&inner, &format!("{path}."), out),
+                kind => out.push((path, kind)),
+            }
+        }
+    }
+
+    /// Collects every value that a frame's JSON holds, by the same dotted paths.
+    fn collect(value: &Value, path: &str, out: &mut std::collections::BTreeMap<String, Seen>) {
+        match value {
+            Value::Null => {}
+            Value::Object(map) => {
+                for (name, value) in map {
+                    let path = if path.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{path}.{name}")
+                    };
+                    collect(value, &path, out);
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| collect(item, path, out)),
+            single => {
+                out.entry(path.to_owned())
+                    .or_default()
+                    .values
+                    .insert(single.to_string());
+            }
+        }
+    }
+
+    #[test]
+    fn the_test_card_has_every_reading_and_every_state_of_the_schemas() {
+        let mut wanted = Vec::new();
+        readings(&frames::frame_descriptor(), "", &mut wanted);
+        assert!(
+            wanted.len() > 150,
+            "the schemas were walked: {}",
+            wanted.len()
+        );
+        let mut seen = std::collections::BTreeMap::new();
+        for frame in scenario(ALL_READINGS) {
+            collect(&frames::to_json(&frame), "", &mut seen);
+        }
+        let mut missing = Vec::new();
+        for (path, kind) in wanted {
+            let values = seen.remove(&path).unwrap_or_default().values;
+            match kind {
+                // UNSPECIFIED is the schemas' word for "not known": no state of its own.
+                prost_reflect::Kind::Enum(states) => {
+                    for state in states.values().filter(|state| state.number() != 0) {
+                        if !values.contains(&format!("\"{}\"", state.name())) {
+                            missing.push(format!("{path} never is {}", state.name()));
+                        }
+                    }
+                }
+                prost_reflect::Kind::Bool if values.len() < 2 => {
+                    missing.push(format!("{path} is never both on and off"));
+                }
+                prost_reflect::Kind::String if values.is_empty() || values.contains("\"\"") => {
+                    missing.push(format!("{path} is empty"));
+                }
+                prost_reflect::Kind::Bool | prost_reflect::Kind::String => {}
+                // A gauge's maximum stays the same while its current value moves.
+                _ if path.ends_with(".max") && !values.is_empty() && !values.contains("0.0") => {}
+                _ if values.len() < 2 => missing.push(format!("{path} never moves")),
+                _ => {}
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "The fake game does not send everything that the schemas define. Add these to \
+             all_readings_frame in src/telemetry/scenario.rs:\n  {}\n",
+            missing.join("\n  ")
+        );
+    }
+
+    #[test]
+    fn the_test_card_fills_the_whole_field_catalog_in_every_frame() {
+        for (index, frame) in scenario(ALL_READINGS).iter().enumerate() {
+            let empty: Vec<&str> = FIELDS
+                .iter()
+                .filter(|def| def.read(frame).is_none())
+                .map(|def| def.id)
+                .collect();
+            assert!(
+                empty.is_empty(),
+                "frame {index} of the test card has no data for these catalog fields: {empty:?}. \
+                 Add them to all_readings_frame in src/telemetry/scenario.rs."
+            );
+        }
+    }
+
+    #[test]
+    fn the_test_card_keeps_to_the_contract_rule_and_ends_in_a_running_game() {
+        let card = scenario(ALL_READINGS);
+        let mut latch = ContractLatch::default();
+        for frame in &card {
+            latch.absorb(frame);
+            let contract = latch.current().expect("a contract is tracked all the time");
+            assert!(!contract.pending(), "the details came with their revision");
+        }
+        // The fake game repeats its last frame: a client must not end in a menu.
+        let last = frames::to_json(card.last().expect("frames"));
+        assert_eq!(last["game"]["state"], "GAME_STATE_IN_GAME");
+        assert_eq!(last["game"]["menu_open"], false);
     }
 }

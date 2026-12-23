@@ -777,6 +777,8 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
         },
         {
             let state = state.clone();
+            let mut sources = scenario::names();
+            sources.push("sdk_sample");
             ToolDef::new(
                 "telemetry_capture_write_sample",
                 "Write a made-up capture file",
@@ -794,9 +796,9 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
             .arg(
                 ArgSpec::string(
                     "source",
-                    "Which frames: \"flight\" (default) or \"on_foot\", this server's made-up scenarios, or \"sdk_sample\", the SDK's sample frames that carry only a heart rate.",
+                    "Which frames: \"flight\" (default), \"on_foot\" or \"all_readings\" (every reading of the schemas has data), this server's made-up scenarios, or \"sdk_sample\", the SDK's sample frames that carry only a heart rate.",
                 )
-                .choices(&["flight", "on_foot", "sdk_sample"]),
+                .choices(&sources),
             )
             .arg(ArgSpec::boolean(
                 "overwrite",

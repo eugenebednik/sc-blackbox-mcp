@@ -8,6 +8,21 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The fake game has a new scenario, `all_readings`: every reading of CIG's SDK has data,
+  every number moves, every switch is on and off, and every state takes each of its values.
+  Use it to see every part of an app filled. It is there in `telemetry_mock_start`, in
+  `telemetry_capture_write_sample` and in a terminal, as
+  `sc-blackbox-mcp mock --frames all_readings`. The flight stays the default.
+- The fake game lists every action that CIG's SDK names: 36, up from 31. New are
+  `v_flight_advanced_hud_toggle`, `v_ifcs_reset_gmeter_max`, `v_master_mode_set_scm`,
+  `v_master_mode_set_stealth` and `v_operator_mode_cycle_forward`. A running game may list
+  more: only the game has the full list.
+- When CIG releases a new SDK, the weekly check names every new reading, state and action in
+  the issue it opens, to add to the fake game, and tests fail until the ones of the schemas
+  are there.
+
 ## [0.3.4] - 2026-12-21
 
 ### Added

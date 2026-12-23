@@ -66,7 +66,7 @@ async fn start_connect_read_and_stop() {
     assert_eq!(connected["status"], "connected");
     assert_eq!(connected["connected_to"], "mock");
     assert_eq!(connected["address"], address);
-    assert_eq!(connected["actions_listed"], 31);
+    assert_eq!(connected["actions_listed"], 36);
     let again = client.err("telemetry_connect", json!({})).await;
     assert!(again["error"]
         .as_str()
@@ -152,6 +152,34 @@ async fn a_connect_sent_together_with_the_start_waits_for_the_fake_game() {
     assert_eq!(connected.json()["status"], "connected");
     assert_eq!(connected.json()["address"], started.json()["address"]);
     harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn all_readings_gives_every_catalog_field_data_and_the_start_says_so() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    let flight = client.ok("telemetry_mock_start", json!({})).await;
+    let hint = "use frames \"all_readings\"";
+    assert!(flight["next"].as_str().expect("next").contains(hint));
+    client.ok("telemetry_mock_stop", json!({})).await;
+
+    let card = client
+        .ok("telemetry_mock_start", json!({"frames": "all_readings"}))
+        .await;
+    assert!(!card["next"].as_str().expect("next").contains(hint));
+    client
+        .ok("telemetry_connect", json!({"target": "mock"}))
+        .await;
+    let fields = client.ok("telemetry_fields", json!({})).await;
+    assert_eq!(
+        fields["fields"].as_object().expect("fields").len(),
+        sc_field_catalog::FIELDS.len(),
+        "{fields}"
+    );
+    assert!(
+        fields["no_data"].as_array().is_none_or(Vec::is_empty),
+        "{fields}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -526,7 +554,7 @@ async fn actions_are_listed_and_triggered_and_the_fake_game_counts_them() {
     client.ok("telemetry_connect", json!({})).await;
 
     let actions = client.ok("telemetry_actions", json!({})).await;
-    assert_eq!(actions["total"], 31);
+    assert_eq!(actions["total"], 36);
     assert!(actions["source"]
         .as_str()
         .unwrap()

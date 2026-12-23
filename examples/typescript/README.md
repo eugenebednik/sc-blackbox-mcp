@@ -78,13 +78,13 @@ It answers:
 ```
 Schemas: CIG's SDK release sc-5.0.4, loaded from sdk/sc-5.0.4/
 status: connecting to the fake game
-actions: 31 can be triggered, 1 of them can be held (v_invoke_ping)
+actions: 36 can be triggered, 1 of them can be held (v_invoke_ping)
+  v_flight_advanced_hud_toggle  [mock]
   v_ifcs_command_toggle  [mock]
   v_ifcs_core_toggle  [mock]
   v_ifcs_gravity_compensation_toggle  [mock]
   v_ifcs_proximity_assist_toggle  [mock]
-  v_ifcs_speed_limiter_toggle  [mock]
-  ... and 26 more
+  ... and 31 more
 status: connected
 event: GAME_EVENT_TYPE_ACTOR_SPAWN (frame 1000)
 event: GAME_EVENT_TYPE_ACTOR_ENTER_SEAT (frame 1002)

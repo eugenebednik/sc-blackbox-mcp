@@ -13,7 +13,7 @@ These are the steps to move this project to a new release of CIG's SDK, all in o
 - [ ] 3. See what changed: what was added, changed and removed is listed in the pull request. A new crate or schema package is a new API, for a pull request of its own after this one.
 - [ ] 4. Copy CIG's files into the new folder `sdk/<tag>/`, and remove the old folder.
 - [ ] 5. Write the folder's PROVENANCE.md: every row of its table checks `OK`.
-- [ ] 6. Point the program at the new release: `Cargo.toml`, `build.rs`, `src/telemetry/mod.rs` and `Cargo.lock`.
+- [ ] 6. Point the program at the new release: `Cargo.toml`, `build.rs`, `src/telemetry/mod.rs` and `Cargo.lock`. Add every new reading, state and action to the fake game.
 - [ ] 7. Move the examples to the new release: their copies, their `PROVENANCE.md` and `src/telemetry-client.ts`.
 - [ ] 8. Change every other place that names the old release.
 - [ ] 9. Write the copies and the site again.
