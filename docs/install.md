@@ -462,14 +462,19 @@ it, how to add the skill, and how to take both out again.
 - [Claude Code](agents/claude-code.md)
 - [Claude Desktop](agents/claude-desktop.md)
 - [Codex](agents/codex.md)
-- [Cursor](agents/cursor.md)
-- [VS Code with GitHub Copilot](agents/vscode-copilot.md)
+- [Cursor, now Grok Build](agents/cursor.md)
+- [Grok Build in a terminal, the command `grok`](agents/grok.md)
+- [VS Code with GitHub Copilot, and GitHub Copilot CLI](agents/vscode-copilot.md)
+- [Visual Studio with GitHub Copilot](agents/visual-studio.md)
+- [Google Antigravity](agents/antigravity.md)
 - [Gemini CLI](agents/gemini-cli.md)
-- [Windsurf](agents/windsurf.md)
+- [Windsurf (Devin Desktop)](agents/windsurf.md)
 - [Cline](agents/cline.md)
 - [Zed](agents/zed.md)
 - [goose](agents/goose.md)
-- [JetBrains IDEs, with AI Assistant or Junie](agents/jetbrains.md)
+- [JetBrains IDEs, with Air, Junie or AI Assistant](agents/jetbrains.md)
+- [Kiro](agents/kiro.md)
+- [OpenCode](agents/opencode.md)
 - [Any other agent that can use MCP servers](agents/other.md)
 
 Then go on with [usage.md](usage.md).
@@ -545,8 +550,10 @@ agent again.
   ```
 
   or the environment variable `SC_BLACKBOX_VERSION_CHECK=off` where your agent starts the
-  server. Off, the program asks no site and removes `version-check.json`.
-  `sc-blackbox-mcp setup --version-check on` switches it on again.
+  server. Off, the program asks no site. The command also removes `version-check.json`.
+  With the variable that file stays, until you run the command or
+  `sc-blackbox-mcp setup --forget`.
+  `sc-blackbox-mcp setup --version-check on` switches the check on again.
 
 `sc-blackbox-mcp update` is not part of the check: it reaches GitHub (`api.github.com`
 and `github.com`) only when it is typed.

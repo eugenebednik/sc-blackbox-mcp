@@ -197,6 +197,7 @@ impl BlackboxServer {
         .with_annotations(
             ToolAnnotations::new()
                 .read_only(tool.read_only)
+                .destructive(tool.destructive)
                 .open_world(false),
         )
     }

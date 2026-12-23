@@ -70,7 +70,7 @@ schema files inside it, so you need neither the network nor this project's repos
 
   ```
   Wrote the skill sc-blackbox to sc-files/sc-blackbox
-    New: 59 files.
+    New: 68 files.
     The skill starts at sc-files/sc-blackbox/SKILL.md
   An assistant finds the skill when that folder is inside its skills folder. Start a new session in the assistant so that it reads it.
   ```
@@ -208,7 +208,7 @@ How to choose:
   CIG's, so `sdk_docs` cannot show it. It is at
   <https://github.com/cig-oss/starcitizen-sdk/blob/sc-5.0.4/docs/telemetry-viewer.md>.
 
-Tried on this project's own computer, a Mac: the TypeScript examples (65 tests), and a small
+Tried on this project's own computer, a Mac: the TypeScript examples (71 tests), and a small
 Go client against the fake game. Not tried: Python, C#, a Tauri window, and everything on
 Windows.
 
@@ -255,7 +255,8 @@ Only.
 
 **Language.** TypeScript on Node: the page is web code anyway.
 
-**Test against the fake game.** The flight (`telemetry_mock_start`); on foot, where the
+**Test against the fake game.** Every reading once, to see each part of the page filled
+(`frames: "all_readings"`); the flight (`telemetry_mock_start`); on foot, where the
 vehicle part is absent (`frames: "on_foot"`); the stream ends (`after_frames: "end_stream"`),
 breaks (`"abort"`) or goes silent (`"hang"`); a refused passphrase; nothing listening.
 Check that the page says what happened each time.
@@ -437,7 +438,7 @@ QR code for the phone's camera.
 
 **6. Test the failures.** The example's tests start the fake game through this server and
 make it fail: the stream ends, the game breaks off, nothing listens, the passphrase is
-refused, the frames stop changing. `npm test` ends with `pass 37`, `fail 0`.
+refused, the frames stop changing. `npm test` ends with `pass 42`, `fail 0`.
 
 **7. With the real game.** The person sets Game Telemetry to Yes in the game, under Options
 > Comms, FOIP, VR & Head Tracking, and types `node src/server.ts`. The program finds the

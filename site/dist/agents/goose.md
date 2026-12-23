@@ -7,7 +7,7 @@ An MCP server is a helper program that an AI coding assistant starts and talks t
 one talks over its standard input and output ("stdio"): the assistant starts it as a local
 program, and no network port is opened.
 
-Checked against the official documentation on 2026-12-18:
+Checked against the official documentation on 2026-12-23:
 
 - Extensions: <https://goose-docs.ai/docs/getting-started/using-extensions>
 - Configuration files: <https://goose-docs.ai/docs/guides/config-files>
@@ -16,7 +16,8 @@ Checked against the official documentation on 2026-12-18:
 
 Not run: goose is not installed on the computer this page was written on, a Mac.
 The steps follow the documentation above. Nothing on this page was tried on Windows.
-The addresses under block.github.io/goose lead to goose-docs.ai now.
+The questions in step 1 are those in the source of goose 1.64.0: the documentation leaves
+one out. The addresses under block.github.io/goose lead to goose-docs.ai now.
 
 ## Before you start
 
@@ -60,7 +61,12 @@ Answer its questions like this:
 | What would you like to call this extension? | `sc-blackbox` |
 | What command should be run? | `PROGRAM` |
 | Please set the timeout for this tool (in secs): | `300` |
+| Enter a description for this extension: | `Build and test apps for Star Citizen` |
 | Would you like to add environment variables? | `No` |
+
+If the path has a space in it, write it in double quotes:
+`"C:\Users\First Last\.local\bin\sc-blackbox-mcp.exe"`. goose splits the answer at spaces
+otherwise.
 
 goose writes the entry into its `config.yaml`:
 
@@ -75,6 +81,7 @@ This is the entry, under `extensions`:
 extensions:
   sc-blackbox:
     name: sc-blackbox
+    description: Build and test apps for Star Citizen
     cmd: PROGRAM
     args: []
     enabled: true
@@ -83,8 +90,9 @@ extensions:
 ```
 
 In goose Desktop: open the sidebar, click **Extensions**, then **Add custom extension**.
-Choose the type **Standard IO**, give `sc-blackbox` as ID and name, `PROGRAM` as the
-command, and click **Add**.
+Give `sc-blackbox` as the name, choose the type **Standard IO (STDIO)**, give `PROGRAM` as
+the command, and click **Add Extension**. If your version also asks for an ID, give
+`sc-blackbox` there too.
 
 The entry has no `--live`, so the server reaches only the fake game. That is all you need
 to build and test an app. Who may add `--live` or `--live-actions`, and when, is written in
@@ -113,6 +121,14 @@ After you update the program, run the same line again: it says which files diffe
 changes nothing until you add `--replace`.
 
 `~/.agents/skills` is a folder that several agents read. The skill is there for all of them.
+
+To see that goose found it, run this. `sc-blackbox` is in the list:
+
+```
+goose skills list
+```
+
+goose reads the skills when a session starts, so start a new one.
 
 ## Remove it again
 

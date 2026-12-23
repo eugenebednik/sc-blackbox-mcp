@@ -4,7 +4,7 @@ description: Build, test or fix an app or tool that reads Star Citizen's game te
 license: MIT (LICENSE in this folder). CIG's files in references/sdk are under CIG's own licence, references/sdk/LICENSE.
 compatibility: Needs the program sc-blackbox-mcp on this computer, connected to your agent as a local MCP server (stdio). references/install.md says how to get it. Building and testing an app also needs a shell on that same computer; without one, see "When you cannot run programs on the person's computer".
 metadata:
-  version: "0.3.4"
+  version: "0.4.0"
   sdk-release: "sc-5.0.4"
 ---
 # SC Blackbox
@@ -23,14 +23,16 @@ Space Industries or Cloud Imperium Games.
 
 ## First: is the server there?
 
-Look at your own list of tools. The server is connected when you have tools named
-`sdk_overview`, `sdk_guide` and `telemetry_mock_start` (your agent may put the server's name,
-`sc-blackbox`, in front of each).
+The server is connected when you can call its tools, such as `sdk_overview`, `sdk_guide` and
+`telemetry_mock_start`. Your agent may put the server's name, `sc-blackbox`, in front of each.
+If they are not in your list of tools, search for `sdk_overview` before you go on: some agents
+load a server's tools only when you ask for them, or reach them through another tool.
 
-- **They are there:** call `sdk_overview`. It answers with the APIs, the guides and what is
+- **You found them:** call `sdk_overview`. It answers with the APIs, the guides and what is
   switched on. Then go on below.
-- **They are not there:** read `references/install.md` and follow it. It asks the person
-  before anything is downloaded or changed. Come back here when the tools are there.
+- **You found them neither in your list nor by searching:** read `references/install.md` and
+  follow it. It asks the person before anything is downloaded or changed. Come back here when
+  the tools are there.
 
 ## The rules
 
@@ -108,10 +110,14 @@ Work in this order.
 8. **Test it against the fake game, failures included.** Start it with
    `telemetry_mock_start`, or in a terminal with
    `sc-blackbox-mcp mock --passphrase test-passphrase`, and point the app at the address it
-   prints. Then make the fake game fail and check that the app says what happened each
+   prints. With `frames` set to `all_readings` (`--frames all_readings` in a terminal) every
+   reading of the SDK has data, so that you see each part of the app filled; the default
+   flight leaves some out, as a real one does. Then make the fake game fail and check that the app says what happened each
    time: the stream ends, breaks or goes silent, the passphrase is refused, nothing
    listens, the player is on foot and the ship's values are absent.
-   `references/testing.md` has every case and the arguments for it.
+   `references/testing.md` has every case and the arguments for it. If your app gets no
+   connection although `telemetry_mock_status` says that the fake game runs, your agent's
+   sandbox may block it: the same file says what to do then.
 9. **Hand it over.** One command starts the app, and on Windows a file the person can
    double-click runs it. Its README says, before the install steps, what it does, what it
    cannot do, what is sent where, and whom to ask. Tell the person what you tested and what
@@ -186,7 +192,7 @@ npm test
 The last lines of the tests must be:
 
 ```
-ℹ pass 37
+ℹ pass 42
 ℹ fail 0
 ```
 
@@ -239,7 +245,7 @@ Read a file when its line applies. Where a file says "the guide `frames`", that 
 
 | File | Read it when |
 |---|---|
-| `references/install.md` | The server's tools are not in your tool list, or the person asks to install or remove it. |
+| `references/install.md` | You cannot find the server's tools, also not by searching for them, or the person asks to install or remove it. |
 | `references/agents/` | The install steps send you there: one page for each agent, with the exact entry and where it goes. |
 | `references/agents-snippet.md` | The person wants this guidance in a rules file of a project, for an agent that has no skills. |
 | `references/getting-started.md` | You have not used this server before: the words, a first session against the fake game. |
@@ -250,7 +256,7 @@ Read a file when its line applies. Where a file says "the guide `frames`", that 
 | `references/frames.md` | You read values from a frame: what is absent, what "no data" means, events. |
 | `references/fields.md` | You show a value: its unit, its text and its limits, the way CIG's own tools show it. |
 | `references/actions.md` | The app sends an action: one press, one call, and each answer the game can give. |
-| `references/testing.md` | You test the app: every way the fake game can be made to fail. |
+| `references/testing.md` | You test the app: every way the fake game can be made to fail, and what to do when the app cannot reach it. |
 | `references/other-languages.md` | The client is not written in Rust. |
 | `references/other-devices.md` | The app shows telemetry on a phone, tablet or second computer. Read it first. |
 | `references/cig-tools.md` | You want to see how CIG's own two tools solve the same problem. |

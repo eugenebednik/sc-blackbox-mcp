@@ -236,16 +236,35 @@ mod platform {
         XDG_RUNTIME_DIR) with the values `echo $DISPLAY $WAYLAND_DISPLAY $XDG_RUNTIME_DIR` \
         prints in your terminal to the \"env\" of the server's entry, and start the agent again.";
 
+    /// What the person reads when the variables are set and lead to no desktop session.
+    const DISPLAY_NOT_OPENED: &str = "The desktop session that DISPLAY or WAYLAND_DISPLAY \
+        names could not be opened, so no confirmation window was shown. The values may be from \
+        an earlier session. In the \"env\" of the server's entry, set them to what \
+        `echo $DISPLAY $WAYLAND_DISPLAY $XDG_RUNTIME_DIR` prints in your terminal now, and \
+        start the agent again. If they are the same already, add XAUTHORITY too, with what \
+        `echo $XAUTHORITY` prints.";
+
     pub(crate) fn has_display() -> bool {
-        std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
+        names_a_display(std::env::var_os("DISPLAY"))
+            || names_a_display(std::env::var_os("WAYLAND_DISPLAY"))
     }
 
-    /// Reads zenity's exit code: 0 is the confirm button, 5 the timeout, anything else a
-    /// cancel.
-    pub(super) fn read_answer(code: i32) -> Confirmation {
+    /// Whether a variable names a display. An empty one names none.
+    pub(super) fn names_a_display(value: Option<std::ffi::OsString>) -> bool {
+        value.is_some_and(|value| !value.is_empty())
+    }
+
+    /// Reads zenity's exit code and its standard error: 0 is the confirm button, 5 the
+    /// timeout, anything else a cancel. But zenity also ends with 1, the code of Cancel,
+    /// when it cannot open the display and shows no window. Only its message tells that
+    /// apart: "cannot open display" (GTK 3) or "Failed to open display" (GTK 4).
+    pub(super) fn read_answer(code: i32, stderr: &str) -> Confirmation {
         match code {
             0 => Confirmation::Confirmed,
             5 => Confirmation::TimedOut,
+            _ if stderr.contains("open display") => {
+                Confirmation::Unavailable(DISPLAY_NOT_OPENED.to_owned())
+            }
             _ => Confirmation::Cancelled,
         }
     }
@@ -272,7 +291,7 @@ mod platform {
             .arg("--cancel-label=Cancel")
             .arg(format!("--timeout={}", CONFIRM_TIMEOUT.as_secs()));
         match run_dialog(command).await {
-            Ok(Some((code, _, _))) => read_answer(code),
+            Ok(Some((code, _, stderr))) => read_answer(code, &stderr),
             Ok(None) => Confirmation::TimedOut,
             Err(error) => Confirmation::Unavailable(format!(
                 "zenity could not be started to show the confirmation window: {error}."
@@ -458,5 +477,36 @@ mod tests {
             !script.contains("v_toggle"),
             "no action name inside the script text"
         );
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn zenity_answers_are_read_and_a_display_that_does_not_open_is_no_cancel() {
+        use platform::{names_a_display, read_answer};
+        assert_eq!(read_answer(0, ""), Confirmation::Confirmed);
+        assert_eq!(read_answer(5, ""), Confirmation::TimedOut);
+        assert_eq!(read_answer(1, ""), Confirmation::Cancelled);
+        // A warning of the toolkit beside a pressed Cancel is still a Cancel.
+        assert_eq!(
+            read_answer(1, "Gtk-WARNING **: Theme parsing error: gtk.css"),
+            Confirmation::Cancelled
+        );
+        // No window was shown, so nobody pressed Cancel. The person reads what to do.
+        for message in [
+            "(zenity:4242): Gtk-WARNING **: 12:00:00.000: cannot open display: :99",
+            "(zenity:4242): Gtk-WARNING **: 12:00:00.000: Failed to open display",
+        ] {
+            match read_answer(1, message) {
+                Confirmation::Unavailable(reason) => {
+                    assert!(reason.contains("$XDG_RUNTIME_DIR"), "{reason}");
+                    assert!(reason.contains("$XAUTHORITY"), "{reason}");
+                }
+                answer => panic!("{message}: {answer:?}"),
+            }
+        }
+
+        assert!(names_a_display(Some(":0".into())));
+        assert!(!names_a_display(Some("".into())));
+        assert!(!names_a_display(None));
     }
 }

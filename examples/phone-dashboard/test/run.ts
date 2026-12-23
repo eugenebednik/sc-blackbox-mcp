@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect, createServer } from 'node:net';
 import type { Server, Socket } from 'node:net';
@@ -34,6 +34,7 @@ import { chooseHost, homeAddresses, isHomeAddress } from '../src/home-network.ts
 import { CODE_LIFETIME_MS, LOCK_MS, LONGEST_LOCK_MS, Pairing, WRONG_CODES_ALLOWED } from '../src/pairing.ts';
 import { lookUpIn, passphraseInProfile } from '../src/passphrase.ts';
 import type { Frame } from '../src/telemetry-client.ts';
+import { MAX_LISTENERS, WebServer, addressInHeaders } from '../src/web-server.ts';
 import { Blackbox, sleep, until } from './blackbox.ts';
 import { Chrome, findChrome } from './chrome.ts';
 import type { Page } from './chrome.ts';
@@ -727,6 +728,44 @@ describe('the parts, without a game', () => {
     }
   });
 
+  test('the page is answered at port 80 too, where a browser leaves the port out', () => {
+    assert.deepEqual(addressInHeaders('192.168.1.20', 80), { host: '192.168.1.20', origin: 'http://192.168.1.20' });
+    assert.deepEqual(addressInHeaders('192.168.1.20', 8095), { host: '192.168.1.20:8095', origin: 'http://192.168.1.20:8095' });
+  });
+
+  test('a device that does not read gets the newest state when it reads again, not all the old ones', async () => {
+    const pairing = new Pairing(null, () => {});
+    const paired = pairing.tryCode(pairing.code, '127.0.0.1');
+    assert.ok(paired.ok);
+    const port = await freePort();
+    const web = new WebServer({ host: '127.0.0.1', port, pairing, publicDir: join(HERE, 'public') });
+    await web.listen();
+    const device = connect(port, '127.0.0.1');
+    try {
+      device.write(`GET /events HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nCookie: dashboard_key=${paired.key}\r\n\r\n`);
+      await until('the device to listen', () => web.listenerCount === 1);
+      device.pause();
+      const states = 20_000;
+      const state = (number: number): Model => ({ number, filler: 'x'.repeat(2_000) }) as unknown as Model;
+      for (let number = 1; number <= states; number += 1) {
+        web.publish(state(number));
+        if (number % 500 === 0) {
+          await sleep(1); // lets the server write
+        }
+      }
+      let text = '';
+      device.setEncoding('utf8');
+      device.on('data', (chunk: string) => { text += chunk; });
+      device.resume();
+      await until('the newest state', () => text.includes(`"number":${states},`), 10_000);
+      const got = text.split('event: model').length - 1;
+      assert.ok(got < states / 4, `${got} of ${states} states were kept for a device that did not read`);
+    } finally {
+      device.destroy();
+      await web.close();
+    }
+  });
+
   test("CIG's schema files are unchanged copies, and the shared files equal those of the TypeScript example", () => {
     const sdk = join(HERE, 'sdk', 'sc-5.0.4');
     const rows = [...readFileSync(join(sdk, 'PROVENANCE.md'), 'utf8').matchAll(/^\| `([^`]+)` \| `([0-9a-f]{64})` \|$/gm)];
@@ -953,7 +992,7 @@ describe('the program and the page, against the fake game of sc-blackbox-mcp', (
   test('a device that is not paired gets no values', async () => {
     assert.equal((await ask(url, 'GET', '/events')).status, 401);
     assert.equal((await ask(url, 'GET', '/events', { cookie: 'dashboard_key=made-up' })).status, 401);
-    assert.deepEqual(JSON.parse((await ask(url, 'GET', '/session')).body), { paired: false });
+    assert.deepEqual(JSON.parse((await ask(url, 'GET', '/session')).body), { paired: false, full: false });
 
     const front = await ask(url, 'GET', '/');
     assert.equal(front.status, 200);
@@ -985,7 +1024,7 @@ describe('the program and the page, against the fake game of sc-blackbox-mcp', (
   test('a paired device gets the values, and each text equals what the SDK field catalog shows for the same frame', async () => {
     const cookie = await pairOverHttp(url, await program.takeCode());
     assert.match(cookie, /^dashboard_key=[\w-]{43}$/);
-    assert.deepEqual(JSON.parse((await ask(url, 'GET', '/session', { cookie })).body), { paired: true });
+    assert.deepEqual(JSON.parse((await ask(url, 'GET', '/session', { cookie })).body), { paired: true, full: false });
 
     type Texts = Record<string, string | undefined>;
     type Fields = { fields: Record<string, { text: string; no_data?: boolean }> };
@@ -1086,6 +1125,78 @@ describe('the program and the page, against the fake game of sc-blackbox-mcp', (
     assert.equal(await page().screen(), 'instruments', 'no button had to be pressed');
     assert.match(text, /765\s+km\/h/);
     await until('the program to say so', () => /Paired a device at 127\.0\.0\.1/.test(program.said));
+  });
+
+  test('when too many pages are open the next one says so, does not hurry, and opens when there is room', { skip: noChrome }, async () => {
+    assert.ok(chrome);
+    const own = await Program.serving([
+      '--mock', forwarder.address, '--passphrase', MADE_UP, '--host', '127.0.0.1', '--port', String(await freePort()), '--state-file', join(scratch, 'full.json'),
+    ]);
+    const at = /Serving the page at (\S+)/.exec(own.said)?.[1] ?? '';
+    const cookie = await pairOverHttp(at, await own.takeCode());
+    const open: ReturnType<typeof request>[] = [];
+    try {
+      for (let count = 0; count < MAX_LISTENERS; count += 1) {
+        const one = request(`${at}/events`, { headers: { cookie } });
+        one.on('error', () => {});
+        one.end();
+        open.push(one);
+        await new Promise((resolve) => one.once('response', (response) => { response.resume(); resolve(null); }));
+      }
+      const late = await chrome.open(`${at}/#${await own.takeCode()}`, UPRIGHT);
+      const text = await late.sees('Too many pages are open');
+      assert.match(text, new RegExp(`shows the dashboard on ${MAX_LISTENERS} pages at once`));
+      await sleep(3_000);
+      const asked = await late.evaluate<number>("performance.getEntriesByType('resource').filter((one) => /session|events/.test(one.name)).length");
+      assert.ok(asked <= 6, `it asked ${asked} times in 3 seconds`);
+      // A phone that sleeps and wakes on this page asks at once, beside the next check that
+      // is planned already. Neither may take the page itself for one page too many.
+      await late.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+      open.pop()?.destroy();
+      await late.sees('Mock Runner');
+      await sleep(3_000);
+      assert.equal(await late.screen(), 'instruments');
+      await late.close();
+    } finally {
+      open.forEach((one) => one.destroy());
+      await own.stop();
+    }
+  });
+
+  test('it does not say that the devices are unpaired when their file could not be written', {
+    skip: process.getuid?.() === 0 ? 'This user may write every file.' : false,
+  }, async () => {
+    const file = join(scratch, 'locked.json');
+    const kept = JSON.stringify({ version: 1, devices: [{ key_sha256: 'a'.repeat(64), paired_at: '2026-01-01T00:00:00.000Z' }] });
+    writeFileSync(file, kept);
+    chmodSync(file, 0o444);
+    const refused = Program.run([
+      '--mock', forwarder.address, '--passphrase', MADE_UP, '--host', '127.0.0.1', '--port', String(await freePort()), '--state-file', file, '--forget-devices', '--yes',
+    ]);
+    assert.equal(await refused.ended(), 2);
+    assert.match(refused.said, /The devices could not be unpaired/);
+    assert.match(refused.said, /Delete that file, then start this program again\./);
+    assert.doesNotMatch(refused.said, /Every device was unpaired|Serving the page/);
+    assert.equal(readFileSync(file, 'utf8'), kept);
+    chmodSync(file, 0o644);
+  });
+
+  test('it goes to the game itself, never through a proxy that the environment names', async () => {
+    const seenByProxy: string[] = [];
+    const proxy = createServer((socket) => socket.once('data', (data) => { seenByProxy.push(String(data)); socket.destroy(); }));
+    await new Promise((resolve) => proxy.listen(0, '127.0.0.1', () => resolve(null)));
+    const place = `http://127.0.0.1:${(proxy.address() as { port: number }).port}`;
+    const own = await Program.serving(
+      ['--mock', forwarder.address, '--passphrase', MADE_UP, '--host', '127.0.0.1', '--port', String(await freePort()), '--state-file', join(scratch, 'proxy.json')],
+      { http_proxy: place, https_proxy: place, grpc_proxy: place, no_proxy: '', no_grpc_proxy: '' },
+    );
+    try {
+      await until('the connection', () => /Connected to the fake game\./.test(own.said), 10_000);
+      assert.deepEqual(seenByProxy, []);
+    } finally {
+      await own.stop();
+      proxy.close();
+    }
   });
 
   test('the link from the picture pairs a device by itself and takes the code out of the address', { skip: noChrome }, async () => {
@@ -1320,12 +1431,21 @@ describe('the program and the page, against the fake game of sc-blackbox-mcp', (
       await device.sees('765', 15_000);
       assert.match(real.said, /A new passphrase was read from the game's profile file\./);
 
+      // The player clicks Regenerate twice: the first new passphrase the file yields is
+      // refused too. The program goes on watching the file for the next one.
+      await blackbox.call('telemetry_mock_reconfigure', { passphrase: 'made-up-last-passphrase' });
+      await device.sees('The game refused the passphrase');
+      write('made-up-stale-passphrase');
+      await until('the stale passphrase to be refused', () => real.said.split('The game refused the passphrase').length - 1 >= 3, 15_000);
+      write('made-up-last-passphrase');
+      await device.sees('765', 15_000);
+
       await own.down();
       const gone = await device.sees(/The game is not running, or its telemetry is off[\s\S]*Trying again in \d+ s\./, 15_000);
       assert.match(gone, /Start the game\. Then open Options > Comms, FOIP, VR & Head Tracking and set Game Telemetry to Yes\./);
       await picture(device, '19-game-not-running-real-game.png');
       await device.close();
-      for (const secret of ['made-up-profile-passphrase', 'made-up-regenerated-passphrase']) {
+      for (const secret of ['made-up-profile-passphrase', 'made-up-regenerated-passphrase', 'made-up-stale-passphrase', 'made-up-last-passphrase']) {
         assert.ok(!real.said.includes(secret), 'the program never prints the passphrase');
       }
     } finally {

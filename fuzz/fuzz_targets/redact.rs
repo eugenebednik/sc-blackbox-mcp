@@ -4,8 +4,8 @@
 //! Fuzz target for the redactor, `src/redact.rs`.
 //!
 //! Once a secret is registered, no text that passes through the redactor holds it: not as
-//! it is, not escaped up to two times, and not the part of it that a cut left. The text
-//! around the secret is made up by the fuzzer too.
+//! it is, and not escaped up to two times. A part of the secret is left as it is, so that no
+//! answer says that a part is right. The text around the secret is made up by the fuzzer too.
 //!
 //! The secrets are what the game accepts as a passphrase (CIG's
 //! `docs/telemetry-service.md`): 1 to 128 printable ASCII characters, with no space at
@@ -26,10 +26,6 @@ use serde_json::{Map, Value};
 
 /// The longest passphrase the game accepts.
 const LONGEST: usize = 128;
-
-/// The shortest beginning of a secret that the redactor removes in front of an ellipsis
-/// (`SHORTEST_BEGINNING` in `src/redact.rs`). A shorter one stays, on purpose.
-const SHORTEST_BEGINNING: usize = 4;
 
 /// Blanks that may stand around the secret when it is registered.
 const BLANKS: [&str; 5] = ["", " ", "\n", " \t", "\r\n "];
@@ -214,40 +210,13 @@ fuzz_target!(|input: Input| {
         "scrub_then_clip"
     );
 
-    // 3. The same text, cut before it was scrubbed. What the cut left of the secret is
-    // removed when it is at least SHORTEST_BEGINNING characters.
-    let cut = clip(&text, room);
-    let scrubbed = redactor.scrub(&cut);
-    let before_chars = before.chars().count();
-    let form_chars = form.chars().count();
-    // A form that starts with the end of the marker would be taken for a cut secret where
-    // the marker stands right before the ellipsis. That only spoils the marker.
-    let starts_like_the_marker_ends = all_forms
-        .iter()
-        .any(|one| (SHORTEST_BEGINNING..one.len()).any(|length| REMOVED.ends_with(&one[..length])));
-    // A shorter form inside this one, such as the secret inside the secret with its
-    // blanks, is removed first from a beginning that holds it. What stays beside the
-    // marker then is a blank or an escape, not the secret.
-    let holds_a_shorter_form = all_forms
-        .iter()
-        .any(|one| one.len() < form.len() && form.contains(one.as_str()));
-    if text.chars().count() <= room {
-        assert_eq!(scrubbed, expected, "not cut");
-    } else if room <= before_chars {
-        assert_eq!(scrubbed, cut, "cut before the secret");
-    } else if room - before_chars >= form_chars {
-        let kept_after: String = after
-            .chars()
-            .take(room - before_chars - form_chars)
-            .collect();
-        if !kept_after.is_empty() || !starts_like_the_marker_ends {
-            assert_eq!(
-                scrubbed,
-                format!("{before}{REMOVED}{kept_after}…"),
-                "cut after the secret"
-            );
+    // 3. A part of the secret is never told apart from other text, also not in front of an
+    // ellipsis: whoever writes a text that an answer repeats would learn from it that the
+    // part is right. Only a text that holds no whole form can be checked for this.
+    let kept: String = secret.chars().take(room % secret.chars().count()).collect();
+    for part in [format!("{kept}…"), format!("{before}{kept}…{after}")] {
+        if !all_forms.iter().any(|one| part.contains(one.as_str())) {
+            assert_eq!(redactor.scrub(&part), part, "a part of the secret");
         }
-    } else if room - before_chars >= SHORTEST_BEGINNING && !holds_a_shorter_form {
-        assert_eq!(scrubbed, format!("{before}{REMOVED}…"), "cut in the secret");
     }
 });

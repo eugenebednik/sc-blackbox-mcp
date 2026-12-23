@@ -810,6 +810,150 @@ async fn a_probe_says_when_nothing_listens_and_never_leaves_this_computer_by_its
     harness.shut_down().await;
 }
 
+/// A plain web server on a free port of this computer: it answers every connection with
+/// an HTTP/1.1 error and keeps it open until the other side closes it.
+async fn web_server() -> std::net::SocketAddr {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a free port");
+    let address = listener.local_addr().expect("an address");
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut bytes = [0; 1024];
+                let _ = stream.read(&mut bytes).await;
+                let _ = stream
+                    .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+                    .await;
+                while matches!(stream.read(&mut bytes).await, Ok(read) if read > 0) {}
+            });
+        }
+    });
+    address
+}
+
+/// A web server that speaks HTTP/2, on a free port of this computer: it answers the first
+/// call of every connection with this HTTP status and no gRPC status.
+async fn http2_web_server(http_status: &'static str) -> std::net::SocketAddr {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const PREFACE: usize = 24;
+    const HEADERS: u8 = 1;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a free port");
+    let address = listener.local_addr().expect("an address");
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                // Its own settings, which are empty, and that it has read the client's.
+                let settings = [0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1, 0, 0, 0, 0];
+                let mut preface = [0; PREFACE];
+                if stream.read_exact(&mut preface).await.is_err()
+                    || stream.write_all(&settings).await.is_err()
+                {
+                    return;
+                }
+                // A frame is a head of nine bytes, which begins with the length, and a body.
+                let mut head = [0; 9];
+                while stream.read_exact(&mut head).await.is_ok() {
+                    let length = u32::from_be_bytes([0, head[0], head[1], head[2]]);
+                    let mut body = vec![0; length as usize];
+                    if stream.read_exact(&mut body).await.is_err() {
+                        return;
+                    }
+                    if head[3] == HEADERS {
+                        // The end of the stream and of its headers. The one header is
+                        // `:status`, number 8 of HPACK's own table, with a value of 3 bytes.
+                        let mut answer = vec![0, 0, 5, HEADERS, 0x05];
+                        answer.extend_from_slice(&head[5..]);
+                        answer.extend_from_slice(&[8, 3]);
+                        answer.extend_from_slice(http_status.as_bytes());
+                        if stream.write_all(&answer).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    address
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_web_server_that_speaks_http2_is_not_taken_for_the_telemetry_service() {
+    // The client makes a gRPC code from the HTTP status. These two are codes that a game
+    // answers with as well.
+    for (http_status, code) in [("503", "UNAVAILABLE"), ("401", "UNAUTHENTICATED")] {
+        let address = http2_web_server(http_status).await.to_string();
+        let mut harness = Harness::start_with(Options {
+            live: true,
+            game_address: Some(address),
+            ..Options::default()
+        })
+        .await;
+        let probe = harness.client.ok("telemetry_probe", json!({})).await;
+        assert_eq!(probe["grpc_status"], code, "{probe}");
+        assert_eq!(probe["telemetry_service"], false, "{probe}");
+        assert_eq!(probe["needs_passphrase"], false, "{probe}");
+        assert!(
+            text(&probe, "result").contains("not the telemetry service: a web server"),
+            "{probe}"
+        );
+        assert!(
+            text(&probe, "next").starts_with("Check the address."),
+            "{probe}"
+        );
+        harness.shut_down().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_web_server_at_the_games_address_is_not_taken_for_a_game_with_other_schemas() {
+    let address = web_server().await.to_string();
+    let mut harness = Harness::start_with(Options {
+        live: true,
+        game_address: Some(address.clone()),
+        ..Options::default()
+    })
+    .await;
+    let client = &mut harness.client;
+
+    let probe = client.ok("telemetry_probe", json!({})).await;
+    assert_eq!(probe["listening"], true, "{probe}");
+    assert_eq!(probe["telemetry_service"], false);
+    // Which of the two comes is a matter of time: whether the call or the connection
+    // notices first that the other side does not speak HTTP/2. Both answers say the same.
+    assert!(
+        ["INTERNAL", "CANCELLED"].contains(&text(&probe, "grpc_status")),
+        "{probe}"
+    );
+    assert!(
+        text(&probe, "result").contains("not the telemetry service: a web server"),
+        "{probe}"
+    );
+    assert!(
+        text(&probe, "next").starts_with("Check the address."),
+        "{probe}"
+    );
+    assert!(!text(&probe, "next").contains("schemas"), "{probe}");
+
+    // The connection says the same. No passphrase is stored, so none is sent.
+    client
+        .ok("telemetry_connect", json!({"target": "game"}))
+        .await;
+    let status = status_after_a_call_failed(client, &["rpc:INTERNAL", "rpc:CANCELLED"]).await;
+    assert!(
+        text(&status, "meaning").contains("not the telemetry service: a web server"),
+        "{status}"
+    );
+    assert!(
+        text(&status, "next").starts_with("Check the address."),
+        "{status}"
+    );
+    harness.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_passphrase_the_game_refused_is_not_sent_to_it_again() {
     // CIG's rust-crates.md: "When the game rejects the passphrase, a retry with the same
@@ -905,21 +1049,83 @@ async fn a_passphrase_the_game_refused_is_not_sent_to_it_again() {
     game.shutdown().await;
 }
 
-/// Asks for the status until the connection reports the failed call.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refusal_by_the_fake_game_does_not_let_the_refused_passphrase_out_again() {
+    let game = game_stand_in(Some(PASSPHRASE)).await;
+    let mut harness = Harness::start_with(Options {
+        live: true,
+        game_address: Some(game.addr().to_string()),
+        stored_passphrase: Some("an-old-made-up-one".to_owned()),
+        ..Options::default()
+    })
+    .await;
+    let client = &mut harness.client;
+    let refused = client
+        .ok("telemetry_connect", json!({"target": "game"}))
+        .await;
+    assert_eq!(refused["status"], "unauthenticated");
+    client.ok("telemetry_disconnect", json!({})).await;
+
+    // The same case is tried on the fake game, which refuses a passphrase too.
+    client
+        .ok("telemetry_mock_start", json!({"passphrase": "made-up-one"}))
+        .await;
+    let refused = client
+        .ok("telemetry_connect", json!({"passphrase": "wrong-one"}))
+        .await;
+    assert_eq!(refused["status"], "unauthenticated");
+    client.ok("telemetry_disconnect", json!({})).await;
+
+    // The game's own refusal is still remembered.
+    let held = client
+        .err("telemetry_connect", json!({"target": "game"}))
+        .await;
+    assert!(
+        text(&held, "error").contains("It was not sent again"),
+        "{held}"
+    );
+    assert_eq!(
+        game.counters().rejected_calls,
+        1,
+        "the refused passphrase went out a second time"
+    );
+    harness.shut_down().await;
+    game.shutdown().await;
+}
+
+/// Asks for the status until the connection reports the call that the stand-in failed
+/// with INTERNAL.
 async fn status_after_the_failed_call<R, W>(client: &mut common::Client<R, W>) -> Value
 where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
 {
+    status_after_a_call_failed(client, &["rpc:INTERNAL"]).await
+}
+
+/// Asks for the status until the connection reports a failure of one of these kinds.
+async fn status_after_a_call_failed<R, W>(
+    client: &mut common::Client<R, W>,
+    kinds: &[&str],
+) -> Value
+where
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    let failed = |status: &Value| {
+        status["error_kind"]
+            .as_str()
+            .is_some_and(|kind| kinds.contains(&kind))
+    };
     let mut status = Value::Null;
     for _ in 0..100 {
         status = client.ok("telemetry_status", json!({})).await;
-        if status["error_kind"] == "rpc:INTERNAL" {
+        if failed(&status) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
-    assert_eq!(status["error_kind"], "rpc:INTERNAL", "{status}");
+    assert!(failed(&status), "not one of {kinds:?}: {status}");
     status
 }
 
@@ -1253,4 +1459,40 @@ async fn the_program_with_live_never_writes_the_passphrase_to_an_answer_or_a_log
     // Nothing of the HTTP layer's detailed log, which describes every header.
     assert!(!stderr.contains("authorization: Bearer q"));
     game.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_answer_says_that_a_part_of_the_passphrase_is_right() {
+    // An agent may write any text that an answer repeats. An answer that treated a true
+    // part of the passphrase in another way than a wrong one would give it away letter by
+    // letter, without --live and without a question to the person.
+    let mut harness = Harness::start_with(Options {
+        env_passphrase: Some(PASSPHRASE.to_owned()),
+        ..Options::default()
+    })
+    .await;
+    let client = &mut harness.client;
+    for length in 1..PASSPHRASE.len() {
+        let right = &PASSPHRASE[..length];
+        let wrong = format!("{}~", &PASSPHRASE[..length - 1]);
+        for tail in ["", "…", "..."] {
+            let mut seen = Vec::new();
+            for guess in [right, wrong.as_str()] {
+                let named = format!("{guess}{tail}");
+                let unknown = client
+                    .call("telemetry_status", json!({ named.clone(): 1 }))
+                    .await;
+                let no_tool = client.call(&named, json!({})).await;
+                assert!(unknown.is_error && no_tool.is_error);
+                for answer in [unknown, no_tool] {
+                    let quoted = format!("`{named}`");
+                    assert!(answer.text.contains(&quoted), "{}", answer.text);
+                    seen.push(answer.text.replace(&quoted, "`GUESS`"));
+                }
+            }
+            assert_eq!(seen[0], seen[2], "{length} characters and {tail:?}");
+            assert_eq!(seen[1], seen[3], "{length} characters and {tail:?}");
+        }
+    }
+    harness.shut_down().await;
 }

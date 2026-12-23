@@ -10,7 +10,9 @@ For how to use them in practice, read [usage.md](usage.md).
 ## How to read this page
 
 Each tool has its arguments and one call with its answer. The calls were made against the
-fake game on macOS on 2026-12-18, with version 0.1.0. The refusals of a capture's path and
+fake game on macOS on 2026-12-18, with version 0.1.0. Some answers are newer,
+such as the 194 actions and the refusal of `sample_count`: they are from version 0.4.0, on
+2026-12-23. The refusals of a capture's path and
 name in [Capture files](#capture-files) were made on 2026-12-19, with the change that
 brought them. Nothing here was run against a real game.
 
@@ -114,12 +116,13 @@ It takes no arguments.
 
 ### `sdk_reference_search`
 
-Finds a message, a field, an enum value or a call when the agent knows a word and not the
-exact name. It searches the names and the comments of CIG's schema files.
+Finds a message, a field, an enum value, a call or an action of the game when the agent knows
+a word and not the exact name. It searches the names and the comments of CIG's schema files,
+and the names and categories of the actions that CIG publishes.
 
 | Argument | Type | What it does |
 |---|---|---|
-| `query` | text, required | One or more words, such as "altitude" or "landing gear". Every word must match. |
+| `query` | text, required | One or more words, such as "altitude" or "landing gear". Every word must match. A full name ("sc.game.telemetry.v1.FrameHeader") works too. |
 | `api` | text | Search one API only, by its id from `sdk_overview`, such as "telemetry". Left out, every API is searched. |
 | `limit` | whole number | The most results, from 1 to 100. Left out, 20. |
 
@@ -130,8 +133,8 @@ exact name. It searches the names and the comments of CIG's schema files.
 ```json
 {
   "query": "landing gear",
-  "total": 2,
-  "shown": 2,
+  "total": 3,
+  "shown": 3,
   "results": [
     {
       "api": "telemetry",
@@ -146,6 +149,12 @@ exact name. It searches the names and the comments of CIG's schema files.
       "name": "VehicleFlightSettings.ifcs_proximity_assist_landing",
       "is": "Availability",
       "comment": "Proximity assist (landing).\nactive: slows down the ship when potential collision dangers have been detected, but only when landing gear is extended.\ninactive: no landing-specific collision avoidance."
+    },
+    {
+      "api": "telemetry",
+      "kind": "action",
+      "name": "v_toggle_landing_system",
+      "is": "game action, category spaceship_movement, changes the catalog field gear"
     }
   ],
   "next": "Call sdk_describe with a name for its full definition."
@@ -156,11 +165,12 @@ exact name. It searches the names and the comments of CIG's schema files.
 
 Gives the exact definition of one thing in the API. For a message: every field with its
 number, its type, whether it can be absent, and CIG's comment. For an enum: every value. For
-a service: every call. The agent reads this before it writes code against the API.
+a service: every call. For an action of the game: its category and whether it can be held. The
+agent reads this before it writes code against the API.
 
 | Argument | Type | What it does |
 |---|---|---|
-| `name` | text, required | A message, enum, service, call, field or enum value. Short ("FrameHeader", "Gauge.max") or full ("sc.game.telemetry.v1.FrameHeader"). |
+| `name` | text, required | A message, enum, service, call, field, enum value or action of the game. Short ("FrameHeader", "Gauge.max") or full ("sc.game.telemetry.v1.FrameHeader"). An enum value may have its enum in front ("TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK") or not. |
 | `api` | text | Look in one API only, by its id. Left out, every API. |
 
 ```json
@@ -280,31 +290,47 @@ Called with no arguments:
 
 Starts the fake game on a free port of this computer and says at which address it listens.
 Your own app can connect to that address as it would to the game. Without arguments it
-sends a made-up flight, lists 31 actions and demands no passphrase. Every way the game can
+sends a made-up flight, lists 194 actions and demands no passphrase. Every way the game can
 fail can be switched on here.
 
 | Argument | Type | What it does |
 |---|---|---|
-| `frames` | text | What each stream sends. `flight` (when left out): a ship takes off, leaves the atmosphere, spools its quantum drive and travels. `on_foot`: no vehicle; vitals fall, then the events downed, dead and respawn. `sdk_sample`: the SDK's own sample frames, which carry only a heart rate. `capture`: a capture file. `json`: frames of your own. `none`: no frames, so every stream ends at once. |
-| `loops` | whole number | For `flight` and `on_foot`: how many times in a row it plays, from 1 to 200. Left out, 20, which is one minute of the flight. |
+| `frames` | text | What each stream sends. `flight` (when left out): a ship takes off, leaves the atmosphere, spools its quantum drive and travels. `on_foot`: no vehicle; vitals fall, then the events downed, dead and respawn. `all_readings`: a test card, in which every reading of the SDK has data and every state takes each of its values. `sdk_sample`: the SDK's own sample frames, which carry only a heart rate. `capture`: a capture file. `json`: frames of your own. `none`: no frames, so every stream ends at once. |
+| `loops` | whole number | For `flight`, `on_foot` and `all_readings`: how many times in a row it plays, from 1 to 200. Left out, 20, which is one minute of the flight. |
 | `sample_count` | whole number | For `sdk_sample`: how many frames, from 1 to 5000. Left out, 10. |
 | `capture_path` | text | For `capture`: the full path of the capture file to replay, in a folder on this computer. |
 | `frames_json` | text | For `json`: a JSON array of frames, written as text, each in the shape `telemetry_frame` returns. At most 2000 frames. |
 | `interval_ms` | whole number | Milliseconds between two frames, from 1 to 60000. Left out, 50, which is the game's own pace. |
 | `after_frames` | text | What a stream does after its last frame. `freeze` (when left out): sends the last frame again and again. `end_stream`: ends normally. `abort`: ends with an error. `hang`: stays open and sends nothing. |
-| `abort_code` | text | For `abort`: the gRPC status code the stream ends with, such as `UNAVAILABLE` (when left out) or `RESOURCE_EXHAUSTED`. |
+| `abort_code` | text | For `abort`: the gRPC status code the stream ends with, such as `UNAVAILABLE` (when left out) or `RESOURCE_EXHAUSTED`. Not `OK`, which is no error: that end is `end_stream`. |
 | `abort_message` | text | For `abort`: the message that goes with the code. |
 | `corrupt_frames` | list of whole numbers | Which messages of each stream to damage so that a client cannot decode them, counted from 0. |
-| `passphrase` | text | A made-up passphrase the fake game demands. Left out, it demands none. Never the real game's passphrase. |
-| `actions` | list of objects | The actions the fake game lists. Each has an `action_name`, and may have a `category` and `holdable` (true or false). Left out: the 31 actions that the SDK's field catalog knows. |
+| `passphrase` | text | A made-up passphrase the fake game demands, without the blanks before and after it. Left out, it demands none. Never the real game's passphrase. |
+| `actions` | list of objects | The actions the fake game lists. Each has an `action_name`, and may have a `category` and `holdable` (true or false). Left out: 194 actions, every one that CIG publishes, with its category and whether it can be held. The list is the file `actions.toml` of CIG's Stream Deck plugin StarDeck, and one name more that only the SDK has, with the category `mock`. A real game may list others. |
 | `list_actions` | text | How the call that lists the actions answers. `ok` (when left out). `fail`: an error every time. `ok_then_fail`: the list at first, then an error, as when the game exits. `hang`: never answers. |
 | `list_actions_ok_calls` | whole number | For `ok_then_fail`: how many calls get the list. Left out, 1. |
-| `list_actions_code` | text | For `fail` and `ok_then_fail`: the gRPC status code of the error. Left out, `UNAVAILABLE`. |
+| `list_actions_code` | text | For `fail` and `ok_then_fail`: the gRPC status code of the error, any but `OK`. Left out, `UNAVAILABLE`. |
 | `list_actions_message` | text | For `fail` and `ok_then_fail`: the message that goes with the code. |
 | `trigger_status` | text | The status every triggered action gets: `OK` (when left out), `UNKNOWN_ACTION`, `MAP_INACTIVE`, `RATE_LIMITED`, `FAILED`, `HOLD_NOT_ALLOWED`, `FILTERED` or `UNSPECIFIED`. |
 | `trigger_status_for` | list of objects | The status of single actions: each entry has an `action_name` and a `status`. It wins over `trigger_status` for those actions. |
 | `trigger_error_code` | text | Makes every triggered action fail with this gRPC status code instead of answering with a status. `OK` takes the error away again. |
 | `trigger_error_message` | text | The message that goes with `trigger_error_code`. |
+
+Some arguments work only with a certain value of another one: the table says "For" and
+names that value. Without it they would do nothing, so the call is refused and nothing
+starts. The value that counts when the argument is left out is taken as not given, and so
+is an empty text for an argument of the type text.
+
+```json
+{"sample_count": 100}
+```
+
+```json
+{
+  "error": "sample_count needs frames \"sdk_sample\".",
+  "next": "Call again with frames set to \"sdk_sample\", or leave sample_count out."
+}
+```
 
 Called with no arguments:
 
@@ -321,19 +347,32 @@ Called with no arguments:
     "corrupt_frames": [],
     "passphrase": "none: every call is accepted",
     "list_actions": "ok",
-    "actions_listed": 31,
-    "holdable_actions": ["v_invoke_ping"],
+    "actions_listed": 194,
+    "holdable_actions": [
+      "foip_pushtotalk",
+      "foip_pushtotalk_proximity",
+      "foip_viewownplayer",
+      "v_ifcs_speed_limiter_down",
+      "v_ifcs_speed_limiter_up",
+      "v_invoke_ping",
+      "v_scanning_trigger_scan"
+    ],
     "trigger_status": "OK"
   },
   "uri": "http://127.0.0.1:50046",
   ...
   "sdk_builder": {
-    "rust": "MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<31 actions>)).start().await",
+    "rust": "MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<194 actions>)).start().await",
     "note": "The same fake game in a test of your own, with the SDK's sc-telemetry-mock crate. telemetry_mock_reconfigure is MockServer::reconfigure there."
   },
-  "next": "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up."
+  "next": "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up. To see every reading of the SDK with data, use frames \"all_readings\"."
 }
 ```
+
+A flight leaves readings out, as a real one does: nobody sits in a turret, and the game's
+debug statistics are off. To see every part of a screen filled, start it with
+`{"frames": "all_readings"}`. That is a test card and no real situation: the ship lands and
+flies, and is on foot and in a seat, all within ten seconds.
 
 The line under `sdk_builder` is for Rust projects: it is the call that makes the same fake
 game in a test of your own.
@@ -346,11 +385,16 @@ frames. Only what you name changes.
 
 <!-- arguments: the same as telemetry_mock_start -->
 
-It takes the same arguments as [`telemetry_mock_start`](#telemetry_mock_start). Three
-things differ:
+It takes the same arguments as [`telemetry_mock_start`](#telemetry_mock_start). What
+differs:
 
-- `frames`, `interval_ms` and `after_frames` apply to the next stream. A stream that is open
-  keeps what it started with.
+- `frames`, `interval_ms`, `after_frames` and `corrupt_frames` apply to the next stream. A
+  stream that is open keeps what it started with, so a client that is connected gets no
+  damaged frame until it opens a new stream.
+- `actions` changes only the list: the way the call answers stays. The list also stays while
+  the call fails or hangs, and is back with `list_actions` set to `ok`.
+- `list_actions` and `after_frames` take their code and message from the same call. Left out
+  there, they are the ones of a new fake game again.
 - A new `passphrase` ends the open streams that sent another one, as the game does. An empty
   text takes the passphrase away.
 - A status set earlier with `trigger_status_for` stays until that action is named again.
@@ -387,6 +431,9 @@ how to check what your app really did. It can also wait until a counter reaches 
 | `wait_for` | text | Wait until this counter reaches `count`: `stream_opens`, `frames_sent`, `list_actions_calls` or `trigger_calls`. Left out, it answers at once. |
 | `count` | whole number | With `wait_for`: the number to reach, counted since the fake game started. Left out, 1. |
 | `timeout_ms` | whole number | With `wait_for`: how long to wait, from 1 to 10000 milliseconds. Left out, 2000. |
+
+The wait ends early when the fake game is stopped meanwhile. The answer then has `running`
+false, and `waited` says why.
 
 ```json
 {"wait_for": "trigger_calls", "count": 2}
@@ -463,10 +510,13 @@ Called with no arguments while the fake game runs:
   "passphrase_sent": false,
   "telemetry_service": true,
   "needs_passphrase": false,
-  "result": "A telemetry service answers and demands no passphrase. It lists 31 actions.",
+  "result": "A telemetry service answers and demands no passphrase. It lists 194 actions.",
   "next": "Call telemetry_connect with target \"mock\"."
 }
 ```
+
+If another program listens at the address, such as a web server, `telemetry_service` is
+`false`, and the answer says to check the address.
 
 A probe of your game is a call that your game answers. Two of them are at least one second
 apart: the second one waits, and says so in `waited_ms`. In the run shown, a fake game at
@@ -518,7 +568,7 @@ needs this first.
   "frames_received": 1,
   "last_frame_ms_ago": 7,
   "sessions": 1,
-  "actions_listed": 31,
+  "actions_listed": 194,
   "life_events": {"count": 1, "last": "revived"},
   "contract_tracked": false,
   "latest_event_id": 4
@@ -562,7 +612,9 @@ Useful right after the game came back, or after you ran `sc-blackbox-mcp setup` 
 
 After your game refused the passphrase, the server reads the passphrase again. If it is
 still the one the game refused, nothing is sent, because the same passphrase can only be
-refused again. The answer then says what you have to do. `telemetry_connect` does the same.
+refused again. The answer then says what you have to do. This holds for 30 seconds after the
+refusal. After that, a call sends the same passphrase once more, because another install of
+the game may be running by then. `telemetry_connect` does the same.
 
 | Argument | Type | What it does |
 |---|---|---|
@@ -580,7 +632,7 @@ After the fake game's passphrase was changed, which had ended the stream:
   "frames_received": 2,
   "last_frame_ms_ago": 7,
   "sessions": 2,
-  "actions_listed": 31,
+  "actions_listed": 194,
   ...
   "after_rejection": "The passphrase was refused on the last dial to this address, so the SDK's task waited one second before its first call (Dial::after_rejection, AUTH_RETRY_GAP).",
   "did": "The SDK's task had stopped for good (the passphrase was refused, or the task ended), so it was aborted and a new one was spawned with the passphrase read again. The SDK waits one second before its first call after a refusal."
@@ -588,13 +640,13 @@ After the fake game's passphrase was changed, which had ended the stream:
 ```
 
 After a game refused the passphrase, and the passphrase is still the same. In the run
-shown, a fake game at `127.0.0.1:58973` stood in for the game, and both passphrases were
+shown, a fake game at `127.0.0.1:51008` stood in for the game, and both passphrases were
 made up:
 
 ```json
 {
-  "error": "The game at 127.0.0.1:58973 refused the passphrase a moment ago, and the one from the environment variable SC_BLACKBOX_TELEMETRY_PASSPHRASE is still the same. It was not sent again: a retry with the same passphrase can only fail again.",
-  "next": "The passphrase comes from the environment variable SC_BLACKBOX_TELEMETRY_PASSPHRASE, which this server read when it started. Ask the person to set it to the passphrase the game shows now, or to remove it and run `sc-blackbox-mcp setup` in a terminal, and then to start this server again. Do not ask them to tell you the passphrase. If the game was started again in the meantime, or another install of it runs now, call this tool again in 29 seconds: then the same passphrase is tried once more."
+  "error": "The game at 127.0.0.1:51008 refused the passphrase a moment ago, and the one from the environment variable SC_BLACKBOX_TELEMETRY_PASSPHRASE is still the same. It was not sent again: a retry with the same passphrase can only fail again.",
+  "next": "The passphrase comes from the environment variable SC_BLACKBOX_TELEMETRY_PASSPHRASE, which this server read when it started. Ask the person to set it to the passphrase the game shows now, or to remove it and run `sc-blackbox-mcp setup` in a terminal, and then to start this server again. Do not ask them to tell you the passphrase. If the game was started again in the meantime, or another install of it runs now, call this tool again in 30 seconds: then the same passphrase is tried once more."
 }
 ```
 
@@ -629,6 +681,10 @@ schema. A frame is one message of the telemetry stream; the game sends about 20 
 |---|---|---|
 | `sections` | list of texts | The parts to return: `header`, `vehicle`, `weapons`, `events`, `actor`, `force_feedback`, `turret`, `game`, or a path into the frame such as `vehicle.state.flight.instruments`. Left out, the whole frame, which is large. |
 | `wait_ms` | whole number | Wait up to this many milliseconds for a frame newer than the last one, from 0 to 10000. Left out, it answers at once. |
+
+With `wait_ms`, the answer has `waited`, which says whether a newer frame arrived. The game
+can send the same frame again, with the same sequence number. That is not a newer frame, so
+the tool goes on waiting.
 
 ```json
 {"sections": ["header", "vehicle.state.flight.instruments"]}
@@ -753,6 +809,11 @@ often a display has to update.
 | `interval_ms` | whole number | Milliseconds between two readings, from 20 to 5000. Left out, 200. |
 | `surface` | text | As for `telemetry_fields`: `title` (when left out), `touch` or `key`. |
 
+The answer lists the first 60 changes of each field. When there were more, the field also has
+`changes_left_out`, the number of changes that came after those 60. `min` and `max` are the
+lowest and the highest of all readings, listed or not. To see every change, watch for a
+shorter time.
+
 ```json
 {"ids": ["speed", "alt"], "duration_ms": 2500, "interval_ms": 250}
 ```
@@ -809,6 +870,10 @@ frames arrive, so nothing is lost between two calls.
 |---|---|---|
 | `since` | whole number | Only entries with an id above this one. Left out, from the oldest entry kept. |
 | `limit` | whole number | The most entries, from 1 to 500. Left out, 50. |
+
+The server keeps the newest 500 entries. Their ids start at 1 again with each
+`telemetry_connect`, so leave `since` out after one. If `since` is higher than every id of
+this connection, the answer starts with the oldest entry kept, and `next` says so.
 
 ```json
 {"limit": 5}
@@ -890,6 +955,9 @@ the catalog fields it changes. Needs `telemetry_connect` first.
 | `query` | text | Only actions whose name or category holds this text, such as "landing". |
 | `limit` | whole number | The most actions, from 1 to 2000. Left out, 100. |
 
+`categories` counts every action that matches, also the ones that `limit` leaves out. Ask with
+a category as the `query` to see its actions.
+
 ```json
 {"query": "landing"}
 ```
@@ -898,15 +966,26 @@ the catalog fields it changes. Needs `telemetry_connect` first.
 {
   "from": "mock",
   "source": "the list the SDK's task fetched when the session opened",
-  "total": 31,
-  "matching": 1,
-  "shown": 1,
+  "total": 194,
+  "matching": 3,
+  "shown": 3,
+  "categories": {"spaceship_movement": 3},
   "actions": [
     {
       "action_name": "v_toggle_landing_system",
-      "category": "mock",
+      "category": "spaceship_movement",
       "holdable": false,
       "changes_catalog_fields": ["gear"]
+    },
+    {
+      "action_name": "v_deploy_landing_system",
+      "category": "spaceship_movement",
+      "holdable": false
+    },
+    {
+      "action_name": "v_retract_landing_system",
+      "category": "spaceship_movement",
+      "holdable": false
     }
   ],
   "note": "The list is the game's allowlist: only these can be triggered, and it changes between game patches, so read it at run time and never hard-code it."
@@ -962,6 +1041,12 @@ reads and writes nothing:
 - A path on a network drive (Windows), or on a file system mounted from the network, such
   as NFS or SMB (macOS, Linux). The system is asked which kind of drive or file system
   holds the folder, and no file there is opened.
+- On Windows, a path through a link, a name that stands for another folder, when the link
+  leads to one of these. The link is asked where it leads and is not followed. This was
+  tested with made-up links, not on a Windows computer.
+
+A capture is read only when it is at most 256 MiB and holds at most 200,000 frames, which
+is nearly three hours at the game's own pace.
 
 To use a capture from another computer, copy it to this one first. A path of the first
 kind, given to `telemetry_capture_inspect`:
@@ -983,9 +1068,11 @@ The two tools that write a capture refuse three more things, and then write noth
   holds a colon. A capture is written only as a `.bin` file, never as a file of another
   kind, such as a script or a settings file, that another program might read.
 - A path inside the game's folder, which is any folder that holds `Bin64` or `Data.p4k`.
-  Keep captures in your app's own folder.
+  A path that leads there through a link, a name that stands for another folder, is refused
+  too. Keep captures in your app's own folder.
 - A file that is already there. With `overwrite` set to true, a file is replaced only when
-  it is empty or an earlier capture; any other file is still refused.
+  it is empty or an earlier capture; any other file is still refused. An earlier capture is
+  told by its content: it reads as frames, and at least one of them has something in it.
 
 No write follows a link. A new capture is made only where nothing is, not even a link.
 With `overwrite`, the capture is written into a new file beside the old one, which then
@@ -1033,7 +1120,8 @@ A file of your own that is no capture, with `overwrite` set to true:
 ### `telemetry_capture_record`
 
 Records the open connection into a capture file. It stops after the number of frames or
-the time you give, whichever comes first. Needs `telemetry_connect` first.
+the time you give, whichever comes first, also when the game hangs and sends nothing.
+Needs `telemetry_connect` first.
 
 | Argument | Type | What it does |
 |---|---|---|
@@ -1059,6 +1147,10 @@ the time you give, whichever comes first. Needs `telemetry_connect` first.
   "next": "Look into it with telemetry_capture_inspect. Replay it with telemetry_mock_start and capture_path. The format keeps no timing: a replay sends the frames at the fake game's interval."
 }
 ```
+
+You can also give the fake game its frames, with `capture_path` or `frames_json`. Those may
+come from your own game, so `privacy` then does not call them made up. It says that they
+must stay on this PC if they came from a real game.
 
 ### `telemetry_capture_inspect`
 
@@ -1154,8 +1246,8 @@ safe to keep in a project as a fixture for its tests.
 | Argument | Type | What it does |
 |---|---|---|
 | `path` | text, required | The full path of the file to write, in a folder on this computer. Its name ends in `.bin` and does not start with a dot. |
-| `frames` | whole number | How many frames. For `flight` and `on_foot`: at most the scenario's length; left out, all of it. For `sdk_sample`: from 1 to 5000; left out, 10. |
-| `source` | text | Which frames: `flight` (when left out), `on_foot`, or `sdk_sample`, the SDK's sample frames that carry only a heart rate. |
+| `frames` | whole number | How many frames. For `flight`, `on_foot` and `all_readings`: at most the scenario's length; left out, all of it. For `sdk_sample`: from 1 to 5000; left out, 10. |
+| `source` | text | Which frames: `flight` (when left out), `on_foot`, `all_readings`, or `sdk_sample`, the SDK's sample frames that carry only a heart rate. |
 | `overwrite` | true or false | true: replace an existing file, if it is empty or an earlier capture. Any other file is refused. Left out, an existing file is refused. |
 
 ```json

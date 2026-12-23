@@ -21,7 +21,7 @@ const SILENCE_MS = 25000;
 const TRY_AGAIN_MS = 2000;
 
 const byId = (id) => document.getElementById(id);
-const SCREENS = ['starting', 'pairing', 'notice', 'instruments', 'program-lost'];
+const SCREENS = ['starting', 'pairing', 'notice', 'instruments', 'program-lost', 'too-many'];
 
 function show(screen) {
   for (const id of SCREENS) {
@@ -283,8 +283,10 @@ function stopListening() {
 function listen() {
   stopListening();
   lastHeard = Date.now();
+  let heard = false;
   source = new EventSource('/events');
   source.addEventListener('model', (event) => {
+    heard = true;
     lastHeard = Date.now();
     const message = JSON.parse(event.data);
     clockOffset = message.now - Date.now();
@@ -295,21 +297,30 @@ function listen() {
   });
   source.onerror = () => {
     stopListening();
-    check();
+    if (heard) {
+      check();
+    } else {
+      setTimeout(check, TRY_AGAIN_MS); // refused at once: do not ask again and again
+    }
   };
 }
 
 /** Asks the program whether this device is paired, and goes to the right screen. */
 async function check() {
-  if (checking) {
+  // Nothing to ask when an earlier check has opened the stream already: this page would
+  // then count itself among the pages that are open.
+  if (checking || source !== null) {
     return;
   }
   checking = true;
   let paired = null;
+  let full = false;
   try {
     const response = await fetch('/session', { cache: 'no-store' });
     if (response.ok) {
-      paired = (await response.json()).paired === true;
+      const session = await response.json();
+      paired = session.paired === true;
+      full = session.full === true;
     }
   } catch {
     paired = null;
@@ -317,6 +328,9 @@ async function check() {
   checking = false;
   if (paired === null) {
     show('program-lost');
+    setTimeout(check, TRY_AGAIN_MS);
+  } else if (paired && full) {
+    show('too-many');
     setTimeout(check, TRY_AGAIN_MS);
   } else if (paired) {
     listen();

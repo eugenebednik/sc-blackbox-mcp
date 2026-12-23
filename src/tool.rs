@@ -118,6 +118,8 @@ pub struct ArgSpec {
     pub required: bool,
     /// For text: the only values accepted (matched without regard to case).
     pub choices: Vec<&'static str>,
+    /// Whether the value may be a passphrase ([`ArgSpec::secret`]): no error repeats it.
+    pub secret: bool,
 }
 
 impl ArgSpec {
@@ -128,12 +130,21 @@ impl ArgSpec {
             description: description.into(),
             required: false,
             choices: Vec::new(),
+            secret: false,
         }
     }
 
     /// A text argument.
     pub fn string(name: &'static str, description: impl Into<String>) -> Self {
         Self::new(name, ArgType::String, description)
+    }
+
+    /// A text argument that may hold a passphrase: no error repeats its value.
+    pub fn secret(name: &'static str, description: impl Into<String>) -> Self {
+        Self {
+            secret: true,
+            ..Self::string(name, description)
+        }
     }
 
     /// A whole-number argument.
@@ -254,6 +265,9 @@ pub struct ToolDef {
     pub args: Vec<ArgSpec>,
     /// True when the tool changes nothing (a hint for clients, never a guarantee they rely on).
     pub read_only: bool,
+    /// True when the tool can undo or replace something that the person may want to keep, or
+    /// act in a real game. A hint too: some clients ask the person before each such call.
+    pub destructive: bool,
     /// The handler.
     pub handler: Handler,
 }
@@ -276,6 +290,7 @@ impl ToolDef {
             description: description.into(),
             args: Vec::new(),
             read_only: false,
+            destructive: true,
             handler: Arc::new(move |args| Box::pin(handler(args))),
         }
     }
@@ -295,6 +310,14 @@ impl ToolDef {
     /// Marks the tool as one that changes nothing.
     pub fn read_only(mut self) -> Self {
         self.read_only = true;
+        self.destructive = false;
+        self
+    }
+
+    /// Marks the tool as one that changes only what this server holds itself: its fake game
+    /// or its connection. Never for a tool that writes a file or triggers an action.
+    pub fn not_destructive(mut self) -> Self {
+        self.destructive = false;
         self
     }
 
@@ -320,7 +343,11 @@ impl ToolDef {
         };
         if let Some(unknown) = values.keys().find(|key| !known.contains(&key.as_str())) {
             return Err(ToolError::new(
-                format!("`{}` has no argument named `{unknown}`.", self.name),
+                format!(
+                    "`{}` has no argument named `{}`.",
+                    self.name,
+                    clip(unknown, 64)
+                ),
                 format!("{listed} Call it again with those names only."),
             ));
         }
@@ -422,11 +449,19 @@ impl Args {
     }
 
     fn bad(&self, name: &str, expected: &str, got: &Value) -> ToolError {
+        let secret = self
+            .specs
+            .iter()
+            .any(|spec| spec.name == name && spec.secret);
+        let got = if secret {
+            kind(got).to_owned()
+        } else {
+            short(got)
+        };
         ToolError::new(
             format!(
                 "The argument `{name}` of `{}` must be {expected}, but it was {}.",
-                self.tool,
-                short(got)
+                self.tool, got
             ),
             format!("Call `{}` again with `{name}` as {expected}.", self.tool),
         )
@@ -663,6 +698,18 @@ fn whole(value: &Value) -> Option<u64> {
     }
 }
 
+/// What a value is, without the value.
+fn kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "nothing",
+        Value::Bool(_) => "true or false",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a text",
+        Value::Array(_) => "a list",
+        Value::Object(_) => "an object",
+    }
+}
+
 fn short(value: &Value) -> String {
     clip(&value.to_string(), 60)
 }
@@ -787,6 +834,32 @@ mod tests {
         let error = args(json!({"name": "a", "count": "many"})).expect_err("not a number");
         assert!(error.error.contains("whole number"), "{error:?}");
         assert!(error.error.contains("count"), "{error:?}");
+    }
+
+    #[test]
+    fn the_value_of_a_secret_argument_is_never_repeated() {
+        let tool = ToolDef::new("demo_tool", "Demo", "A demo.", |_args| async {
+            Ok(Reply::Json(json!({})))
+        })
+        .arg(ArgSpec::secret("passphrase", "A made-up one."));
+        for (given, kind) in [
+            (json!(["made-up"]), "a list"),
+            (json!({"made-up": 1}), "an object"),
+        ] {
+            let error = tool
+                .check(json!({"passphrase": given}).as_object().cloned())
+                .expect_err("the wrong type");
+            assert_eq!(
+                error.error,
+                format!(
+                    "The argument `passphrase` of `demo_tool` must be text, but it was {kind}."
+                )
+            );
+            assert_eq!(
+                error.next,
+                "Call `demo_tool` again with `passphrase` as text."
+            );
+        }
     }
 
     #[test]

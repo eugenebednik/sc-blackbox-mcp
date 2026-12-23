@@ -19,7 +19,7 @@ answers with the address:
 ```
 "address": "127.0.0.1:63750",
 "frames_from": "the made-up scenario \"flight\", played 20 times in a row",
-"settings": { "frames": 1200, "interval_ms": 50, ... "actions_listed": 31 }
+"settings": { "frames": 1200, "interval_ms": 50, ... "actions_listed": 194 }
 ```
 
 **From the person or a test script, as a command:**
@@ -35,8 +35,9 @@ Fake game listening at 127.0.0.1:63702
   Point your client at that address. Press Ctrl-C to stop.
 ```
 
-The command has three options: `--passphrase TEXT`, `--capture FILE` to replay a capture
-file, and `--interval-ms N`. It makes no failures. When it stops, it says what it counted:
+The command has four options: `--passphrase TEXT`, `--frames SCENARIO` with `flight`,
+`on_foot` or `all_readings`, `--capture FILE` to replay a capture file, and
+`--interval-ms N`. It makes no failures. When it stops, it says what it counted:
 
 ```
 Stopped. Streams opened: 1, frames sent: 60, actions triggered: 0, calls refused for the passphrase: 1.
@@ -44,6 +45,32 @@ Stopped. Streams opened: 1, frames sent: 60, actions triggered: 0, calls refused
 
 The port is a free one, different each time. So the app under test needs a way to be told
 the address, such as `--mock HOST:PORT`.
+
+## When your app cannot reach the fake game
+
+`telemetry_mock_status` says that the fake game runs, and `telemetry_connect` works, but the
+app or the tests that you start get no connection, or may not open a port. Then your agent
+probably runs your commands in a sandbox: a closed-off space, often without network. The
+address `127.0.0.1`, this computer itself, counts as network there. The server runs outside
+the sandbox, so its tools work.
+
+The error can tell the two cases apart. This is what a program in Node got on a Mac, first in
+a sandbox without network, then outside it with nothing at the address:
+
+```
+connect EPERM 127.0.0.1:57164 - Local (0.0.0.0:0)
+connect ECONNREFUSED 127.0.0.1:57164
+```
+
+`EPERM`, "operation not permitted", points to a sandbox. `ECONNREFUSED` points to a wrong
+address, or to a fake game that has stopped.
+
+When it is the sandbox, do not change the app: it is not at fault. Ask the person to allow this command to run
+outside the sandbox, or with network access. If they do not want that, give them the command
+that runs the tests, to type in a terminal of their own, and ask what it prints.
+
+The sandbox above was made with macOS's own `sandbox-exec`. The sandboxes of agents were not
+tried.
 
 ## What it sends
 
@@ -53,10 +80,24 @@ Set `frames` in `telemetry_mock_start`:
 |---|---|
 | `"flight"` (default) | A ship takes off, leaves the atmosphere (altitude becomes absent), spools its quantum drive and travels. A tracked contract appears and changes. 60 frames, played `loops` times in a row: 20 by default, which is one minute at 50 ms. |
 | `"on_foot"` | On foot with no vehicle. Vitals fall, then the events downed, dead and respawn arrive. 40 frames. |
+| `"all_readings"` | A test card. Every reading of the SDK has data, every number moves, every switch is on and off, and every state takes each of its values. 200 frames. |
 | `"sdk_sample"` | The SDK's own sample frames, which carry only a heart rate. |
 | `"capture"` | A capture file: set `capture_path`. |
 | `"json"` | Frames of your own: set `frames_json` to a JSON array in the shape `telemetry_frame` returns. |
 | `"none"` | No frames: every stream ends at once. |
+
+Use `"all_readings"` to see every part of a screen filled, and to check that your app has a
+word for every state. It is no real situation: a turret, the pilot's seat and a loading
+screen come within ten seconds, and nothing is ever absent. So test with the flight and on
+foot as well: they show what your app does when a reading is missing.
+
+The fake game lists 194 actions: every one that CIG publishes, with its category and whether
+it can be held. 193 are on the list of CIG's Stream Deck plugin
+(<https://github.com/cig-oss/sc-stardeck-plugin>, release v1.0.1, file `actions.toml`), which
+CIG calls "A snapshot of the game's triggerable-action list". The one more,
+`v_master_mode_set_stealth`, only the SDK names: its category here is `mock`. A running game
+may list others, so read the list at run time. To test with other actions, give them in
+`actions`.
 
 Every stream starts the frames from the beginning. `interval_ms` sets the time between two
 frames; the default is 50, the game's own default.
@@ -99,9 +140,10 @@ it comes back by itself" shows how it is used.
 
 What `telemetry_mock_reconfigure` changes when:
 
-- `frames`, `interval_ms` and `after_frames` apply to the next stream. An open stream keeps
-  what it started with. To see them on this server's connection, call
-  `telemetry_disconnect`, then `telemetry_connect`.
+- `frames`, `interval_ms`, `after_frames` and `corrupt_frames` apply to the next stream. An
+  open stream keeps what it started with. To see them on this server's connection, call
+  `telemetry_disconnect`, then `telemetry_connect`. To see how your own client takes them,
+  let it open a new stream: start it again, for example.
 - The passphrase, the list of actions and the action statuses apply from the next call.
 - A status set for one action with `trigger_status_for` stays until you name that action
   again.
@@ -133,7 +175,7 @@ A replay sends its frames at the fake game's interval.
 
 | Tool | What it does |
 |---|---|
-| `telemetry_capture_write_sample` | Writes made-up frames: the flight, on foot, or the SDK's samples. Safe to keep in a repository as a test fixture. |
+| `telemetry_capture_write_sample` | Writes made-up frames: the flight, on foot, every reading, or the SDK's samples. Safe to keep in a repository as a test fixture. |
 | `telemetry_capture_record` | Records the open connection to a file: up to 20,000 frames or 30 seconds. |
 | `telemetry_capture_inspect` | Says what a file holds: frames, parts, the range of `sequence`, events, contract revisions. Also says where a damaged file breaks. |
 | `telemetry_capture_frame` | Shows one frame of a file as JSON. |
@@ -187,7 +229,7 @@ In a Rust project, the tests can use the SDK's mock directly. `telemetry_mock_st
 the builder calls that make the same fake game:
 
 ```
-MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<31 actions>)).start().await
+MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<194 actions>)).start().await
 ```
 
 ## What the fake game cannot tell you

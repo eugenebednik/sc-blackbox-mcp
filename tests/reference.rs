@@ -9,7 +9,10 @@ mod common;
 use common::Harness;
 use prost::Message as _;
 use prost_reflect::{DynamicMessage, Kind, MessageDescriptor, Value as ProtoValue};
-use sc_blackbox_mcp::telemetry::frames;
+use sc_blackbox_mcp::{
+    reference::{Lookup, ReferenceIndex},
+    telemetry::frames,
+};
 use sc_telemetry_proto::v1::{
     game_event::GameEventType, TelemetryStreamResponse, TriggerGameActionStatus,
     VehicleComponentDeploymentState,
@@ -142,6 +145,18 @@ async fn search_finds_by_comment_and_describe_gives_the_exact_definition() {
         .unwrap()
         .contains("these closest names"));
     assert_eq!(near.as_object().unwrap().len(), 2, "{near}");
+
+    // The same for a part of an action's name.
+    let near = client
+        .err("sdk_describe", json!({"name": "v_ifcs_reset_gmeter"}))
+        .await;
+    assert!(
+        near["error"]
+            .as_str()
+            .unwrap()
+            .contains("v_ifcs_reset_gmeter_max"),
+        "{near}"
+    );
 
     // A name from the SDK's crates is not in the schemas: the answer says where it is.
     let crate_name = client
@@ -451,6 +466,169 @@ async fn a_topic_that_names_no_single_section_says_which_ones_it_may_be() {
     harness.shut_down().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_heading_of_the_table_of_contents_can_be_asked_for() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let contents = client.ok("sdk_docs", json!({})).await;
+    let mut asked = 0;
+    for document in contents["contents"][0]["documents"]
+        .as_array()
+        .expect("documents")
+    {
+        let id = document["id"].as_str().expect("an id");
+        for heading in document["headings"].as_array().into_iter().flatten() {
+            let heading = heading.as_str().expect("a heading").trim();
+            let topic = format!("{id}#{heading}");
+            let answer = client.call("sdk_docs", json!({"topic": topic})).await;
+            // Two sections of one document may share a name: then the answer lists them.
+            assert!(
+                !answer.is_error || answer.text.contains(" sections: "),
+                "{topic}: {}",
+                answer.text
+            );
+            asked += 1;
+        }
+    }
+    assert!(asked > 20, "only {asked} headings were asked for");
+
+    // The word is written both ways in CIG's documents, and either way finds it.
+    for topic in ["readme#license", "readme#licence", "readme#License"] {
+        let section = client.text("sdk_docs", json!({"topic": topic})).await;
+        assert!(section.contains("| section \"License\" |"), "{section}");
+    }
+    // A text that no heading has is found in the text of the sections.
+    let mentioned = client
+        .err("sdk_docs", json!({"topic": "asset license"}))
+        .await;
+    assert!(
+        mentioned["error"]
+            .as_str()
+            .unwrap()
+            .contains("these sections mention it: "),
+        "{mentioned}"
+    );
+    harness.shut_down().await;
+}
+
+/// The telemetry API's schemas, indexed as the server indexes them.
+fn index() -> ReferenceIndex {
+    ReferenceIndex::new("telemetry", sc_blackbox_mcp::telemetry::DESCRIPTOR_SET)
+        .expect("the descriptor set is read")
+}
+
+#[test]
+fn a_full_name_is_found_by_the_search() {
+    let index = index();
+    for item in index.items() {
+        // Both the name that `sdk_describe` gives as `full_name`, and the one with the
+        // enum in it, as a value is written in some languages.
+        for full_name in [&item.protobuf_name, &item.full_name] {
+            assert!(
+                index
+                    .search(full_name)
+                    .iter()
+                    .any(|found| found.full_name == item.full_name),
+                "{full_name}"
+            );
+        }
+    }
+
+    // The way a call is written in gRPC, with and without the slash in front.
+    for path in [
+        "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream",
+        "sc.game.telemetry.v1.GameTelemetryService/TelemetryStream",
+    ] {
+        let found = index.search(path);
+        assert_eq!(found.len(), 1, "{path}");
+        assert_eq!(found[0].name, "GameTelemetryService.TelemetryStream");
+    }
+
+    // A slash in any other word stays a slash: a comment has this unit.
+    assert!(!index.search("kg/m\u{b3}").is_empty());
+    // The package is not part of what is searched: its words do not match every item.
+    assert!(index.search("game").len() < index.items().len());
+    // A name with a typing mistake gets suggestions, with the package as without it.
+    let Lookup::Missing(close) = index.lookup("sc.game.telemetry.v1.VehicleStat") else {
+        panic!("nothing has that name");
+    };
+    assert!(!close.is_empty());
+}
+
+#[test]
+fn an_enum_value_is_found_by_the_full_name_that_protobuf_gives_it() {
+    let index = index();
+    let mut seen = 0;
+    for enumeration in index.pool().all_enums() {
+        for value in enumeration.values() {
+            // `package.VALUE`, beside the enum, and the older `package.Enum.VALUE`.
+            let inside = format!("{}.{}", enumeration.full_name(), value.name());
+            for name in [value.full_name(), &inside] {
+                let Lookup::Found(item) = index.lookup(name) else {
+                    panic!("{name} is not found");
+                };
+                let described = index.describe(item);
+                assert_eq!(described["kind"], "enum_value", "{name}");
+                assert_eq!(described["full_name"], value.full_name(), "{name}");
+                assert_eq!(described["number"], value.number(), "{name}");
+                assert!(
+                    enumeration
+                        .full_name()
+                        .ends_with(described["enum"].as_str().expect("its enum")),
+                    "{name}: {described}"
+                );
+            }
+            seen += 1;
+        }
+    }
+    assert!(seen > 0);
+
+    // The value of an enum inside a message, without the package.
+    assert!(matches!(
+        index.lookup("VehicleDoorState.DOOR_OPEN_STATE_OPENED"),
+        Lookup::Found(item) if item.name == "VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED"
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_tool_repeats_a_passphrase_of_the_wrong_type() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    // Every argument that takes a passphrase, whichever tool has it.
+    let mut asked = Vec::new();
+    for tool in client.tools().await {
+        let name = tool["name"].as_str().expect("a name");
+        let argument = match name {
+            "telemetry_passphrase_check" => "text",
+            _ if tool["inputSchema"]["properties"]["passphrase"].is_object() => "passphrase",
+            _ => continue,
+        };
+        for given in [
+            json!(["made-up-secret"]),
+            json!({"made-up-secret": "made-up-secret"}),
+        ] {
+            let answer = client.call(name, json!({argument: given})).await;
+            assert!(answer.is_error, "{name}: {}", answer.text);
+            assert!(answer.text.contains(argument), "{name}: {}", answer.text);
+            assert!(!answer.text.contains("made-up"), "{name}: {}", answer.text);
+        }
+        asked.push(name.to_owned());
+    }
+    asked.sort_unstable();
+    assert_eq!(
+        asked,
+        [
+            "telemetry_connect",
+            "telemetry_mock_reconfigure",
+            "telemetry_mock_start",
+            "telemetry_passphrase_check",
+        ]
+    );
+    harness.shut_down().await;
+}
+
 /// Fills every field of a message with a value that is not its default.
 fn filled(descriptor: &MessageDescriptor, depth: usize) -> DynamicMessage {
     let mut message = DynamicMessage::new(descriptor.clone());
@@ -635,4 +813,66 @@ async fn every_copied_sdk_file_is_a_document_the_tools_serve_whole() {
         );
     }
     harness.shut_down().await;
+}
+
+#[tokio::test]
+async fn the_games_actions_are_found_and_described_beside_the_schemas() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let found = client
+        .ok("sdk_reference_search", json!({"query": "v_power_toggle"}))
+        .await;
+    assert_eq!(found["results"][0]["kind"], "action", "{found}");
+    assert_eq!(found["results"][0]["name"], "v_power_toggle");
+
+    // A category finds its actions, and "can be held" the ones with a hold.
+    let salvage = client
+        .ok(
+            "sdk_reference_search",
+            json!({"query": "spaceship_salvage", "limit": 100}),
+        )
+        .await;
+    assert_eq!(salvage["total"], 16, "{salvage}");
+
+    let ping = client
+        .ok("sdk_describe", json!({"name": "v_invoke_ping"}))
+        .await;
+    assert_eq!(ping["kind"], "action");
+    assert_eq!(ping["category"], "spaceship_radar");
+    assert_eq!(ping["holdable"], true);
+    assert!(ping["source"].as_str().unwrap().contains("snapshot"));
+    let gear = client
+        .ok("sdk_describe", json!({"name": "v_toggle_landing_system"}))
+        .await;
+    assert_eq!(gear["changes_catalog_fields"], json!(["gear"]));
+
+    // The SDK names this one, and CIG's list does not have it: the answer says so.
+    let stealth = client
+        .ok("sdk_describe", json!({"name": "v_master_mode_set_stealth"}))
+        .await;
+    assert!(stealth["category"].is_null(), "{stealth}");
+    assert!(stealth["source"]
+        .as_str()
+        .unwrap()
+        .contains("may not take it"));
+
+    // The names of the schemas stay first.
+    let quantum = client
+        .ok(
+            "sdk_reference_search",
+            json!({"query": "quantum", "limit": 100}),
+        )
+        .await;
+    let kinds: Vec<&str> = quantum["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["kind"].as_str())
+        .collect();
+    let first_action = kinds.iter().position(|kind| *kind == "action");
+    assert!(first_action.is_some_and(|at| at > 0), "{kinds:?}");
+    assert!(kinds[first_action.unwrap()..]
+        .iter()
+        .all(|kind| *kind == "action"));
 }

@@ -67,14 +67,14 @@ the game's profile is.
 | Tools | `src/tool.rs` | What a tool is: a name, a description, the schema of its arguments and a handler. It checks the arguments before the handler sees them. |
 | APIs | `src/api.rs` | One module for each API of CIG's SDK, and the registry that holds them. Telemetry is the only API today. A new one is one more module. |
 | The `sdk_` tools | `src/generic.rs`, `src/reference.rs`, `src/docs.rs` | `sdk_overview`, `sdk_reference_search`, `sdk_describe`, `sdk_docs` and `sdk_guide`. They answer from the schemas, CIG's documents and the guides that the build put into the program. |
-| Telemetry | `src/telemetry/` | The telemetry API: the fake game (`mock.rs`, `scenario.rs`), the connection (`connection.rs`), reading frames, fields and events (`read.rs`, `frames.rs`), actions (`actions.rs`), capture files (`capture.rs`), the client's numbers (`constants.rs`), and what each status means (`status.rs`). |
+| Telemetry | `src/telemetry/` | The telemetry API: the fake game (`mock.rs`, `scenario.rs`), the actions that CIG publishes (`published.rs`), the connection (`connection.rs`), reading frames, fields and events (`read.rs`, `frames.rs`), actions (`actions.rs`), capture files (`capture.rs`), the client's numbers (`constants.rs`), and what each status means (`status.rs`). |
 | Frames as JSON | `src/dynjson.rs` | Turns a message of the schema into JSON with the schema's own names, so that nothing is mapped by hand. |
 | Switches | `src/env.rs` | `--live`, `--live-actions` and `--game-address`, fixed for the life of the process, and the rule for which address may get the passphrase. |
 | Passphrase | `src/secrets.rs`, `src/game_profile.rs`, `src/settings.rs` | Where the passphrase comes from: the environment variable, the game's own profile or the key store. The settings file keeps the person's choice, never the passphrase. |
 | Redactor | `src/redact.rs` | Removes every passphrase the process knows from every answer and every log line. |
 | Confirmation window | `src/confirm.rs` | The window on the person's screen that asks about one action. |
 | Skill | `src/skill.rs` | The skill for agents, put into the program by the build, and the code that writes it into a folder. |
-| Files | `src/files.rs` | How a file that a caller names is made or replaced without following a link: a new file only where nothing is, a replacement as a new file renamed over the old one. And how a path on another computer is told: two slashes or backslashes in front, a network drive, a file system mounted from the network. |
+| Files | `src/files.rs` | How a file that a caller names is made or replaced without following a link: a new file only where nothing is, a replacement as a new file renamed over the old one. And how a path on another computer is told: two slashes or backslashes in front, a network drive, a file system mounted from the network, or on Windows a link that leads to another computer. |
 | Version check | `src/version.rs` | Once a day at most, at the start of the server and in a thread of its own, asks the project's site for the newest version and keeps the answer in `version-check.json`. When a newer one is out, the next tool answer carries one more line for the agent, once in a session. Off with `SC_BLACKBOX_VERSION_CHECK=off` or `setup --version-check off`. |
 | Update | `src/update.rs` | `sc-blackbox-mcp update`: the newest release's archive for this system, checked against its `SHA256SUMS`, unpacked, tried, and put in the program's place (on Windows by renaming the running program first); then the skill. |
 | Web | `src/web.rs` | The one way to a web address: the system's curl at its fixed place, https only. Tests put a stand-in in its place. |
@@ -188,7 +188,7 @@ fake game can replay one. A capture is written
 only at the full path the agent names. It is never written inside the game's folder, it
 replaces no file unless the agent asks for that, and then only an earlier capture or an
 empty file. One recording holds at most 20,000 frames or 30 seconds, and a file is read only
-up to 256 MiB.
+up to 256 MiB and 200,000 frames.
 
 ## What the build puts into the program
 
@@ -201,7 +201,8 @@ up to 256 MiB.
 3. It puts every file of the skill under `skills/sc-blackbox/` into the program, for the
    command `skill`.
 
-CIG's documents in `sdk/` are put in unchanged, for `sdk_docs`. So one program file holds
+CIG's documents in `sdk/` are put in unchanged, for `sdk_docs`, and so is CIG's list of the
+game's actions, for the fake game and the reference tools. So one program file holds
 everything the server says, and it fits the program's version.
 
 ## The site

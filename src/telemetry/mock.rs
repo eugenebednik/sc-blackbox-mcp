@@ -23,7 +23,6 @@ use std::{
 };
 
 use futures_util::FutureExt;
-use sc_field_catalog::{Access, FIELDS};
 use sc_telemetry_mock::{
     sample_frames, AfterFrames, Behaviour, Counters, ListActions, MockServer, MockServerBuilder,
 };
@@ -32,8 +31,10 @@ use serde_json::{json, Map, Value};
 use tonic::Code;
 
 use super::{
-    capture::{check_capture_path, read_capture},
-    frames, scenario,
+    capture::{check_capture_path, read_capture, REPLAY_PRIVACY},
+    frames,
+    published::published_actions,
+    scenario,
     status::{
         code_name, parse_code, parse_trigger_status, trigger_status_name, CODE_NAMES,
         TRIGGER_STATUSES,
@@ -46,6 +47,12 @@ use crate::tool::{clip, ArgSpec, Args, Reply, ToolDef, ToolError, ToolResult};
 /// (The SDK's mock defaults to 20 ms.)
 pub const DEFAULT_INTERVAL: Duration = Duration::from_millis(50);
 
+/// How many times a scenario plays, how many of the SDK's samples are sent, and how many
+/// calls get the list of actions before it fails, when the caller does not say.
+const DEFAULT_LOOPS: u64 = 20;
+const DEFAULT_SAMPLES: u64 = 10;
+const DEFAULT_OK_CALLS: u64 = 1;
+
 /// The longest a tool waits for the fake game's counters.
 const MAX_WAIT: Duration = Duration::from_secs(10);
 
@@ -53,6 +60,9 @@ const MAX_WAIT: Duration = Duration::from_secs(10);
 pub struct RunningMock {
     server: Mutex<Option<Arc<MockServer>>>,
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
+    /// The actions it lists while the list answers. The SDK's settings hold no actions
+    /// while the list fails or hangs, so they are kept here for when it answers again.
+    actions: Mutex<Vec<TriggerableAction>>,
     /// Where it listens.
     pub address: SocketAddr,
     /// When it started.
@@ -67,6 +77,15 @@ impl RunningMock {
     /// The SDK's server, while it runs.
     pub fn server(&self) -> Option<Arc<MockServer>> {
         lock(&self.server).clone()
+    }
+
+    /// Whether its frames are known to be made up: a scenario, or the SDK's sample. Those of
+    /// a capture file or of `frames_json` may come from a real game.
+    pub fn frames_are_made_up(&self) -> bool {
+        let from = lock(&self.frames_from);
+        ["the made-up scenario ", "the SDK's sample_frames(", "none"]
+            .iter()
+            .any(|made_up| from.starts_with(made_up))
     }
 
     /// The fake game's settings now.
@@ -165,36 +184,54 @@ pub struct MockSettings {
     pub passphrase: Option<Option<String>>,
 }
 
-/// The actions the fake game lists when none are given: every action the SDK's field
-/// catalog binds to a field, and one holdable action the schema names as an example.
-pub fn default_actions() -> Vec<TriggerableAction> {
-    let mut names: Vec<&str> = Vec::new();
-    for def in FIELDS {
-        match def.access {
-            Access::ReadOnly => {}
-            Access::Toggle { action, .. } => names.push(action),
-            Access::Cycle { forward, back } => {
-                names.push(forward);
-                names.push(back);
+impl MockSettings {
+    /// Whether the call asked for no change. Every field is named here, so that a new
+    /// setting cannot be forgotten.
+    fn is_empty(&self) -> bool {
+        matches!(
+            self,
+            Self {
+                frames: None,
+                interval: None,
+                after_frames: None,
+                plain_abort: _,
+                corrupt_frames: None,
+                actions: None,
+                list_mode: None,
+                // These belong to list_mode.
+                list_ok_calls: _,
+                list_code: _,
+                list_message: _,
+                trigger_status: None,
+                trigger_status_for: None,
+                trigger_error: None,
+                passphrase: None,
             }
-        }
+        )
     }
-    names.sort_unstable();
-    names.dedup();
-    let mut actions: Vec<TriggerableAction> = names
-        .into_iter()
-        .map(|name| TriggerableAction {
-            action_name: name.to_owned(),
-            category: "mock".to_owned(),
-            holdable: false,
-        })
-        .collect();
-    actions.push(TriggerableAction {
-        action_name: "v_invoke_ping".to_owned(),
-        category: "mock".to_owned(),
-        holdable: true,
+}
+
+/// Actions that the SDK names and that are not on the list CIG publishes. The one here is in
+/// a comment of the schema files. `scripts/ci/sdk-watch.mjs` lists the actions a newer
+/// release of the SDK adds.
+pub(super) const NAMED_ACTIONS: &[&str] = &["v_master_mode_set_stealth"];
+
+/// The actions the fake game lists when none are given: every action that CIG publishes
+/// ([`published_actions`]), with its category and whether it can be held, and
+/// [`NAMED_ACTIONS`]. A running game may list others: its answer to `ListTriggerableActions`
+/// is what counts.
+pub fn default_actions() -> Vec<TriggerableAction> {
+    let published = published_actions().iter().map(|action| TriggerableAction {
+        action_name: action.name.to_owned(),
+        category: action.category.to_owned(),
+        holdable: action.holdable,
     });
-    actions
+    let named = NAMED_ACTIONS.iter().map(|name| TriggerableAction {
+        action_name: (*name).to_owned(),
+        category: "mock".to_owned(),
+        holdable: false,
+    });
+    published.chain(named).collect()
 }
 
 fn code_choices() -> Vec<&'static str> {
@@ -211,130 +248,126 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
     frame_choices.extend(["sdk_sample", "capture", "json", "none"]);
     let scenarios: Vec<String> = scenario::SCENARIOS
         .iter()
-        .map(|listed| format!("\"{}\": {}", listed.name, listed.summary))
+        .map(|listed| format!("\"{}\": {}", listed.name, listed.in_short))
         .collect();
     let codes = code_choices();
+    // OK is no error: a stream that ends with it is "end_stream", and a list "ok".
+    let errors: Vec<&str> = codes.iter().copied().filter(|name| *name != "OK").collect();
     let statuses = status_choices();
+    // Every text is short on purpose: Codex drops all of a tool's descriptions when its
+    // schema is over 5,000 bytes. The guide "testing" and docs/tools.md say more.
     vec![
         ArgSpec::string(
             "frames",
             format!(
-                "Which frames each stream sends. {} \"sdk_sample\": the SDK's own sample frames, \
-                 which carry only a heart rate (set sample_count). \"capture\": replay a capture \
-                 file (set capture_path). \"json\": your own frames (set frames_json). \"none\": \
-                 no frames, so every stream ends at once.{}",
+                "What each stream sends. {} \"sdk_sample\": the SDK's samples, a heart rate only. \
+                 \"capture\": the file capture_path. \"json\": frames_json. \"none\": every stream \
+                 ends at once.{}",
                 scenarios.join(" "),
-                if start { " Default \"flight\"." } else { " Applies to the next stream." }
+                if start { " Default \"flight\"." } else { " For the next stream." }
             ),
         )
         .choices(&frame_choices),
         ArgSpec::integer(
             "loops",
-            "With a scenario: how many times it plays in a row before the stream reaches its \
-             last frame, from 1 to 200. Sequence numbers and the game clock keep rising. \
-             Default 20, which is one minute of the flight at 50 ms.",
+            "How many times a scenario plays in a row, 1 to 200. Default 20: one minute of the flight.",
         ),
         ArgSpec::integer(
             "sample_count",
-            "With frames \"sdk_sample\": how many sample frames, from 1 to 5000. Default 10.",
+            "With \"sdk_sample\": how many frames, 1 to 5000. Default 10.",
         ),
         ArgSpec::string(
             "capture_path",
-            "With frames \"capture\": the absolute path of a capture file to replay, in a folder on this computer.",
+            "With \"capture\": the absolute path of a capture file on this computer.",
         ),
         ArgSpec::string(
             "frames_json",
-            "With frames \"json\": a JSON array of frames, as text, each in the shape \
-             telemetry_frame returns (schema field names; leave a part out or set it to null \
-             for absent). At most 2000 frames.",
+            "With \"json\": a JSON array of at most 2000 frames, as text, each in the shape \
+             telemetry_frame returns. Leave a part out, or null, for absent.",
         ),
         ArgSpec::integer(
             "interval_ms",
             if start {
-                "Milliseconds between two frames, from 1 to 60000. Default 50, the real game's default."
+                "Milliseconds between two frames, 1 to 60000. Default 50, as the game."
             } else {
-                "Milliseconds between two frames, from 1 to 60000. Applies to the next stream."
+                "Milliseconds between two frames, 1 to 60000. For the next stream."
             },
         ),
         ArgSpec::string(
             "after_frames",
-            "What a stream does after its last frame. \"freeze\": send the last frame again at \
-             every interval (default). \"end_stream\": end with status OK. \"abort\": end with an \
-             error (UNAVAILABLE unless abort_code is set). \"hang\": stay open and send nothing. \
-             Applies to the next stream.",
+            "After the last frame. \"freeze\": send it again and again (default). \"end_stream\": \
+             end with OK. \"abort\": end with abort_code. \"hang\": stay open, send nothing. For \
+             the next stream.",
         )
         .choices(&["freeze", "end_stream", "abort", "hang"]),
         ArgSpec::string(
             "abort_code",
-            "With after_frames \"abort\": the gRPC status code that ends the stream. Default UNAVAILABLE.",
+            "With \"abort\": the gRPC status code. Default UNAVAILABLE.",
         )
-        .choices(&codes),
-        ArgSpec::string(
-            "abort_message",
-            "With after_frames \"abort\" and abort_code: the status message.",
-        ),
+        .choices(&errors),
+        ArgSpec::string("abort_message", "With \"abort\": the status message."),
         ArgSpec::integer_list(
             "corrupt_frames",
-            "Zero-based indices of the stream messages to corrupt on the wire, counted on each \
-             stream. The client cannot decode them. An empty list corrupts nothing.",
+            "Which messages of each stream to damage so that no client can decode them, counted \
+             from 0. An empty list: none. For the next stream.",
         ),
-        ArgSpec::string(
+        ArgSpec::secret(
             "passphrase",
             if start {
-                "A made-up passphrase the fake game demands. Leave out for none. Never use the real game's passphrase here."
+                "A made-up passphrase to demand. Leave out for none. Never the real game's."
             } else {
-                "A new made-up passphrase. Open streams that sent another one end with UNAUTHENTICATED before their next frame, as when the player makes a new passphrase in the game. An empty text removes the passphrase. Never use the real game's passphrase here."
+                "A new made-up passphrase: open streams that sent another one end with \
+                 UNAUTHENTICATED. An empty text removes it. Never the real game's."
             },
         ),
         ArgSpec::object_list(
             "actions",
-            "The actions the fake game lists. Default: every action the SDK's field catalog \
-             binds to a field, and the holdable v_invoke_ping.",
+            "The actions to list. Default: every action that CIG publishes; a real game may list others.",
             vec![
                 ArgSpec::string("action_name", "The action's name.").required(),
-                ArgSpec::string("category", "The action's category. Default \"mock\"."),
+                ArgSpec::string("category", "Default \"mock\"."),
                 ArgSpec::boolean("holdable", "Whether hold_ms may be used. Default false."),
             ],
         ),
         ArgSpec::string(
             "list_actions",
-            "How the call that lists the actions answers. \"ok\": the list (default). \"fail\": an \
-             error on every call. \"ok_then_fail\": the list on the first list_actions_ok_calls \
-             calls, then an error, as when the game exits. \"hang\": never answers.",
+            "How the call that lists the actions answers. \"ok\" (default). \"fail\": an error. \
+             \"ok_then_fail\": an error after list_actions_ok_calls calls, as when the game exits. \
+             \"hang\": never.",
         )
         .choices(&["ok", "fail", "ok_then_fail", "hang"]),
         ArgSpec::integer(
             "list_actions_ok_calls",
-            "With list_actions \"ok_then_fail\": how many calls succeed, counted since the fake game started. Default 1.",
+            "With \"ok_then_fail\": how many calls succeed, counted since the fake game started. Default 1.",
         ),
         ArgSpec::string(
             "list_actions_code",
-            "With list_actions \"fail\" or \"ok_then_fail\": the gRPC status code of the error. Default UNAVAILABLE.",
+            "With \"fail\" or \"ok_then_fail\": the gRPC status code. Default UNAVAILABLE.",
         )
-        .choices(&codes),
+        .choices(&errors),
         ArgSpec::string(
             "list_actions_message",
-            "With list_actions \"fail\" or \"ok_then_fail\": the status message.",
+            "With \"fail\" or \"ok_then_fail\": the status message.",
         ),
         ArgSpec::string(
             "trigger_status",
-            "The status every triggered action gets, unless trigger_status_for names it. Default OK.",
+            "The status every triggered action gets. Default OK.",
         )
         .choices(&statuses),
         ArgSpec::object_list(
             "trigger_status_for",
-            "The status of single actions. It overrides trigger_status for those actions. With telemetry_mock_reconfigure, an action set earlier keeps its status until you name it again.",
+            "The status of single actions, in place of trigger_status. It stays until you name \
+             the action again.",
             vec![
                 ArgSpec::string("action_name", "The action's name.").required(),
-                ArgSpec::string("status", "The status this action gets.")
+                ArgSpec::string("status", "Its status.")
                     .choices(&statuses)
                     .required(),
             ],
         ),
         ArgSpec::string(
             "trigger_error_code",
-            "Make every triggered action fail with this gRPC status code, in place of a status. \
-             OK removes the error.",
+            "Make every triggered action fail with this gRPC status code. OK removes the error.",
         )
         .choices(&codes),
         ArgSpec::string(
@@ -344,16 +377,38 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
     ]
 }
 
+/// Refuses an argument that does nothing without a certain value of another one.
+fn needs(name: &str, setting: &str, values: &[&str]) -> ToolError {
+    let quoted: Vec<String> = values.iter().map(|value| format!("\"{value}\"")).collect();
+    let values = match quoted.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => quoted.concat(),
+    };
+    ToolError::new(
+        format!("{name} needs {setting} {values}."),
+        format!("Call again with {setting} set to {values}, or leave {name} out."),
+    )
+}
+
+/// Reads the settings of a call.
+///
+/// An argument that would do nothing is refused and not dropped without a word: the caller
+/// would believe that it holds. Blank text and an argument's default count as "not given"
+/// there, because some clients fill in every argument.
 async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolError> {
     let mut settings = MockSettings::default();
+    let given = |name: &str| -> Result<Option<String>, ToolError> {
+        Ok(args.str(name)?.filter(|text| !text.trim().is_empty()))
+    };
+    // UNAVAILABLE is what every place below puts in when there is no code.
+    let error_code = |name: &str| -> Result<Option<Code>, ToolError> {
+        let code = args.str(name)?.map(|text| code_from(&text)).transpose()?;
+        Ok(code.filter(|code| *code != Code::Unavailable))
+    };
 
     // Frames.
-    let capture_path = args
-        .str("capture_path")?
-        .filter(|path| !path.trim().is_empty());
-    let frames_json = args
-        .str("frames_json")?
-        .filter(|text| !text.trim().is_empty());
+    let capture_path = given("capture_path")?;
+    let frames_json = given("frames_json")?;
     let named = args.str("frames")?;
     let source = match named.as_deref() {
         Some(name) => Some(name.to_owned()),
@@ -362,15 +417,32 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
         None if start => Some(scenario::SCENARIOS[0].name.to_owned()),
         None => None,
     };
-    let loops = args.u64_in("loops", 20, 1, 200)? as usize;
+    let loops = args.u64_in("loops", DEFAULT_LOOPS, 1, 200)?;
+    let samples = args.u64_in("sample_count", DEFAULT_SAMPLES, 1, 5000)?;
+    for (name, is_given, sources) in [
+        ("loops", loops != DEFAULT_LOOPS, scenario::names()),
+        (
+            "sample_count",
+            samples != DEFAULT_SAMPLES,
+            vec!["sdk_sample"],
+        ),
+        ("capture_path", capture_path.is_some(), vec!["capture"]),
+        ("frames_json", frames_json.is_some(), vec!["json"]),
+    ] {
+        let is_used = source
+            .as_deref()
+            .is_some_and(|source| sources.contains(&source));
+        if is_given && !is_used {
+            return Err(needs(name, "frames", &sources));
+        }
+    }
     if let Some(source) = source {
         settings.frames = Some(match source.as_str() {
             "none" => FrameSource::Frames(Vec::new(), "none".to_owned()),
             "sdk_sample" => {
-                let count = args.u64_in("sample_count", 10, 1, 5000)? as usize;
                 FrameSource::Frames(
-                    sample_frames(count),
-                    format!("the SDK's sample_frames({count}): only a heart rate, 60 plus the frame index"),
+                    sample_frames(samples as usize),
+                    format!("the SDK's sample_frames({samples}): only a heart rate, 60 plus the frame index"),
                 )
             }
             "capture" => {
@@ -403,7 +475,7 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
                 FrameSource::Frames(parse_frames_json(&text)?, "frames_json".to_owned())
             }
             name => {
-                match scenario::frames(name, loops) {
+                match scenario::frames(name, loops as usize) {
                     Some(Ok(frames)) => FrameSource::Frames(
                         frames,
                         format!("the made-up scenario \"{name}\", played {loops} times in a row"),
@@ -435,14 +507,9 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
     }
 
     // After the last frame.
-    let abort_code = match args.str("abort_code")? {
-        Some(name) => Some(code_from(&name)?),
-        None => None,
-    };
-    let abort_message = args.str("abort_message")?;
+    let abort_code = error_code("abort_code")?;
+    let abort_message = given("abort_message")?;
     let after_frames = args.str("after_frames")?;
-    // Asked before anything is set: with another after_frames they would be dropped
-    // without a word.
     if after_frames.as_deref() != Some("abort") && (abort_code.is_some() || abort_message.is_some())
     {
         return Err(ToolError::new(
@@ -472,11 +539,10 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
     }
 
     if let Some(text) = args.str("passphrase")? {
-        settings.passphrase = Some(if text.trim().is_empty() {
-            None
-        } else {
-            Some(text)
-        });
+        // Without the blanks around it: the SDK's client cuts them off what it sends, so
+        // with them no client that uses the SDK could connect.
+        let text = text.trim();
+        settings.passphrase = Some((!text.is_empty()).then(|| text.to_owned()));
     }
 
     // Actions.
@@ -498,14 +564,10 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
         Some("hang") => Some(ListMode::Hang),
         _ => None,
     };
-    if args.has("list_actions_ok_calls") {
-        settings.list_ok_calls =
-            Some(args.u64_in("list_actions_ok_calls", 1, 0, 1_000_000)? as usize);
-    }
-    if let Some(name) = args.str("list_actions_code")? {
-        settings.list_code = Some(code_from(&name)?);
-    }
-    settings.list_message = args.str("list_actions_message")?;
+    let ok_calls = args.u64_in("list_actions_ok_calls", DEFAULT_OK_CALLS, 0, 1_000_000)?;
+    settings.list_ok_calls = (ok_calls != DEFAULT_OK_CALLS).then_some(ok_calls as usize);
+    settings.list_code = error_code("list_actions_code")?;
+    settings.list_message = given("list_actions_message")?;
     let list_extras = settings.list_ok_calls.is_some()
         || settings.list_code.is_some()
         || settings.list_message.is_some();
@@ -518,6 +580,13 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
         return Err(ToolError::new(
             "list_actions_ok_calls, list_actions_code and list_actions_message need list_actions \"fail\" or \"ok_then_fail\".",
             "Call again with list_actions set.",
+        ));
+    }
+    if settings.list_ok_calls.is_some() && settings.list_mode != Some(ListMode::OkThenFail) {
+        return Err(needs(
+            "list_actions_ok_calls",
+            "list_actions",
+            &["ok_then_fail"],
         ));
     }
 
@@ -535,10 +604,16 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
         }
         settings.trigger_status_for = Some(statuses);
     }
-    let trigger_message = args.str("trigger_error_message")?;
+    let trigger_message = given("trigger_error_message")?;
     match args.str("trigger_error_code")? {
         Some(name) => {
             let code = code_from(&name)?;
+            if code == Code::Ok && trigger_message.is_some() {
+                return Err(ToolError::new(
+                    "trigger_error_message needs an error, and trigger_error_code \"OK\" removes it.",
+                    "Call again with another trigger_error_code, or leave trigger_error_message out.",
+                ));
+            }
             settings.trigger_error = Some(if code == Code::Ok {
                 None
             } else {
@@ -724,7 +799,7 @@ fn build(settings: MockSettings) -> (MockServerBuilder, String) {
             builder.fail_list_actions(code, message)
         }
         ListMode::OkThenFail if plain && code.is_none() && message.is_none() => {
-            let calls_ok = settings.list_ok_calls.unwrap_or(1);
+            let calls_ok = settings.list_ok_calls.unwrap_or(DEFAULT_OK_CALLS as usize);
             calls.push(format!(
                 ".fail_list_actions_after({calls_ok}, <{count} (action_name, category) pairs>)"
             ));
@@ -737,7 +812,7 @@ fn build(settings: MockSettings) -> (MockServerBuilder, String) {
             )
         }
         ListMode::OkThenFail => {
-            let calls_ok = settings.list_ok_calls.unwrap_or(1);
+            let calls_ok = settings.list_ok_calls.unwrap_or(DEFAULT_OK_CALLS as usize);
             let code = code.unwrap_or(Code::Unavailable);
             let message = message.unwrap_or_else(|| "mock server is no longer the game".to_owned());
             calls.push(format!(
@@ -781,11 +856,12 @@ fn build(settings: MockSettings) -> (MockServerBuilder, String) {
     (builder, calls.concat())
 }
 
-/// Changes the settings of a running fake game.
+/// Changes the settings of a running fake game. `listed` is [`RunningMock::actions`].
 fn apply(
     behaviour: &mut Behaviour,
     settings: MockSettings,
     frames_in: Option<Vec<TelemetryStreamResponse>>,
+    listed: &mut Vec<TriggerableAction>,
 ) {
     if let Some(frames_in) = frames_in {
         behaviour.frames = frames_in;
@@ -803,18 +879,17 @@ fn apply(
         behaviour.passphrase = passphrase;
     }
 
-    let current_actions = match &behaviour.list_actions {
-        ListActions::Ok(actions) | ListActions::OkThenFail { actions, .. } => actions.clone(),
-        ListActions::Fail { .. } | ListActions::Hang => default_actions(),
-    };
-    if settings.actions.is_some() || settings.list_mode.is_some() {
-        let actions = settings.actions.unwrap_or(current_actions);
-        let mode = settings.list_mode.unwrap_or(match behaviour.list_actions {
-            ListActions::Ok(_) => ListMode::Ok,
-            ListActions::Fail { .. } => ListMode::Fail,
-            ListActions::OkThenFail { .. } => ListMode::OkThenFail,
-            ListActions::Hang => ListMode::Hang,
-        });
+    if let Some(new) = settings.actions {
+        // Only the actions change: how the call answers is a setting of its own.
+        if let ListActions::Ok(actions) | ListActions::OkThenFail { actions, .. } =
+            &mut behaviour.list_actions
+        {
+            actions.clone_from(&new);
+        }
+        *listed = new;
+    }
+    if let Some(mode) = settings.list_mode {
+        let actions = listed.clone();
         let code = settings.list_code.unwrap_or(Code::Unavailable);
         behaviour.list_actions = match mode {
             ListMode::Ok => ListActions::Ok(actions),
@@ -825,7 +900,7 @@ fn apply(
                     .unwrap_or_else(|| "mock server refuses to list the actions".to_owned()),
             },
             ListMode::OkThenFail => ListActions::OkThenFail {
-                calls_ok: settings.list_ok_calls.unwrap_or(1),
+                calls_ok: settings.list_ok_calls.unwrap_or(DEFAULT_OK_CALLS as usize),
                 actions,
                 code,
                 message: settings
@@ -1019,6 +1094,7 @@ impl Telemetry {
             }
             None => "none".to_owned(),
         };
+        let actions = settings.actions.clone().unwrap_or_else(default_actions);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .thread_name("sc-blackbox-mock")
@@ -1053,6 +1129,7 @@ impl Telemetry {
             address: server.addr(),
             server: Mutex::new(Some(Arc::new(server))),
             runtime: Mutex::new(Some(runtime)),
+            actions: Mutex::new(actions),
             started: Instant::now(),
             frames_from: Mutex::new(frames_from),
             built_with,
@@ -1106,7 +1183,7 @@ fn panic_text(error: tokio::task::JoinError) -> String {
 
 fn mock_json(running: &RunningMock) -> Value {
     let mut out = Map::new();
-    out.insert("running".into(), json!(true));
+    out.insert("running".into(), json!(running.server().is_some()));
     out.insert("address".into(), json!(running.address.to_string()));
     out.insert(
         "uptime_seconds".into(),
@@ -1128,15 +1205,32 @@ fn mock_json(running: &RunningMock) -> Value {
 
 async fn start(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let settings = parse_settings(&args, true).await?;
+    // What was asked for has readings that it leaves out on purpose: say where they are.
+    let leaves_out = settings
+        .frames
+        .as_ref()
+        .is_some_and(|frames| !matches!(frames, FrameSource::Frames(_, from) if from.contains(scenario::ALL_READINGS)));
     let running = state.start_mock(settings).await?;
     let mut out = mock_json(&running);
     out["sdk_builder"] = json!({
         "rust": running.built_with,
         "note": "The same fake game in a test of your own, with the SDK's sc-telemetry-mock crate. telemetry_mock_reconfigure is MockServer::reconfigure there.",
     });
-    out["next"] = json!(
-        "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up."
-    );
+    let mut next = "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. ".to_owned();
+    if running.frames_are_made_up() {
+        next.push_str("It is a fake: every name and number in its frames is made up.");
+    } else {
+        next.push_str(&format!(
+            "It is a fake that sends the frames you gave it. {REPLAY_PRIVACY}"
+        ));
+    }
+    if leaves_out {
+        next.push_str(&format!(
+            " To see every reading of the SDK with data, use frames \"{}\".",
+            scenario::ALL_READINGS
+        ));
+    }
+    out["next"] = json!(next);
     Ok(Reply::Json(out))
 }
 
@@ -1159,12 +1253,19 @@ async fn reconfigure(state: Arc<Telemetry>, args: Args) -> ToolResult {
         }
     };
     let server = running.server().ok_or_else(no_mock)?;
-    let changes_streams =
-        frames_in.is_some() || settings.interval.is_some() || settings.after_frames.is_some();
-    server.reconfigure(move |behaviour| apply(behaviour, settings, frames_in));
+    let changes_nothing = frames_in.is_none() && settings.is_empty();
+    let changes_streams = frames_in.is_some()
+        || settings.interval.is_some()
+        || settings.after_frames.is_some()
+        || settings.corrupt_frames.is_some();
+    server.reconfigure(|behaviour| {
+        apply(behaviour, settings, frames_in, &mut lock(&running.actions));
+    });
     let mut out = mock_json(&running);
-    out["next"] = json!(if changes_streams {
-        "Frames, interval and after_frames apply to the next stream: an open stream keeps the ones it started with. To see them on this server's connection, make the stream start again (telemetry_disconnect, then telemetry_connect). Everything else applies from the next call or frame."
+    out["next"] = json!(if changes_nothing {
+        "Nothing changed: the call sets nothing. An argument that belongs to another one, such as loops to frames, counts only together with it."
+    } else if changes_streams {
+        "Frames, interval, after_frames and corrupt_frames apply to the next stream: an open stream keeps the ones it started with. To see them on this server's connection, make the stream start again (telemetry_disconnect, then telemetry_connect). Everything else applies from the next call or frame."
     } else {
         "The change applies from the next call or frame. Call telemetry_status to see how the connection reacts."
     });
@@ -1172,11 +1273,14 @@ async fn reconfigure(state: Arc<Telemetry>, args: Args) -> ToolResult {
 }
 
 async fn status(state: Arc<Telemetry>, args: Args) -> ToolResult {
-    let Some(running) = state.mock() else {
-        return Ok(Reply::Json(json!({
+    let not_running = || {
+        json!({
             "running": false,
             "next": "Call telemetry_mock_start to start the fake game.",
-        })));
+        })
+    };
+    let Some(running) = state.mock() else {
+        return Ok(Reply::Json(not_running()));
     };
     let mut waited = None;
     if let Some(what) = args.str("wait_for")? {
@@ -1200,7 +1304,7 @@ async fn status(state: Arc<Telemetry>, args: Args) -> ToolResult {
         };
         let deadline = tokio::time::Instant::now() + timeout;
         let mut reached = seen(&server.counters()) >= count;
-        while !reached && tokio::time::Instant::now() < deadline {
+        while !reached && running.server().is_some() && tokio::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(5)).await;
             reached = seen(&server.counters()) >= count;
         }
@@ -1231,6 +1335,8 @@ async fn status(state: Arc<Telemetry>, args: Args) -> ToolResult {
         }
         waited = Some(if reached {
             format!("reached: at least {count} {what}")
+        } else if running.server().is_none() {
+            format!("not reached: the fake game was stopped during the wait, before it saw {count} {what}")
         } else {
             format!(
                 "not reached: fewer than {count} {what} within {} ms",
@@ -1238,7 +1344,12 @@ async fn status(state: Arc<Telemetry>, args: Args) -> ToolResult {
             )
         });
     }
-    let mut out = mock_json(&running);
+    // Another call may have stopped it during the wait: then its address is closed.
+    let mut out = if running.server().is_some() {
+        mock_json(&running)
+    } else {
+        not_running()
+    };
     if let Some(waited) = waited {
         out["waited"] = json!(waited);
     }
@@ -1287,6 +1398,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 move |args| start(state.clone(), args),
             )
             .args(setting_args(true))
+            .not_destructive()
         },
         {
             let state = with(&state);
@@ -1300,6 +1412,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 move |args| reconfigure(state.clone(), args),
             )
             .args(setting_args(false))
+            .not_destructive()
         },
         {
             let state = with(&state);
@@ -1338,25 +1451,74 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                  when the game goes away: open streams are cut. Returns the final counters.",
                 move |args| stop(state.clone(), args),
             )
+            .not_destructive()
         },
     ]
 }
 
 #[cfg(test)]
 mod tests {
+    use sc_field_catalog::{Access, FIELDS};
+
     use super::*;
 
     #[test]
-    fn the_default_actions_come_from_the_field_catalog() {
+    fn the_default_actions_are_every_action_that_cig_publishes_or_the_sdk_names() {
         let actions = default_actions();
-        assert!(actions.len() > 5, "the catalog binds several actions");
-        let holdable: Vec<&str> = actions
-            .iter()
-            .filter(|action| action.holdable)
-            .map(|action| action.action_name.as_str())
-            .collect();
-        assert_eq!(holdable, ["v_invoke_ping"]);
+        // Every action that a schema file names in a comment, and every one that the field
+        // catalog binds to a field.
+        let mut missing: Vec<String> = Vec::new();
+        for message in frames::pool().files() {
+            let file = message.file_descriptor_proto();
+            for location in file.source_code_info.iter().flat_map(|info| &info.location) {
+                let comments = [
+                    location.leading_comments.as_deref(),
+                    location.trailing_comments.as_deref(),
+                ];
+                for word in comments
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|text| text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')))
+                    .filter(|word| word.starts_with("v_"))
+                {
+                    if !actions.iter().any(|action| action.action_name == word) {
+                        missing.push(word.to_owned());
+                    }
+                }
+            }
+        }
+        for def in FIELDS {
+            let bound = match def.access {
+                Access::ReadOnly => vec![],
+                Access::Toggle { action, .. } => vec![action],
+                Access::Cycle { forward, back } => vec![forward, back],
+            };
+            for name in bound {
+                if !actions.iter().any(|action| action.action_name == name) {
+                    missing.push(name.to_owned());
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "the SDK names actions that the fake game does not list: {missing:?}. Add them to \
+             NAMED_ACTIONS in src/telemetry/mock.rs."
+        );
+        for name in NAMED_ACTIONS {
+            assert!(
+                !published_actions()
+                    .iter()
+                    .any(|action| action.name == *name),
+                "CIG's list has {name} now: take it out of NAMED_ACTIONS"
+            );
+        }
+        assert_eq!(
+            actions.len(),
+            published_actions().len() + NAMED_ACTIONS.len(),
+            "every action that CIG publishes is listed"
+        );
         let mut names: Vec<&str> = actions.iter().map(|a| a.action_name.as_str()).collect();
+        names.sort_unstable();
         let before = names.len();
         names.dedup();
         assert_eq!(names.len(), before, "no action is listed twice");

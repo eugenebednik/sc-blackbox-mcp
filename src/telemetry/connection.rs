@@ -41,14 +41,15 @@
 //!
 //! CIG's rust-crates.md says: "When the game rejects the passphrase, a retry with the same
 //! passphrase can only fail again." So the server remembers, in memory, what an address
-//! refused ([`Refusal`]). A later `telemetry_reconnect_now` or `telemetry_connect` to
+//! refused ([`Refusals`]). A later `telemetry_reconnect_now` or `telemetry_connect` to
 //! that game reads the passphrase again, and when it is still the refused one, it sends
 //! nothing and says what the person has to do. The game at an address can be another one
-//! later (the player started another install), so the refusal is forgotten after
-//! [`REFUSAL_HOLD`]: then the same passphrase is tried once more.
+//! later (the player started another install), so a refusal holds only for
+//! [`REFUSAL_HOLD`]: then the same passphrase is tried once more. The time counts from the
+//! refusal itself, and each address has its own.
 
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, Weak},
     time::{Duration, Instant},
 };
@@ -67,8 +68,8 @@ use tonic::Code;
 use super::{
     frames,
     status::{
-        classify_last_error, client_error, code_meaning, code_name, count_of_actions,
-        last_error_help, passphrase_error, LastError, Target, ASK_FOR_SETUP,
+        classify_last_error, client_error, code_name, count_of_actions, failed_call,
+        is_no_grpc_answer, last_error_help, passphrase_error, LastError, Target, ASK_FOR_SETUP,
     },
     Telemetry,
 };
@@ -150,6 +151,8 @@ struct LogInner {
     frames_missed: u64,
     last_frame: Option<TelemetryStreamResponse>,
     last_frame_at: Option<Instant>,
+    /// As `last_frame_at`, but only for a frame of the session that is open now.
+    session_frame_at: Option<Instant>,
     entries: VecDeque<Entry>,
     next_id: u64,
     dropped: u64,
@@ -176,12 +179,29 @@ pub struct LogCounters {
     pub frames_missed: u64,
     /// Milliseconds since the newest frame.
     pub last_frame_ms_ago: Option<u64>,
+    /// The same, when that frame came in the session that is open now.
+    pub session_frame_ms_ago: Option<u64>,
     /// How often the status became connected.
     pub sessions: u64,
     /// Entries the log dropped because it was full.
     pub dropped: u64,
     /// The id of the newest log entry.
     pub latest_id: u64,
+}
+
+/// What the event log holds after one id, all of it as it was at one moment.
+#[derive(Debug, Clone)]
+pub struct LogPage {
+    /// The entries, oldest first, at most as many as were asked for.
+    pub entries: Vec<Entry>,
+    /// How many entries there are after that id, those above the limit too.
+    pub total: usize,
+    /// The id of the newest log entry.
+    pub latest_id: u64,
+    /// The oldest id still in the log, or 0 when it is empty.
+    pub oldest_id: u64,
+    /// Entries the log dropped because it was full.
+    pub dropped: u64,
 }
 
 impl Default for Log {
@@ -228,13 +248,14 @@ impl Log {
         let mut inner = lock(&self.inner);
         inner.frames_received += 1;
         inner.last_frame_at = Some(Instant::now());
+        inner.session_frame_at = inner.last_frame_at;
         let sequence = frames::sequence(frame);
         let repeated = match (&inner.last_frame, sequence) {
             (Some(last), Some(sequence)) => match frames::sequence(last) {
                 Some(last_sequence) => {
-                    if sequence > last_sequence + 1 {
-                        inner.frames_missed += sequence - last_sequence - 1;
-                    }
+                    // The number comes from the other side, so it can be any number.
+                    let gap = sequence.saturating_sub(last_sequence).saturating_sub(1);
+                    inner.frames_missed = inner.frames_missed.saturating_add(gap);
                     sequence == last_sequence
                 }
                 None => false,
@@ -266,9 +287,12 @@ impl Log {
         self.tick.send_replace(received);
     }
 
-    /// Notes that the session ended: the next frame is not compared with the last one.
+    /// Notes that the session ended: the next frame is not compared with the last one, and
+    /// a session that follows is not silent because this one ended long ago.
     pub fn session_ended(&self) {
-        lock(&self.inner).last_frame = None;
+        let mut inner = lock(&self.inner);
+        inner.last_frame = None;
+        inner.session_frame_at = None;
     }
 
     /// Takes in a status from the status channel. Only a change is logged.
@@ -303,40 +327,44 @@ impl Log {
         );
     }
 
+    /// When the passphrase was refused, if that was after `opened`.
+    fn refused_at(&self, opened: Instant) -> Option<Instant> {
+        let inner = lock(&self.inner);
+        let refusal = inner.entries.iter().rev().find(|entry| {
+            matches!(&entry.kind, EntryKind::Connection { status, .. } if status == "unauthenticated")
+        })?;
+        Some(refusal.at).filter(|at| *at >= opened)
+    }
+
     /// The counters now.
     pub fn counters(&self) -> LogCounters {
         let inner = lock(&self.inner);
+        let ms_ago = |at: Instant| at.elapsed().as_millis() as u64;
         LogCounters {
             frames_received: inner.frames_received,
             repeated_frames: inner.repeated_frames,
             frames_missed: inner.frames_missed,
-            last_frame_ms_ago: inner
-                .last_frame_at
-                .map(|at| at.elapsed().as_millis() as u64),
+            last_frame_ms_ago: inner.last_frame_at.map(ms_ago),
+            session_frame_ms_ago: inner.session_frame_at.map(ms_ago),
             sessions: inner.sessions,
             dropped: inner.dropped,
             latest_id: inner.next_id,
         }
     }
 
-    /// The entries with an id above `since`, oldest first, at most `limit`.
-    pub fn entries_since(&self, since: u64, limit: usize) -> (Vec<Entry>, usize) {
+    /// The entries with an id above `since`, oldest first, at most `limit`, with the numbers that belong
+    /// to them. The lock is taken once: an entry logged a moment later is in none of them,
+    /// so `latest_id` never points past an entry that this page does not count.
+    pub fn page_since(&self, since: u64, limit: usize) -> LogPage {
         let inner = lock(&self.inner);
-        let newer: Vec<&Entry> = inner
-            .entries
-            .iter()
-            .filter(|entry| entry.id > since)
-            .collect();
-        let total = newer.len();
-        (newer.into_iter().take(limit).cloned().collect(), total)
-    }
-
-    /// The oldest id still in the log, or 0 when it is empty.
-    pub fn oldest_id(&self) -> u64 {
-        lock(&self.inner)
-            .entries
-            .front()
-            .map_or(0, |entry| entry.id)
+        let newer = inner.entries.iter().filter(|entry| entry.id > since);
+        LogPage {
+            entries: newer.clone().take(limit).cloned().collect(),
+            total: newer.count(),
+            latest_id: inner.next_id,
+            oldest_id: inner.entries.front().map_or(0, |entry| entry.id),
+            dropped: inner.dropped,
+        }
     }
 
     /// A receiver that changes with every frame taken in.
@@ -393,27 +421,68 @@ impl Resolved {
     }
 }
 
-/// The last refusal of a passphrase: which address refused, what it refused and when.
-///
-/// It lives in memory only and is never written or shown. The SDK's `Passphrase` shows
-/// its text nowhere (neither `Debug` nor `Display`); here it is compared with the next
-/// one, and nothing else.
-pub struct Refusal {
-    address: String,
+/// What was refused, and when.
+struct Refused {
+    /// The connection it was refused to: [`Connection::id`].
+    connection: u64,
     /// What was sent and refused. `None`: nothing was sent, and the game demands one.
     sent: Option<Passphrase>,
     at: Instant,
 }
 
-impl Refusal {
-    /// How long `sent` is still held back from `address`: `None` when this refusal is
-    /// about another address or another passphrase, or when [`REFUSAL_HOLD`] is over.
+/// The last refusal of a passphrase by each address: what it refused and when.
+///
+/// It lives in memory only and is never written or shown. The SDK's `Passphrase` shows
+/// its text nowhere (neither `Debug` nor `Display`); here it is compared with the next
+/// one, and nothing else.
+#[derive(Default)]
+pub struct Refusals {
+    by_address: HashMap<String, Refused>,
+}
+
+impl Refusals {
+    /// Remembers that `address` refused what `connection` sent. A connection is refused
+    /// once, so looking at the same one again changes nothing: the hold gets no longer.
+    fn remember(&mut self, address: &str, connection: u64, sent: Option<&Passphrase>, at: Instant) {
+        let known = self
+            .by_address
+            .get(address)
+            .is_some_and(|refused| refused.connection == connection);
+        if known {
+            return;
+        }
+        // Every new fake game has a new address, so what no longer holds is dropped.
+        self.by_address
+            .retain(|_, refused| refused.at.elapsed() < REFUSAL_HOLD);
+        self.by_address.insert(
+            address.to_owned(),
+            Refused {
+                connection,
+                sent: sent.cloned(),
+                at,
+            },
+        );
+    }
+
+    /// Forgets the refusal by `address`, which accepted a passphrase.
+    fn accepted(&mut self, address: &str) {
+        self.by_address.remove(address);
+    }
+
+    /// Whether the last dial to `address` was refused.
+    fn is_known(&self, address: &str) -> bool {
+        self.by_address.contains_key(address)
+    }
+
+    /// How long `sent` is still held back from `address`: `None` when that address refused
+    /// nothing or another passphrase, or when [`REFUSAL_HOLD`] is over.
     fn holds(&self, address: &str, sent: Option<&Passphrase>, now: Instant) -> Option<Duration> {
-        if self.address != address || self.sent.as_ref() != sent {
+        let refused = self.by_address.get(address)?;
+        if refused.sent.as_ref() != sent {
             return None;
         }
         REFUSAL_HOLD
-            .checked_sub(now.saturating_duration_since(self.at))
+            .checked_sub(now.saturating_duration_since(refused.at))
             .filter(|left| !left.is_zero())
     }
 }
@@ -573,6 +642,8 @@ async fn watch_for_refusal(
 }
 
 async fn collect(mut receivers: Receivers, log: Arc<Log>) {
+    // The log can be one that an earlier connection used.
+    log.session_ended();
     log.absorb_status(&receivers.status.borrow_and_update().clone());
     loop {
         tokio::select! {
@@ -840,7 +911,8 @@ impl Telemetry {
             0 | 1 => "a moment ago".to_owned(),
             seconds => format!("{seconds} seconds ago"),
         };
-        let seconds = left.as_secs().max(1);
+        // Rounded up: after that many seconds the call goes out.
+        let seconds = left.as_millis().div_ceil(1000);
         let error = match (&resolved.passphrase, &resolved.source) {
             (None, _) => format!(
                 "The game at {address} demanded a passphrase {ago}, and there is still none to send. Nothing was sent."
@@ -893,7 +965,7 @@ impl Telemetry {
         // When the last dial to this address was refused, let the SDK wait that second.
         let after_rejection = lock(&self.rejected)
             .as_ref()
-            .is_some_and(|refusal| refusal.address == address);
+            .is_some_and(|refusal| refusal.is_known(&address));
         let fast_until = fast_retry.map(|window| tokio::time::Instant::now() + window);
 
         let (senders, receivers) = stream::channels();
@@ -970,7 +1042,6 @@ impl Telemetry {
     fn second_try(self: &Arc<Self>, refused: &Connection, found: Found) -> Arc<Connection> {
         self.remember_rejection(refused);
         refused.stop();
-        *lock(&self.connection) = None;
         self.open(
             refused.target,
             refused.address.clone(),
@@ -1102,36 +1173,28 @@ impl Telemetry {
         self.remember_rejection(connection);
     }
 
-    /// Remembers that an address refused the passphrase, for the next dial to it. A
-    /// refusal that is already remembered keeps its time, so that looking at the same
-    /// connection again does not make the hold longer.
+    /// Remembers that an address refused the passphrase, for the next dial to it, or
+    /// that it accepted one.
     fn remember_rejection(&self, connection: &Connection) {
         let mut rejected = lock(&self.rejected);
         match connection.status() {
             ConnectionStatus::Unauthenticated => {
-                let known = rejected.as_ref().is_some_and(|refusal| {
-                    refusal
-                        .holds(
-                            &connection.address,
-                            connection.sent.as_ref(),
-                            Instant::now(),
-                        )
-                        .is_some()
-                });
-                if !known {
-                    *rejected = Some(Refusal {
-                        address: connection.address.clone(),
-                        sent: connection.sent.clone(),
-                        at: Instant::now(),
-                    });
-                }
+                // A refusal can be older than this first look at it.
+                let at = connection
+                    .log
+                    .refused_at(connection.opened)
+                    .unwrap_or_else(Instant::now);
+                rejected.get_or_insert_default().remember(
+                    &connection.address,
+                    connection.id,
+                    connection.sent.as_ref(),
+                    at,
+                );
             }
-            ConnectionStatus::Connected
-                if rejected
-                    .as_ref()
-                    .is_some_and(|refusal| refusal.address == connection.address) =>
-            {
-                *rejected = None;
+            ConnectionStatus::Connected => {
+                if let Some(refusal) = rejected.as_mut() {
+                    refusal.accepted(&connection.address);
+                }
             }
             _ => {}
         }
@@ -1279,7 +1342,8 @@ impl Telemetry {
         // nothing is sent and the connection stays as it is.
         let resolved = self.resolve(open.target, &open.address, &open.choice)?;
         open.stop();
-        *lock(&self.connection) = None;
+        // The new connection takes the place of the old one in one step: a status that is
+        // asked for meanwhile never says that no connection is open.
         let connection = self.open(
             open.target,
             open.address.clone(),
@@ -1302,6 +1366,12 @@ impl Telemetry {
     pub async fn disconnect(&self) -> Option<Arc<Connection>> {
         let _lifecycle = self.lifecycle.lock().await;
         let open = lock(&self.connection).take()?;
+        if open.target == Target::Game && matches!(open.status(), ConnectionStatus::Connecting) {
+            // The passphrase is on its way: wait for the answer, so that a refusal is known
+            // and the same passphrase is not sent again at once. In any other state a wait
+            // would only give the SDK's task the time to dial once more.
+            self.settle(&open, Duration::from_secs(2)).await;
+        }
         self.remember_rejection(&open);
         open.stop();
         for _ in 0..100 {
@@ -1365,7 +1435,7 @@ pub fn status_json(connection: &Connection) -> Value {
     let (meaning, next): (String, String) = match &status {
         ConnectionStatus::Connected => {
             let silent_for = counters
-                .last_frame_ms_ago
+                .session_frame_ms_ago
                 .filter(|ms| *ms >= STALLED_AFTER.as_millis() as u64);
             if let Some(ms) = silent_for {
                 // The SDK has a status for this (Stale) but its task never sets it.
@@ -1382,8 +1452,8 @@ pub fn status_json(connection: &Connection) -> Value {
                 )
             } else {
                 let meaning = "The service answered: the channel is open and the list of actions was fetched. \"connected\" does not mean a frame arrived.".to_owned();
-                let next = if counters.frames_received == 0 {
-                    "No frame has arrived yet. Call telemetry_frame with wait_ms to wait for one."
+                let next = if counters.session_frame_ms_ago.is_none() {
+                    "No frame has arrived yet in this session. Call telemetry_frame with wait_ms to wait for one. The game may be in its main menu or loading. If none comes, telemetry_disconnect and telemetry_connect open a new stream."
                         .to_owned()
                 } else {
                     "Read with telemetry_frame, telemetry_fields, telemetry_sample or telemetry_events."
@@ -1433,9 +1503,23 @@ pub fn status_json(connection: &Connection) -> Value {
             (meaning, next)
         }
         ConnectionStatus::Disconnected { last_error: None } => {
-            if counters.sessions == 0 && connection.opened.elapsed() < Duration::from_secs(1) {
+            // The status before the first try is the same as after a clean end. A short
+            // session can end uncounted, so the time decides too.
+            let first_try_within = if connection.after_rejection {
+                stream::AUTH_RETRY_GAP + Duration::from_secs(1)
+            } else {
+                Duration::from_secs(1)
+            };
+            if connection.own_sessions(&counters) == 0
+                && connection.opened.elapsed() < first_try_within
+            {
                 (
-                    "The SDK's task has not made its first try yet.".to_owned(),
+                    if connection.after_rejection {
+                        "The SDK's task has not made its first try yet: it waits one second before it, because the last passphrase was refused."
+                    } else {
+                        "The SDK's task has not made its first try yet."
+                    }
+                    .to_owned(),
                     "Call telemetry_status again in a moment.".to_owned(),
                 )
             } else {
@@ -1452,7 +1536,7 @@ pub fn status_json(connection: &Connection) -> Value {
             last_error: Some(error),
         } => {
             let kind = classify_last_error(error);
-            let (meaning, next) = last_error_help(&kind, target);
+            let (meaning, next) = last_error_help(&kind, error, target);
             out.insert("last_error".into(), json!(connection.log.said(error, 300)));
             out.insert(
                 "error_kind".into(),
@@ -1755,10 +1839,14 @@ async fn probe(state: &Telemetry, address: &str, target: Target) -> Value {
         }
         Err(status) => {
             let code = status.code();
-            let is_service = matches!(
-                code,
-                Code::Unauthenticated | Code::ResourceExhausted | Code::Unavailable
-            );
+            // A web server that speaks HTTP/2 answers without a gRPC status. The code is
+            // then made from the HTTP status, and says nothing about a telemetry service.
+            let no_grpc = is_no_grpc_answer(status.message());
+            let is_service = !no_grpc
+                && matches!(
+                    code,
+                    Code::Unauthenticated | Code::ResourceExhausted | Code::Unavailable
+                );
             out.insert("telemetry_service".into(), json!(is_service));
             out.insert("grpc_status".into(), json!(code_name(code)));
             if !status.message().is_empty() {
@@ -1768,18 +1856,18 @@ async fn probe(state: &Telemetry, address: &str, target: Target) -> Value {
                 );
             }
             let (result, next) = match code {
-                Code::Unauthenticated => (
+                Code::Unauthenticated if !no_grpc => (
                     "A telemetry service answers and demands a passphrase. That is the normal answer of a game.".to_owned(),
                     connect_hint(target),
                 ),
                 _ => {
-                    let (meaning, next) = code_meaning(code, target);
+                    let (meaning, next) = failed_call(code, status.message(), target);
                     (meaning.to_owned(), next)
                 }
             };
             out.insert(
                 "needs_passphrase".into(),
-                json!(code == Code::Unauthenticated),
+                json!(!no_grpc && code == Code::Unauthenticated),
             );
             out.insert("result".into(), json!(result));
             out.insert("next".into(), json!(next));
@@ -1817,6 +1905,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "host:port on this computer to probe. Leave out for the fake game's address, or the game's address (127.0.0.1:2942) when no fake game runs.",
             ))
             // Not marked read-only: a probe of a game is a call the game answers.
+            .not_destructive()
         },
         {
             let state = state.clone();
@@ -1844,7 +1933,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "address",
                 "Leave out. The fake game's address is filled in for target \"mock\". For target \"game\" the address is 127.0.0.1:2942, or the one the person named with --game-address; the passphrase is sent to no other address.",
             ))
-            .arg(ArgSpec::string(
+            .arg(ArgSpec::secret(
                 "passphrase",
                 "For target \"mock\" only: a made-up passphrase to send. Leave out to send the fake game's own passphrase. An empty text sends none, to see how a missing passphrase looks. Never the real game's passphrase: with target \"game\" this argument is refused.",
             ))
@@ -1856,6 +1945,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "wait_ms",
                 "How long to wait for the first result before answering, from 0 to 10000 milliseconds. Default 3000.",
             ))
+            .not_destructive()
         },
         {
             let state = state.clone();
@@ -1887,6 +1977,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "wait_ms",
                 "How long to wait for the result before answering, from 0 to 10000 milliseconds. Default 3000.",
             ))
+            .not_destructive()
         },
         {
             let state = state.clone();
@@ -1897,6 +1988,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                  the SDK's task. The fake game keeps running.",
                 move |args| disconnect_tool(state.clone(), args),
             )
+            .not_destructive()
         },
     ]
 }
@@ -1904,6 +1996,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::secrets::{Secret, SecretError};
     use sc_telemetry_proto::v1::{EventsFrame, FrameHeader, GameEvent};
 
     fn frame(sequence: u64, events: &[GameEventType]) -> TelemetryStreamResponse {
@@ -1931,38 +2024,250 @@ mod tests {
             .expect("it is not blank");
         let other = Passphrase::parse("another-made-up-one").expect("it parses");
         let at = Instant::now();
-        let refusal = Refusal {
-            address: "127.0.0.1:2942".to_owned(),
-            sent: Some(refused.clone()),
-            at,
-        };
-        let held = |address: &str, sent: Option<&Passphrase>, after: Duration| {
+        let mut refusal = Refusals::default();
+        refusal.remember("127.0.0.1:2942", 1, Some(&refused), at);
+        let held = |refusal: &Refusals, address: &str, sent, after: Duration| {
             refusal.holds(address, sent, at + after)
         };
+        let the_same = Some(&refused);
         // The same passphrase to the same address: held, for the SDK's longest backoff.
         assert_eq!(
-            held("127.0.0.1:2942", Some(&refused), Duration::ZERO),
+            held(&refusal, "127.0.0.1:2942", the_same, Duration::ZERO),
             Some(REFUSAL_HOLD)
         );
         assert_eq!(
-            held("127.0.0.1:2942", Some(&refused), Duration::from_secs(10)),
+            held(
+                &refusal,
+                "127.0.0.1:2942",
+                the_same,
+                Duration::from_secs(10)
+            ),
             Some(REFUSAL_HOLD - Duration::from_secs(10))
         );
         // Another passphrase, none at all, or another address: not held.
-        assert_eq!(held("127.0.0.1:2942", other.as_ref(), Duration::ZERO), None);
-        assert_eq!(held("127.0.0.1:2942", None, Duration::ZERO), None);
-        assert_eq!(held("127.0.0.1:2943", Some(&refused), Duration::ZERO), None);
-        // When the time is over, the same passphrase may be tried once more.
-        assert_eq!(held("127.0.0.1:2942", Some(&refused), REFUSAL_HOLD), None);
+        for (address, sent) in [
+            ("127.0.0.1:2942", other.as_ref()),
+            ("127.0.0.1:2942", None),
+            ("127.0.0.1:2943", the_same),
+        ] {
+            assert_eq!(held(&refusal, address, sent, Duration::ZERO), None);
+        }
+        // When the time is over, the same passphrase may be tried once more. Looking at the
+        // same connection again does not change that.
+        let over = REFUSAL_HOLD + Duration::from_secs(1);
+        refusal.remember("127.0.0.1:2942", 1, the_same, at + over);
+        for after in [REFUSAL_HOLD, over] {
+            assert_eq!(held(&refusal, "127.0.0.1:2942", the_same, after), None);
+        }
+        // A new connection that is refused is a new refusal.
+        refusal.remember("127.0.0.1:2942", 2, the_same, at + over);
         assert_eq!(
-            held(
-                "127.0.0.1:2942",
-                Some(&refused),
-                REFUSAL_HOLD + Duration::from_secs(1)
-            ),
-            None
+            held(&refusal, "127.0.0.1:2942", the_same, over),
+            Some(REFUSAL_HOLD)
         );
         assert_eq!(REFUSAL_HOLD, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn each_address_has_a_refusal_of_its_own() {
+        let refused = Passphrase::parse("made-up-and-refused").expect("it parses");
+        let now = Instant::now();
+        let mut refusal = Refusals::default();
+        refusal.remember("127.0.0.1:2942", 1, refused.as_ref(), now);
+        refusal.remember("127.0.0.1:2943", 2, refused.as_ref(), now);
+        for address in ["127.0.0.1:2942", "127.0.0.1:2943"] {
+            assert_eq!(
+                refusal.holds(address, refused.as_ref(), now),
+                Some(REFUSAL_HOLD),
+                "{address}"
+            );
+        }
+        // One of them accepts a passphrase: that says nothing about the other.
+        refusal.accepted("127.0.0.1:2943");
+        assert!(!refusal.is_known("127.0.0.1:2943"));
+        assert!(refusal
+            .holds("127.0.0.1:2942", refused.as_ref(), now)
+            .is_some());
+    }
+
+    /// The state of a server that may reach the game at `address`, with this made-up
+    /// passphrase as if from the environment variable. No key store, no window.
+    fn live_state(address: &str, passphrase: &str) -> Arc<Telemetry> {
+        struct NoStore;
+        impl crate::secrets::SecretStore for NoStore {
+            fn get(&self) -> Result<Option<Secret>, SecretError> {
+                Ok(None)
+            }
+            fn set(&self, _passphrase: &Secret) -> Result<(), SecretError> {
+                Ok(())
+            }
+            fn forget(&self) -> Result<bool, SecretError> {
+                Ok(false)
+            }
+            fn name(&self) -> String {
+                "no store".to_owned()
+            }
+        }
+        struct NoWindow;
+        impl crate::confirm::Confirm for NoWindow {
+            fn ask(
+                &self,
+                _request: crate::confirm::ConfirmRequest,
+            ) -> crate::tool::BoxFuture<crate::confirm::Confirmation> {
+                Box::pin(async { crate::confirm::Confirmation::Cancelled })
+            }
+            fn describe(&self) -> String {
+                "no window".to_owned()
+            }
+        }
+        let mut env = crate::env::Env::new(Arc::new(NoWindow), Arc::new(NoStore))
+            .with_env_passphrase(Some(Secret::new(passphrase)));
+        env.live = true;
+        env.game_address = Some(address.to_owned());
+        Arc::new(Telemetry::new(Arc::new(env)))
+    }
+
+    #[tokio::test]
+    async fn a_refused_passphrase_is_tried_once_more_when_the_hold_is_over_and_only_once() {
+        // CIG's mock server stands in for the game. It demands another passphrase.
+        let game = sc_telemetry_mock::MockServer::builder()
+            .passphrase("made-up-and-right")
+            .start()
+            .await;
+        let address = game.addr().to_string();
+        let state = live_state(&address, "made-up-and-refused");
+        let wait = Duration::from_secs(5);
+        let request = || ConnectRequest {
+            target: Target::Game,
+            address: None,
+            passphrase: None,
+            fast_retry: None,
+            wait,
+        };
+        let refused = |connection: Arc<Connection>| {
+            assert_eq!(connection.status(), ConnectionStatus::Unauthenticated);
+        };
+        refused(state.connect(request()).await.expect("a first dial"));
+        assert_eq!(game.counters().rejected_calls, 1);
+
+        // Within the hold nothing is sent, however often the tool is called.
+        for _ in 0..3 {
+            let held = state.reconnect_now(wait).await.err().expect("held back");
+            assert!(held.error.contains("It was not sent again"), "{held:?}");
+        }
+        assert_eq!(game.counters().rejected_calls, 1);
+
+        // The hold is over: the same passphrase goes out once, as the answer said.
+        lock(&state.rejected)
+            .as_mut()
+            .and_then(|refusal| refusal.by_address.get_mut(&address))
+            .expect("a refusal")
+            .at -= REFUSAL_HOLD;
+        refused(state.reconnect_now(wait).await.expect("one more try").0);
+        assert_eq!(game.counters().rejected_calls, 2);
+
+        // That try was refused too, which holds the passphrase back anew: for this tool
+        // and for a new connection.
+        for _ in 0..3 {
+            state.reconnect_now(wait).await.err().expect("held back");
+        }
+        state.disconnect().await.expect("a connection was open");
+        for _ in 0..3 {
+            state.connect(request()).await.err().expect("held back");
+        }
+        assert_eq!(game.counters().rejected_calls, 2);
+        game.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn the_hold_counts_from_the_refusal_and_not_from_the_first_look_at_it() {
+        let game = sc_telemetry_mock::MockServer::builder()
+            .passphrase("made-up-and-right")
+            .start()
+            .await;
+        let state = live_state(&game.addr().to_string(), "made-up-and-refused");
+        // The refusal comes after the tool call stopped waiting for it.
+        let connection = state
+            .connect(ConnectRequest {
+                target: Target::Game,
+                address: None,
+                passphrase: None,
+                fast_retry: None,
+                wait: Duration::ZERO,
+            })
+            .await
+            .expect("a first dial");
+        let mut status = connection.receivers.status.clone();
+        status
+            .wait_for(|status| matches!(status, ConnectionStatus::Unauthenticated))
+            .await
+            .expect("the game refuses it");
+        tokio::time::sleep(Duration::from_millis(2_200)).await;
+
+        let held = state
+            .reconnect_now(Duration::ZERO)
+            .await
+            .err()
+            .expect("held back");
+        assert!(held.error.contains("seconds ago"), "{held:?}");
+        assert!(!held.next.contains("in 30 seconds"), "{held:?}");
+        assert_eq!(game.counters().rejected_calls, 1);
+        game.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn closing_a_connection_waits_for_an_answer_on_its_way_and_never_dials_again() {
+        let request = |wait| ConnectRequest {
+            target: Target::Game,
+            address: None,
+            passphrase: None,
+            fast_retry: None,
+            wait,
+        };
+
+        // The connection is closed while the passphrase is on its way: the refusal counts,
+        // so the same passphrase does not go out again.
+        let game = sc_telemetry_mock::MockServer::builder()
+            .passphrase("made-up-and-right")
+            .start()
+            .await;
+        let state = live_state(&game.addr().to_string(), "made-up-and-refused");
+        state
+            .connect(request(Duration::ZERO))
+            .await
+            .expect("a first dial");
+        state.disconnect().await.expect("a connection was open");
+        let held = state
+            .connect(request(Duration::ZERO))
+            .await
+            .err()
+            .expect("held back");
+        assert!(held.error.contains("It was not sent again"), "{held:?}");
+        assert_eq!(game.counters().rejected_calls, 1);
+        game.shutdown().await;
+
+        // The game has ended the stream, and the SDK would dial again after a second.
+        // Closing the connection does not wait for that.
+        let game = sc_telemetry_mock::MockServer::builder()
+            .passphrase("made-up-and-right")
+            .after_frames(sc_telemetry_mock::AfterFrames::EndStream)
+            .start()
+            .await;
+        let state = live_state(&game.addr().to_string(), "made-up-and-right");
+        let connection = state
+            .connect(request(Duration::ZERO))
+            .await
+            .expect("a first dial");
+        let mut status = connection.receivers.status.clone();
+        status
+            .wait_for(|status| matches!(status, ConnectionStatus::Disconnected { .. }))
+            .await
+            .expect("the stream ends");
+        let calls = game.counters().list_actions_calls.len();
+        state.disconnect().await.expect("a connection was open");
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        assert_eq!(game.counters().list_actions_calls.len(), calls);
+        game.shutdown().await;
     }
 
     #[test]
@@ -1971,7 +2276,7 @@ mod tests {
         log.absorb_frame(&frame(7, &[GameEventType::ActorDead]));
         log.absorb_frame(&frame(7, &[GameEventType::ActorDead]));
         log.absorb_frame(&frame(7, &[GameEventType::ActorDead]));
-        let (entries, total) = log.entries_since(0, 10);
+        let LogPage { entries, total, .. } = log.page_since(0, 10);
         assert_eq!(total, 1, "the same frame again carries the same event");
         assert_eq!(
             entries[0].kind,
@@ -1994,6 +2299,20 @@ mod tests {
     }
 
     #[test]
+    fn the_highest_sequence_number_stops_nothing() {
+        let log = Log::default();
+        log.absorb_frame(&frame(u64::MAX - 3, &[]));
+        log.absorb_frame(&frame(u64::MAX, &[]));
+        log.absorb_frame(&frame(u64::MAX, &[]));
+        // A sequence that starts anew is no gap.
+        log.absorb_frame(&frame(1, &[]));
+        let counters = log.counters();
+        assert_eq!(counters.frames_received, 4);
+        assert_eq!(counters.repeated_frames, 1);
+        assert_eq!(counters.frames_missed, 2);
+    }
+
+    #[test]
     fn a_new_session_does_not_count_as_a_gap_or_a_repeat() {
         let log = Log::default();
         log.absorb_frame(&frame(10, &[GameEventType::ActorSpawn]));
@@ -2002,7 +2321,7 @@ mod tests {
         let counters = log.counters();
         assert_eq!(counters.repeated_frames, 0);
         assert_eq!(counters.frames_missed, 0);
-        assert_eq!(log.entries_since(0, 10).1, 2);
+        assert_eq!(log.page_since(0, 10).total, 2);
     }
 
     #[test]
@@ -2014,7 +2333,7 @@ mod tests {
         log.absorb_status(&ConnectionStatus::Disconnected {
             last_error: Some("gone".to_owned()),
         });
-        let (entries, _) = log.entries_since(0, 10);
+        let entries = log.page_since(0, 10).entries;
         let statuses: Vec<String> = entries
             .iter()
             .map(|entry| match &entry.kind {
@@ -2034,7 +2353,7 @@ mod tests {
         }
         let counters = log.counters();
         assert_eq!(counters.dropped, 20);
-        assert_eq!(log.oldest_id(), 21);
+        assert_eq!(log.page_since(0, 1).oldest_id, 21);
         assert_eq!(counters.latest_id, LOG_CAPACITY as u64 + 20);
     }
 }

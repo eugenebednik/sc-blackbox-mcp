@@ -11,6 +11,7 @@
  * Unofficial; for Star Citizen.
  */
 
+import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -195,11 +196,25 @@ async function findPassphrase(options: Options): Promise<Found> {
       `No passphrase. Set ${PASSPHRASE_ENV}, or start this program in a terminal so that it can ask.`,
     );
   }
-  const passphrase = await askForPassphrase(
+  const passphrase = await askFirst(
     `\nThe game's passphrase is needed. In the game, open ${WHERE_IN_GAME}, set Game Telemetry to Yes,\nand click the Game Telemetry Passphrase button: that copies it.`,
   );
   say('Passphrase: the one you pasted.');
   return { passphrase, source: 'typed', folders };
+}
+
+/** The question before anything is served. Ctrl-C there is the person's stop, not a fault. */
+async function askFirst(text: string): Promise<string> {
+  try {
+    return await askForPassphrase(text);
+  } catch {
+    return stoppedBeforeServing();
+  }
+}
+
+function stoppedBeforeServing(): never {
+  say('\nStopped. Nothing was served.');
+  process.exit(0);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -245,16 +260,12 @@ ${know}
 
 async function waitForEnter(): Promise<void> {
   const lines = createInterface({ input: process.stdin, output: process.stdout });
-  lines.on('SIGINT', () => {
-    lines.close();
-    say('\nStopped. Nothing was served.');
-    process.exit(0);
-  });
-  try {
-    await lines.question('Press Enter to start, or Ctrl-C to stop. ');
-  } finally {
-    lines.close();
-  }
+  // Ctrl-C, and Ctrl-D or the end of the input, which close the question unanswered.
+  lines.on('SIGINT', stoppedBeforeServing);
+  lines.on('close', stoppedBeforeServing);
+  await lines.question('Press Enter to start, or Ctrl-C to stop. ');
+  lines.off('close', stoppedBeforeServing);
+  lines.close();
 }
 
 function showPairing(url: string, code: string, onlyThisPc: boolean): void {
@@ -324,6 +335,12 @@ async function run(options: Options): Promise<void> {
   });
   if (options.forgetDevices) {
     pairing.forgetAll();
+    if (pairing.saveProblem !== null && existsSync(options.stateFile)) {
+      throw new Refusal(
+        `The devices could not be unpaired: ${options.stateFile} could not be written (${pairing.saveProblem}). ` +
+          'It still holds their keys. Delete that file, then start this program again.',
+      );
+    }
     say('Every device was unpaired.');
   }
   const web = new WebServer({
@@ -415,6 +432,7 @@ async function run(options: Options): Promise<void> {
         stopProfilePoll();
         passphrase = lookup.passphrase;
         say(`[${clock()}] A new passphrase was read from the game's profile file.`);
+        lastSaid = ''; // if the game refuses this one too, that is news
         client.setPassphrase(passphrase);
       }
     }, PROFILE_POLL_MS);
@@ -430,6 +448,7 @@ async function run(options: Options): Promise<void> {
         `If you clicked Regenerate in the game: open ${WHERE_IN_GAME} there and click the\nGame Telemetry Passphrase button, which copies the new passphrase.`,
       );
       source = 'typed';
+      lastSaid = ''; // if the game refuses this one too, that is news
       client.setPassphrase(passphrase);
     } catch {
       // Ctrl-C at the question: stop the program.

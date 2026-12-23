@@ -27,7 +27,9 @@ Nothing was run on Windows or against a real game.
 The numbers are the SDK's own. `telemetry_client_constants` returns them with their places.
 
 1. **No TLS.** The service "doesn't encrypt the connection" (`docs/telemetry-service.md`,
-   line 63). Use a plain channel to `127.0.0.1:2942`.
+   line 63). Use a plain channel to `127.0.0.1:2942`. Tell the library to use no proxy: some
+   send a call to this computer through the proxy that `http_proxy` names, and the proxy
+   would be sent the passphrase. The gRPC libraries for Node and for Python do.
 2. **The passphrase on every call**, as metadata: `authorization: Bearer <passphrase>`.
    "`Bearer ` is case-sensitive." (lines 88 to 94) Check the passphrase first (guide
    `passphrase`), and never take it from the command line.
@@ -88,6 +90,7 @@ const Service = loaded.sc.game.telemetry.v1.GameTelemetryService;
 
 const client = new Service(address, grpc.credentials.createInsecure(), {
   'grpc.max_receive_message_length': 1024 * 1024,
+  'grpc.enable_http_proxy': 0, // the game is on this computer: see rule 1
 });
 
 const metadata = new grpc.Metadata();
@@ -110,7 +113,7 @@ Run against `sc-blackbox-mcp mock --passphrase test-passphrase`, a script with t
 printed:
 
 ```
-actions: 31 can be triggered
+actions: 194 can be triggered
 frame 1000 | speed 0.0 m/s | altitude 190 m
 frame 1020 | speed 73.3 m/s | altitude 24714 m
 frame 1040 | speed 220.0 m/s | altitude no data
@@ -148,7 +151,7 @@ gives an action another answer (guide `testing`).
 
 `src/telemetry-client.ts` of `examples/phone-dashboard` is the full client: the timeouts,
 the waits, the stop after a refusal, the contract kept between frames. The same file is the
-client of the repository's smaller example, `examples/typescript`, whose 28 tests run it
+client of the repository's smaller example, `examples/typescript`, whose 29 tests run it
 against the fake game.
 
 ## Go (run)
@@ -226,6 +229,7 @@ from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc
 channel = grpc.insecure_channel(address, options=[
     ("grpc.max_receive_message_length", 1024 * 1024),
     ("grpc.enable_retries", 0),
+    ("grpc.enable_http_proxy", 0),  # the game is on this computer: see rule 1
 ])
 grpc.channel_ready_future(channel).result(timeout=5)
 client = api_pb2_grpc.GameTelemetryServiceStub(channel)
@@ -262,7 +266,11 @@ using Grpc.Net.Client;
 using Sc.Game.Telemetry.V1;
 
 using var channel = GrpcChannel.ForAddress("http://127.0.0.1:2942",
-    new GrpcChannelOptions { MaxReceiveMessageSize = 1024 * 1024 });
+    new GrpcChannelOptions
+    {
+        MaxReceiveMessageSize = 1024 * 1024,
+        HttpHandler = new SocketsHttpHandler { UseProxy = false }, // see rule 1
+    });
 var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
 var headers = new Metadata { { "authorization", $"Bearer {passphrase}" } };
 
@@ -293,7 +301,7 @@ Here `http://` only says "no TLS" to the library; the game's address is still
 Whatever the language, do not trust the lines above until your own client passed these:
 
 1. `telemetry_mock_start` with `passphrase: "test-passphrase"`. Point the client at the
-   address. It must list 31 actions and read frames.
+   address. It must list 194 actions and read frames.
 2. Read the same values with `telemetry_fields` and compare.
 3. Wait two seconds: the altitude becomes absent. The client must show "no data", not 0.
 4. Start the client with a wrong passphrase. It must stop after the first refusal:

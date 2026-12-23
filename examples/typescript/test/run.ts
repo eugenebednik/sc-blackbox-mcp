@@ -294,7 +294,7 @@ describe('against the fake game of sc-blackbox-mcp', () => {
       statuses.map((entry) => entry.status.state),
       ['connecting', 'connected'],
     );
-    assert.equal(client.actions?.length, 31);
+    assert.equal(client.actions?.length, 194);
     assert.ok(client.actions?.some((action) => action.action_name === 'v_invoke_ping' && action.holdable));
     assert.equal(frames[0]?.header?.sequence, '1000', 'the first frame of the made-up flight');
     const seen = await counters();
@@ -304,6 +304,28 @@ describe('against the fake game of sc-blackbox-mcp', () => {
     assert.equal(seen.trigger_calls, 0, 'this client triggers nothing');
     client.stop();
     assert.equal(client.frame, null, 'without a connection there is no frame');
+  });
+
+  test('it goes to the game itself, never through a proxy that the environment names', async () => {
+    const address = await blackbox.startFakeGame({ passphrase: MADE_UP });
+    // Nothing listens at port 9: a client that obeyed the variables would never connect.
+    const before = new Map(['http_proxy', 'https_proxy', 'grpc_proxy', 'no_proxy', 'no_grpc_proxy'].map((name) => [name, process.env[name]]));
+    for (const name of before.keys()) {
+      process.env[name] = name.startsWith('no_') ? '' : 'http://127.0.0.1:9';
+    }
+    try {
+      const { client, frames } = connect(address, MADE_UP);
+      await until('frames', () => frames.length >= 1);
+      client.stop();
+    } finally {
+      for (const [name, value] of before) {
+        if (value === undefined) {
+          delete process.env[name];
+        } else {
+          process.env[name] = value;
+        }
+      }
+    }
   });
 
   test('absent is not zero', async () => {
@@ -511,7 +533,7 @@ describe('against the fake game of sc-blackbox-mcp', () => {
     const output = await run(['--mock', address, '--passphrase', MADE_UP, '--seconds', '2.5']);
     assert.equal(output.code, 0, output.text);
     assert.match(output.text, /^status: connected$/m);
-    assert.match(output.text, /^actions: 31 can be triggered, 1 of them can be held \(v_invoke_ping\)$/m);
+    assert.match(output.text, /^actions: 194 can be triggered, 7 of them can be held \(.*\bv_invoke_ping\b.*\)$/m);
     assert.match(output.text, /^frame \d+ \| speed [\d.]+ km\/h \| altitude (\d+ m|no data) \| hydrogen fuel \d+ % \| /m);
     assert.match(output.text, /^event: GAME_EVENT_TYPE_ACTOR_ENTER_SEAT \(frame 1002\)$/m);
     assert.match(output.text, /^Received \d+ frames\.$/m);

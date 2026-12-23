@@ -129,9 +129,9 @@ before that, or reads like a summary, your tool did not give you the text, and t
 commands in the steps must be exact. Then take the same text as files:</p>
 <ul>
 <li><a href="https://blackbox.development.sc/skill/references/install.md">https://blackbox.development.sc/skill/references/install.md</a> is the rules and the seven steps alone, about
-16,000 characters. Start with it.</li>
-<li><a href="https://blackbox.development.sc/agents/claude-code.md">https://blackbox.development.sc/agents/claude-code.md</a> is the page for one agent, here Claude Code. Step 1
-has the name for each agent.</li>
+18,500 characters. Start with it.</li>
+<li>The page for one agent is in the folder <code>agents/</code> of this site, as <code>NAME.md</code>. Step 1 links
+each one.</li>
 <li><a href="https://blackbox.development.sc/install.md">https://blackbox.development.sc/install.md</a> is this page as Markdown.</li>
 <li><a href="https://blackbox.development.sc/llms.txt">https://blackbox.development.sc/llms.txt</a> lists the project's documents, each with its address.</li>
 </ul>
@@ -189,7 +189,9 @@ nothing sent anywhere.</li>
 </code></pre>
 <p>That answer is from a Mac with Apple silicon. On Windows, in PowerShell, the line is
 <code>$env:PROCESSOR_ARCHITECTURE</code>, and <code>AMD64</code> means a 64-bit Intel or AMD processor. The
-Windows line was not tried.</p>
+Windows line was not tried. The Windows lines on this page are for PowerShell. If your
+commands run in the Command Prompt (<code>cmd.exe</code>), start each with
+<code>powershell -NoProfile -Command</code>.</p>
 <div class="table"><table>
 <thead><tr><th><code>uname -sm</code> says</th><th>System</th><th>Ready-made program</th></tr></thead>
 <tbody>
@@ -200,6 +202,10 @@ Windows line was not tried.</p>
 <tr><td>anything else</td><td></td><td>no: build it from source in step 3</td></tr>
 </tbody>
 </table></div>
+<p>If the answer starts with <code>Linux</code> and the person's PC runs Windows, you run inside WSL,
+the Linux inside Windows. The Linux program is right for building and testing with the
+fake game. Tell the person that by default it cannot reach the game on Windows: for that,
+the server and the finished app must run on Windows. This was not tried.</p>
 <p><strong>The agent.</strong> You know which agent you are. If you do not, ask the person which program
 they are talking to. Find its page:</p>
 <div class="table"><table>
@@ -208,14 +214,19 @@ they are talking to. Find its page:</p>
 <tr><td>Claude Code</td><td><a href="https://blackbox.development.sc/agents/claude-code.md">agents/claude-code.md</a></td></tr>
 <tr><td>Claude Desktop</td><td><a href="https://blackbox.development.sc/agents/claude-desktop.md">agents/claude-desktop.md</a></td></tr>
 <tr><td>Codex (CLI, IDE extension, ChatGPT desktop app)</td><td><a href="https://blackbox.development.sc/agents/codex.md">agents/codex.md</a></td></tr>
-<tr><td>Cursor</td><td><a href="https://blackbox.development.sc/agents/cursor.md">agents/cursor.md</a></td></tr>
-<tr><td>VS Code with GitHub Copilot</td><td><a href="https://blackbox.development.sc/agents/vscode-copilot.md">agents/vscode-copilot.md</a></td></tr>
+<tr><td>Cursor, now Grok Build (the desktop app)</td><td><a href="https://blackbox.development.sc/agents/cursor.md">agents/cursor.md</a></td></tr>
+<tr><td>Grok Build in a terminal (the command <code>grok</code>)</td><td><a href="https://blackbox.development.sc/agents/grok.md">agents/grok.md</a></td></tr>
+<tr><td>VS Code with GitHub Copilot, GitHub Copilot CLI</td><td><a href="https://blackbox.development.sc/agents/vscode-copilot.md">agents/vscode-copilot.md</a></td></tr>
+<tr><td>Visual Studio with GitHub Copilot</td><td><a href="https://blackbox.development.sc/agents/visual-studio.md">agents/visual-studio.md</a></td></tr>
+<tr><td>Google Antigravity (App, CLI, IDE)</td><td><a href="https://blackbox.development.sc/agents/antigravity.md">agents/antigravity.md</a></td></tr>
 <tr><td>Gemini CLI</td><td><a href="https://blackbox.development.sc/agents/gemini-cli.md">agents/gemini-cli.md</a></td></tr>
 <tr><td>Windsurf (Devin Desktop)</td><td><a href="https://blackbox.development.sc/agents/windsurf.md">agents/windsurf.md</a></td></tr>
 <tr><td>Cline</td><td><a href="https://blackbox.development.sc/agents/cline.md">agents/cline.md</a></td></tr>
 <tr><td>Zed</td><td><a href="https://blackbox.development.sc/agents/zed.md">agents/zed.md</a></td></tr>
 <tr><td>goose</td><td><a href="https://blackbox.development.sc/agents/goose.md">agents/goose.md</a></td></tr>
-<tr><td>JetBrains AI Assistant, Junie</td><td><a href="https://blackbox.development.sc/agents/jetbrains.md">agents/jetbrains.md</a></td></tr>
+<tr><td>JetBrains IDEs: Air, Junie, AI Assistant</td><td><a href="https://blackbox.development.sc/agents/jetbrains.md">agents/jetbrains.md</a></td></tr>
+<tr><td>Kiro (IDE and CLI)</td><td><a href="https://blackbox.development.sc/agents/kiro.md">agents/kiro.md</a></td></tr>
+<tr><td>OpenCode</td><td><a href="https://blackbox.development.sc/agents/opencode.md">agents/opencode.md</a></td></tr>
 <tr><td>Any other agent</td><td><a href="https://blackbox.development.sc/agents/other.md">agents/other.md</a></td></tr>
 </tbody>
 </table></div>
@@ -412,9 +423,11 @@ and changes nothing:</p>
 </code></pre>
 <pre><code>      28
 </code></pre>
-<p>On Windows that line was not tried. There, the proof is your own list of tools after the
-agent was restarted: it holds <code>sdk_overview</code> and 27 more tools of the server <code>sc-blackbox</code>.</p>
-<p><strong>Check:</strong> the count is 28, or <code>sdk_overview</code> is in your list of tools.</p>
+<p>On Windows that line was not tried. There, the proof is that you can call the tool
+<code>sdk_overview</code> after the agent was restarted. If it is not in your list of tools, search for
+it: some agents load a server's tools only when you ask for them, or put the server's name in
+front, as in <code>sc-blackbox__sdk_overview</code>.</p>
+<p><strong>Check:</strong> the count is 28, or <code>sdk_overview</code> answered you.</p>
 </section>
 <section aria-labelledby="step-6-put-the-skill-in-place">
 <h2 id="step-6-put-the-skill-in-place">Step 6. Put the skill in place</h2>
@@ -428,15 +441,15 @@ read that folder, so the skill is there for all of them.</p>
 <p>The command writes into <code>FOLDER/sc-blackbox</code> and nowhere else. From a run with the folder
 <code>skills</code>:</p>
 <pre><code>Wrote the skill sc-blackbox to skills/sc-blackbox
-  New: 63 files.
+  New: 68 files.
   The skill starts at skills/sc-blackbox/SKILL.md
 An assistant finds the skill when that folder is inside its skills folder. Start a new session in the assistant so that it reads it.
 </code></pre>
 <p>If it answers <code>Nothing was written</code> and lists files, an older or changed copy of the skill
 is there. Tell the person, and run the line again with <code>--replace</code> only after their yes.</p>
-<p>If your agent has no skills folder, as JetBrains AI Assistant has none, skip the line. Its
-page says how the short block from <code>agents-snippet.md</code> goes into a rules file of a project
-instead. Offer that, and do it only after a yes.</p>
+<p>If your agent has no skills folder, as the plain Chat mode of JetBrains AI Assistant has
+none, skip the line. Its page says how the short block from <code>agents-snippet.md</code> goes into
+a rules file of a project instead. Offer that, and do it only after a yes.</p>
 <p><strong>Check:</strong> the file <code>SKILL.md</code> is in <code>FOLDER/sc-blackbox</code>. Where your agent's page has the
 person upload the skill, as in Claude Desktop, the check holds when they tell you that
 <code>sc-blackbox</code> is in their list of skills. Where your agent has no skills folder, it holds
@@ -532,8 +545,9 @@ both;</li>
 skill over an unchanged copy of the old one in your agent's skills folder.</li>
 </ul>
 <p>One more small file comes by itself: <code>version-check.json</code>, beside the settings file, where
-the version check notes when it last asked and the newest version it heard of. Switching
-the check off removes it, and so does <code>sc-blackbox-mcp setup --forget</code>.</p>
+the version check notes when it last asked and the newest version it heard of.
+<code>sc-blackbox-mcp setup --version-check off</code> removes it, and so does
+<code>sc-blackbox-mcp setup --forget</code>. With the environment variable alone it stays.</p>
 <p>It writes no log file, and no other cache. It reads your game's files only in <code>setup</code>, and later
 only if you said yes there: then it reads the passphrase from your game's profile, and on
 Windows it looks at the list of running programs to find the game's folder. It never

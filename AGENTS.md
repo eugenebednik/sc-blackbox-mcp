@@ -45,8 +45,10 @@ the top.** It is the whole job: the rules, then seven steps that each end with a
 
 ## Part 2. You build an app with SC Blackbox
 
-**First: look at your own list of tools. If `sdk_overview` is there, call it.** If it is not
-there, the server is not connected: do Part 1, then come back.
+**First: find the tool `sdk_overview` and call it.** If it is not in your list of tools,
+search for it: some agents load a server's tools only when you ask for them, or put the
+server's name, `sc-blackbox`, in front of each. If you cannot find it, the server is not
+connected: do Part 1, then come back.
 
 Then read [skills/sc-blackbox/SKILL.md](skills/sc-blackbox/SKILL.md), unless your agent has
 loaded the skill `sc-blackbox` already. It has the order of work for "build me an app that
@@ -108,7 +110,7 @@ python3 scripts/check-docs.py
 ```
 
 Each ends with a line that says that all is well, such as
-`site/dist is what the build makes: 97 files, unchanged.` They need Node.js 22.18 or newer
+`site/dist is what the build makes: 107 files, unchanged.` They need Node.js 22.18 or newer
 and Python 3.8 or newer, and `check-docs.py` needs the program built. These four lines were
 run on macOS on 2026-12-18.
 
@@ -122,7 +124,7 @@ examples' tests and the site. [CONTRIBUTING.md](CONTRIBUTING.md) says how a chan
 | `src/` | The program: one binary, `sc-blackbox-mcp`. `src/lib.rs` says how it is put together. |
 | `tests/` | The tests. `tests/common/mod.rs` has the stand-ins they share. |
 | `guides/` | The guides the server gives through `sdk_guide`. Adding a guide is adding a file. |
-| `sdk/` | Unchanged copies of CIG's SDK files for one release, with CIG's licence. |
+| `sdk/` | Unchanged copies of CIG's files, with CIG's licence: the SDK's for one release, and the list of the game's actions from CIG's Stream Deck plugin. |
 | `skills/sc-blackbox/` | The skill. All but `SKILL.md` and one note are copies: see below. |
 | `docs/` | The documents for people, and under `docs/agents/` one page for each agent. |
 | `docs/architecture.md`, `docs/security-model.md` | How the program is put together; what it promises about security, and why the promises hold. Change them with the code they describe. |
@@ -196,9 +198,18 @@ list:
   first the move above, then [guides/general/adding-an-api.md](guides/general/adding-an-api.md),
   in a pull request of its own.
 
+**Every new reading, every new value of a state and every new action goes into the fake
+game**, in the same pull request as the move, so that people can build with all of the SDK.
+The scenario `all_readings` carries them, and tests fail when the schemas have one that it
+does not.
+
 Each Monday the workflow `.github/workflows/sdk-watch.yml` compares CIG's newest release
-with `Cargo.toml` and opens an issue with the steps as a checklist. To make the same
-comparison yourself, run `node scripts/ci/sdk-watch.mjs`.
+with `Cargo.toml` and opens an issue with the steps as a checklist. The issue names each
+new reading, state and action. To make the same
+comparison yourself, run `node scripts/ci/sdk-watch.mjs`. It also compares the list of the
+game's actions in `sdk/` with the newest one that CIG publishes; by hand that is
+`node scripts/ci/actions-watch.mjs`. The last part of the first guide says how to take over a
+new list.
 
 ## The pointer files
 
@@ -216,15 +227,15 @@ The Gemini CLI extension does not load `GEMINI.md`: `gemini-extension.json` name
 reaches those who work on this repository, and not everyone who installs the extension.
 
 No pointer file is needed for the agents whose documentation says they read `AGENTS.md`
-itself: Codex, Cursor, GitHub Copilot in VS Code, Windsurf (Devin), Cline, Zed, goose and
-Junie. That was checked against each product's documentation on 2026-12-18; the pages in
-`docs/agents/` name the addresses.
+itself: Codex, Cursor and Grok Build, GitHub Copilot in VS Code and in Visual Studio 2026
+(from version 18.12 on), Google Antigravity, Windsurf (Devin), Cline, Zed, goose, Junie, Kiro
+and OpenCode. That was checked against each product's documentation on 2026-12-23.
 
-One agent with a page in `docs/agents/` reads neither: JetBrains AI Assistant, the chat in
-JetBrains IDEs. Its documentation names only rules files in `.aiassistant/rules/` of a
-project, and does not mention `AGENTS.md`. Whether a rules file there can make it read this
-file was not checked, so there is no pointer file for it, and its chat gets none of these
-rules in this repository. Junie, JetBrains' other agent, reads this file.
+One chat with a page in `docs/agents/` reads neither: the plain Chat mode of JetBrains AI
+Assistant. Its documentation names only rules files in `.aiassistant/rules/` of a project, so
+it gets none of these rules in this repository, and there is no pointer file for it. The
+agents in the JetBrains IDEs do read instruction files: Junie, Codex and GitHub Copilot read
+`AGENTS.md`, and Claude Agent reads `CLAUDE.md`.
 
 `tests/agent_files.rs` fails when a pointer file holds more than its line, when this file
 does not name a pointer file, and when another instruction file for agents appears at the

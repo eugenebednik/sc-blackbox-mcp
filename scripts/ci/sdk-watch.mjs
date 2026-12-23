@@ -15,9 +15,19 @@
 //   - the schema packages of every .proto file of that release with those of the copies
 //     under sdk/<pinned tag>/.
 //
+// When there is a newer release, it also fetches the pinned one and lists what the newer
+// one adds: every reading (a field of a message or of the field catalog), every value of a
+// state, and every action it names. Each of them must be added to the fake game, so the
+// issue names them one by one. The tests in src/telemetry/scenario.rs and
+// src/telemetry/mock.rs then fail until the readings, the states and the actions of the
+// schema files are there.
+//
 // A newer tag means: move to it, as guides/general/updating-the-sdk.md says. A crate or a
 // schema package that the server does not cover is the sign of a new API: after the move,
 // guides/general/adding-an-api.md.
+//
+// The game's full list of actions is not in the SDK. scripts/ci/actions-watch.mjs watches the
+// one that CIG publishes with its Stream Deck plugin.
 //
 // It asks GitHub's API for CIG's releases, and fetches the newest one with git into a
 // temporary folder, which it removes again. It changes nothing in this repository. A
@@ -53,7 +63,7 @@ export const CIG_REPOSITORY = 'cig-oss/starcitizen-sdk';
 const CIG_URL = `https://github.com/${CIG_REPOSITORY}`;
 
 /** This project's repository, for the links in an issue when GITHUB_REPOSITORY is not set. */
-const THIS_REPOSITORY = 'eugenebednik/sc-blackbox-mcp';
+export const THIS_REPOSITORY = 'eugenebednik/sc-blackbox-mcp';
 
 /** The guide for a new release, the guide for a new API, and the checklist an issue carries. */
 export const UPDATE_GUIDE = 'guides/general/updating-the-sdk.md';
@@ -199,6 +209,115 @@ export function sdkParts(folder) {
   return { crates: crates.sort(), packages: packagesBelow(folder) };
 }
 
+/** The text of a schema file or of fields.toml without its comments. */
+const withoutComments = (text, mark) =>
+  text
+    .split('\n')
+    .map((line) => (line.includes(mark) ? line.slice(0, line.indexOf(mark)) : line))
+    .join('\n');
+
+/**
+ * The fields and the enum values that a schema file defines, as "Message.field" and
+ * "Enum.VALUE", with the messages and enums around them in front: "Outer.Inner.field".
+ */
+export function schemaNames(protoText) {
+  const fields = [];
+  const values = [];
+  const around = [];
+  const text = withoutComments(protoText.replace(/\/\*[\s\S]*?\*\//g, ' '), '//');
+  // A block's start, a block's end, or one statement up to its semicolon.
+  for (const [piece] of text.matchAll(/[^;{}]*\{|\}|[^;{}]+;/g)) {
+    if (piece === '}') {
+      around.pop();
+      continue;
+    }
+    if (piece.endsWith('{')) {
+      const block = /\b(message|enum|oneof|service|extend)\s+([\w.]+)\s*\{$/.exec(piece);
+      around.push({ kind: block?.[1] ?? 'other', name: block?.[2] ?? '' });
+      continue;
+    }
+    // A oneof is no part of a field's name: its fields belong to the message around it.
+    const inside = around.filter((block) => block.kind === 'message' || block.kind === 'enum');
+    const innermost = around.findLast((block) => block.kind !== 'oneof');
+    const statement = /(?:^|\s)(\w+)\s*=\s*-?(?:0x[0-9a-fA-F]+|\d+)\s*(?:\[[\s\S]*\])?\s*;$/.exec(piece);
+    if (!statement || !innermost || /^\s*(?:option|reserved|extensions)\b/.test(piece)) {
+      continue;
+    }
+    const name = [...inside.map((block) => block.name), statement[1]].join('.');
+    if (innermost.kind === 'enum') {
+      values.push(name);
+    } else if (innermost.kind === 'message') {
+      fields.push(name);
+    }
+  }
+  return { fields, values };
+}
+
+/**
+ * Every action that a text of the SDK names. Two kinds: a quoted name in an `access` line
+ * of fields.toml, whatever it looks like, and a word that starts with "v_", as the game's
+ * vehicle actions do, anywhere, comments included.
+ */
+export function actionNames(text) {
+  const names = new Set();
+  for (const [line] of text.matchAll(/^\s*access\s*=.*$/gm)) {
+    for (const [, name] of line.matchAll(/\b(?:Toggle|action|forward|back)\s*=\s*"([^"]+)"/g)) {
+      names.add(name);
+    }
+  }
+  for (const [name] of text.matchAll(/\bv_[a-z0-9]+(?:_[a-z0-9]+)*\b/g)) {
+    names.add(name);
+  }
+  return [...names];
+}
+
+/**
+ * What a release of the SDK, unpacked in a folder, can show and do: its names, sorted. With
+ * `packages`, only the schema files of these packages count: a new API has no place in this
+ * fake game, and gets one of its own.
+ */
+export function sdkNames(folder, packages = null) {
+  const fields = new Set();
+  const values = new Set();
+  const catalog = new Set();
+  const actions = new Set();
+  for (const file of filesBelow(folder, (name) => name.endsWith('.proto') || name === 'fields.toml')) {
+    const text = readFileSync(file, 'utf8');
+    if (packages && file.endsWith('.proto') && !packages.includes(schemaPackage(text))) {
+      continue;
+    }
+    actionNames(text).forEach((name) => actions.add(name));
+    if (file.endsWith('.proto')) {
+      const names = schemaNames(text);
+      names.fields.forEach((name) => fields.add(name));
+      names.values.forEach((name) => values.add(name));
+    } else {
+      for (const [, id] of withoutComments(text, '#').matchAll(/^\s*id\s*=\s*"([^"]+)"/gm)) {
+        catalog.add(id);
+      }
+    }
+  }
+  const sorted = (names) => [...names].sort();
+  return { fields: sorted(fields), values: sorted(values), catalog: sorted(catalog), actions: sorted(actions) };
+}
+
+/** The names of `next` that `previous` does not have, kind by kind. */
+export function addedNames(previous, next) {
+  const added = {};
+  for (const kind of Object.keys(next)) {
+    added[kind] = next[kind].filter((name) => !previous[kind].includes(name));
+  }
+  return added;
+}
+
+/** The kinds of names, and how a sentence calls each. */
+const KINDS = [
+  ['fields', 'New readings (fields of the schemas)'],
+  ['values', 'New values of a state'],
+  ['catalog', 'New values of the field catalog'],
+  ['actions', 'New actions'],
+];
+
 /** The marker an issue of this script carries, so that it is found again whatever its title. */
 export function markerFor(tag) {
   return `<!-- sdk-watch: ${tag} -->`;
@@ -260,7 +379,7 @@ export function issueTitle(tag, findings) {
 const listed = (names) => names.map((name) => `\`${name}\``).join(', ');
 
 /** The text of the issue: what was found, then the checklist of the template. */
-export function issueBody({ repository, pinned, newest, findings, template }) {
+export function issueBody({ repository, pinned, newest, findings, added = null, template }) {
   const guide = (file) => `https://github.com/${repository}/blob/main/${file}`;
   const lines = [markerFor(newest.tag_name), '', 'The weekly check `.github/workflows/sdk-watch.yml` found this:', ''];
   const published = (newest.published_at ?? '').slice(0, 10);
@@ -280,6 +399,18 @@ export function issueBody({ repository, pinned, newest, findings, template }) {
   }
   if (findings.gonePackages.length > 0) {
     lines.push(`- \`${newest.tag_name}\` no longer has schema packages that the server covers: ${listed(findings.gonePackages)}.`);
+  }
+  if (added) {
+    lines.push('', '**Add to the fake game:**', '');
+    const found = KINDS.filter(([kind]) => added[kind].length > 0);
+    for (const [kind, words] of found) {
+      lines.push(`- [ ] ${words}: ${listed(added[kind])}`);
+    }
+    lines.push(
+      found.length > 0
+        ? '\nEvery one of them belongs in the fake game, so that people can build with it: step 6 of the guide says where.'
+        : `Nothing: what the server covers of \`${newest.tag_name}\` has no reading, no state and no action that \`${pinned.tag}\` does not have.`,
+    );
   }
   if (findings.newer) {
     lines.push('', `Move to \`${newest.tag_name}\` with the guide [Updating to a new SDK release](${guide(UPDATE_GUIDE)}).`);
@@ -328,7 +459,8 @@ export async function watch({ repositoryFolder, repository, releases, fetchSdk, 
   const published = (newest.published_at ?? '').slice(0, 10);
   lines.push(`CIG's newest release is ${newest.tag_name}${published ? `, published on ${published}` : ''}.`);
 
-  const parts = sdkParts(await fetchSdk(newest.tag_name));
+  const newestFolder = await fetchSdk(newest.tag_name);
+  const parts = sdkParts(newestFolder);
   const findings = compareParts({ pinned, newestTag: newest.tag_name, parts, covered });
   const crateNote = findings.newCrates.length > 0 ? `The server does not use ${findings.newCrates.join(', ')}.` : 'The server uses each of them.';
   const packageNote =
@@ -354,6 +486,16 @@ export async function watch({ repositoryFolder, repository, releases, fetchSdk, 
   if (findings.newer) {
     lines.push(`To do: move from ${pinned.tag} to ${newest.tag_name}, as ${UPDATE_GUIDE} says.`);
   }
+  const added = findings.newer ? addedNames(sdkNames(await fetchSdk(pinned.tag), covered.packages), sdkNames(newestFolder, covered.packages)) : null;
+  if (added) {
+    const found = KINDS.filter(([kind]) => added[kind].length > 0);
+    for (const [kind, words] of found) {
+      lines.push(`To do: add to the fake game. ${words}: ${added[kind].join(', ')}.`);
+    }
+    if (found.length === 0) {
+      lines.push(`Nothing to add to the fake game: what the server covers of ${newest.tag_name} has no new reading, state or action.`);
+    }
+  }
   if (findings.newCrates.length + findings.newPackages.length > 0) {
     lines.push(`To do: a part that the server does not cover is the sign of a new API. ${API_GUIDE} says what to do.`);
   }
@@ -372,34 +514,42 @@ export async function watch({ repositoryFolder, repository, releases, fetchSdk, 
   return {
     lines,
     tag: newest.tag_name,
-    issue: { title, body: issueBody({ repository, pinned, newest, findings, template }) },
+    issue: { title, body: issueBody({ repository, pinned, newest, findings, added, template }) },
   };
 }
 
+/** One answer of GitHub's API. */
+async function askGithub(address, token, accept) {
+  const headers = { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'sdk-watch' };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const answer = await fetch(address, { headers });
+  if (!answer.ok) {
+    throw new Error(`GitHub answered ${answer.status} ${answer.statusText} for ${address}.`);
+  }
+  return answer;
+}
+
+/** The text of one file from GitHub's API. */
+export async function githubText(address, token) {
+  return (await askGithub(`https://api.github.com${address}`, token, 'application/vnd.github.raw+json')).text();
+}
+
 /** Every entry of a list from GitHub's API, page by page. */
-async function githubList(address, token) {
+export async function githubList(address, token) {
   const entries = [];
   let next = `https://api.github.com${address}`;
   for (let page = 0; next && page < MOST_PAGES; page += 1) {
-    const headers = {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'sdk-watch',
-    };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-    const answer = await fetch(next, { headers });
-    if (!answer.ok) {
-      throw new Error(`GitHub answered ${answer.status} ${answer.statusText} for ${next}.`);
-    }
+    const answer = await askGithub(next, token, 'application/vnd.github+json');
     entries.push(...(await answer.json()));
     next = /<([^>]+)>;\s*rel="next"/.exec(answer.headers.get('link') ?? '')?.[1] ?? null;
   }
   return entries;
 }
 
-function readArguments(argv) {
+/** The arguments of this script and of actions-watch.mjs. */
+export function readArguments(argv) {
   let body = null;
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === '--body' && argv[index + 1]) {

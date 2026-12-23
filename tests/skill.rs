@@ -167,6 +167,9 @@ fn the_main_file_names_no_product_and_no_model() {
         "junie",
         "jetbrains",
         "grok",
+        "opencode",
+        "kiro",
+        "antigravity",
     ] {
         let found = text
             .split(|c: char| !c.is_ascii_alphanumeric())
@@ -401,6 +404,39 @@ fn a_tilde_the_shell_did_not_expand_is_refused() {
         Err(SkillError::Tilde)
     ));
     assert!(!Path::new("~").exists(), "no folder named ~ was made");
+}
+
+#[test]
+fn a_home_folder_the_shell_did_not_fill_in_is_refused_with_what_to_type() {
+    // `$HOME` in the Windows Command Prompt or in single quotes, `%USERPROFILE%` elsewhere.
+    for (typed, word) in [
+        ("$HOME/.agents/skills", "$HOME"),
+        ("%USERPROFILE%/.agents/skills", "%USERPROFILE%"),
+        (r"%UserProfile%\.agents\skills", "%UserProfile%"),
+    ] {
+        let mut terminal = ScriptedTerminal::new(&[], &[]);
+        assert!(!cli::skill(&mut terminal, Path::new(typed), false));
+        assert!(!Path::new(word).exists(), "no folder named {word} was made");
+        let printed = terminal.printed();
+        for line in [
+            format!("your shell did not put your home folder in the place of {word}. Nothing was written."),
+            "In the Windows Command Prompt, type \"%USERPROFILE%/.agents/skills\".".to_owned(),
+            "In PowerShell, on macOS and on Linux, type \"$HOME/.agents/skills\"".to_owned(),
+        ] {
+            assert!(printed.contains(&line), "{line:?} is not in:\n{printed}");
+        }
+    }
+    let alone = write_skill(Path::new("$HOME"), false);
+    assert!(matches!(alone, Err(SkillError::Io { .. })), "{alone:?}");
+}
+
+#[test]
+fn a_folder_that_only_looks_like_a_home_folder_is_written() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    for name in ["$HOME", "%USERPROFILE%", "$HOMEWORK", "$games"] {
+        let named = scratch.path().join(name).join("skills");
+        write_skill(&named, false).expect("the full path names a real place");
+    }
 }
 
 #[test]

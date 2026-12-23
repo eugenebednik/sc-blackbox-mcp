@@ -21,7 +21,8 @@ Everything up to [Your own game](#your-own-game) needs no game, no account and n
 passphrase.
 
 The answers on this page were copied from real calls to the server, made on macOS on
-2026-12-18 with version 0.1.0. They are laid out for reading, and `...` stands where a part
+2026-12-18 with version 0.1.0. Some are newer, such as those with 194 actions: they are from
+version 0.4.0, on 2026-12-23. They are laid out for reading, and `...` stands where a part
 was left out. The calls were made directly, not through an agent, so no agent's own words
 are shown: your agent asks and answers in its own way.
 
@@ -216,7 +217,7 @@ The agent calls `telemetry_mock_start`. The answer says where the fake game list
   ...
   "frames_from": "the made-up scenario \"flight\", played 20 times in a row",
   ...
-  "next": "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up."
+  "next": "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up. To see every reading of the SDK with data, use frames \"all_readings\"."
 }
 ```
 
@@ -230,13 +231,13 @@ node src/main.ts --mock 127.0.0.1:50577 --passphrase test-passphrase --seconds 2
 ```
 Schemas: CIG's SDK release sc-5.0.4, loaded from sdk/sc-5.0.4/
 status: connecting to the fake game
-actions: 31 can be triggered, 1 of them can be held (v_invoke_ping)
-  v_ifcs_command_toggle  [mock]
-  v_ifcs_core_toggle  [mock]
-  v_ifcs_gravity_compensation_toggle  [mock]
-  v_ifcs_proximity_assist_toggle  [mock]
-  v_ifcs_speed_limiter_toggle  [mock]
-  ... and 26 more
+actions: 194 can be triggered, 7 of them can be held (foip_pushtotalk, foip_pushtotalk_proximity, foip_viewownplayer, v_ifcs_speed_limiter_down, v_ifcs_speed_limiter_up, v_invoke_ping, v_scanning_trigger_scan)
+  v_lights  [lights_controller]
+  v_lights_off  [lights_controller]
+  v_lights_on  [lights_controller]
+  mobiglas  [player]
+  toggleEquipHelmet  [player]
+  ... and 189 more
 status: connected
 event: GAME_EVENT_TYPE_ACTOR_SPAWN (frame 1000)
 event: GAME_EVENT_TYPE_ACTOR_ENTER_SEAT (frame 1002)
@@ -465,15 +466,25 @@ The agent calls `telemetry_actions` with the query "landing":
 {
   "from": "mock",
   ...
-  "total": 31,
-  "matching": 1,
+  "total": 194,
+  "matching": 3,
   ...
   "actions": [
     {
       "action_name": "v_toggle_landing_system",
-      "category": "mock",
+      "category": "spaceship_movement",
       "holdable": false,
       "changes_catalog_fields": ["gear"]
+    },
+    {
+      "action_name": "v_deploy_landing_system",
+      "category": "spaceship_movement",
+      "holdable": false
+    },
+    {
+      "action_name": "v_retract_landing_system",
+      "category": "spaceship_movement",
+      "holdable": false
     }
   ],
   ...
@@ -570,7 +581,7 @@ First it looks for the passphrase in the game's own profile on this computer.
   No passphrase was stored. The choice is kept in <the settings file> (the choice and the game's folder, never the passphrase).
 
 Testing it against the game at 127.0.0.1:49527
-  The game accepted the passphrase. It lists 31 actions.
+  The game accepted the passphrase. It lists 194 actions.
 
 Done. What to do next:
   In your MCP client's configuration, start the server with --live, so that it may connect to your game:
@@ -604,11 +615,16 @@ Step 3 of 4: store it
 
 Step 4 of 4: test it
   Is the game running? Test the passphrase against 127.0.0.1:49532 now? [Y/n]
-  The game accepted the passphrase. It lists 31 actions.
+  The game accepted the passphrase. It lists 194 actions.
 ```
 
 In that test a stand-in took the key store's place: nothing was written to a real key
 store while this page was written.
+
+At the question about the test, only Enter, `y` or `yes` sends the passphrase to the
+address in the question. With any other answer nothing is sent, and also when you give no
+answer and press Ctrl-D (on Windows, Ctrl-Z and Enter). If the address is not on this
+computer, setup first says that the connection is not encrypted.
 
 Two things can go wrong at the test:
 
@@ -637,11 +653,20 @@ write
 Where the entry is one command line, write `--live` after the program's path. Then start
 your agent again.
 
-If you installed SC Blackbox as a plugin of Claude Code or VS Code, or as an extension of
-Gemini CLI, its entry is in the plugin's own files: you cannot add `--live` to it, and an
-update would write it again. Remove the plugin, add the server by the steps on your agent's
-page, and change that entry. The part "The same as a plugin" or "The same as an extension"
-of the page says so too.
+If your game does not listen at the usual address, `127.0.0.1:2942`, and you named its
+address in setup with `--game-address`, name it here too, in place of `HOST:PORT`. Setup
+does not keep it:
+
+```json
+"args": ["--live", "--game-address", "HOST:PORT"]
+```
+
+If you installed SC Blackbox as a plugin of Claude Code or VS Code, its entry is in the
+plugin's own files: you cannot add `--live` to it, and an update would write it again. Remove
+the plugin, add the server by the steps on your agent's page, and change that entry. The part
+"The same as a plugin" of the page says so too. If you installed it as an extension of Gemini
+CLI, keep the extension and add an entry of your own with `--live`: the part "The same as an
+extension" of [its page](agents/gemini-cli.md#the-same-as-an-extension) says how.
 
 To see that it worked, ask:
 
@@ -778,8 +803,10 @@ without it. Then the action is refused, and the answer says that the server has 
 session and what to do: add `DISPLAY` (or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`) to the
 `"env"` of the server's entry in your agent, with the values that
 `echo $DISPLAY $WAYLAND_DISPLAY $XDG_RUNTIME_DIR` prints in a terminal on your desktop, and
-start the agent again. `sc-blackbox-mcp doctor` on Linux says the same. This was not tried:
-there was no Linux computer where this page was written.
+start the agent again. `sc-blackbox-mcp doctor` on Linux says the same. The values can be
+others after you sign in again: when they lead to no desktop session any more, the action is
+refused too, and the answer says to set them anew. This was not tried: there was no Linux
+computer where this page was written.
 
 ### Switch it all off again
 
@@ -819,7 +846,7 @@ that made the setup run above, they read:
 
 ```
 [ok]   Passphrase in use: the one from the game's own profile (LIVE).
-[ok]   Game at 127.0.0.1:49527: accepted the passphrase from the game's own profile (LIVE). It lists 31 actions.
+[ok]   Game at 127.0.0.1:49527: accepted the passphrase from the game's own profile (LIVE). It lists 194 actions.
 
 Result: the server works with the fake game. Your game accepts the passphrase. To use it, start the server with --live in your MCP client's configuration (`sc-blackbox-mcp serve --live`).
 ```
@@ -834,9 +861,12 @@ Fake game listening at 127.0.0.1:49401
   Point your client at that address. Press Ctrl-C to stop.
 ```
 
-It takes three options. `--passphrase TEXT` makes it demand a made-up passphrase.
-`--capture FILE` replays a capture file in place of the made-up flight. `--interval-ms N`
-sets the time between two frames; 50 is the game's own pace.
+It takes four options. `--passphrase TEXT` makes it demand a made-up passphrase.
+`--frames NAME` plays another made-up scenario than the flight: `on_foot`, or
+`all_readings`, where every reading has data and every state takes each of its values.
+`--capture FILE` replays a capture file instead. A file on another computer is refused: copy
+it to this one first. `--interval-ms N` sets the time between two frames; 50 is the game's
+own pace.
 
 `sc-blackbox-mcp setup` gives the server your game's passphrase, and
 `sc-blackbox-mcp setup --forget` removes it again. Both are described under
@@ -881,7 +911,7 @@ Find what you see in the left column.
 | What you see | Why | What to do |
 |---|---|---|
 | `command not found: sc-blackbox-mcp`, or on Windows that the name is not recognized | Your terminal does not look into the folder the program is in. | The fix is at the step "See that it runs" in [install.md](install.md). |
-| Your agent has no tools named `sdk_...` or `telemetry_...` | The agent did not start the server. | Run `sc-blackbox-mcp doctor`. If it ends with "the server works with the fake game", the entry in the agent is the problem: go through your agent's page again, and start the agent again. |
+| Your agent has no tools named `sdk_...` or `telemetry_...` | The agent loads a server's tools only when they are asked for, or it did not start the server. | Ask it: "Call sdk_overview from sc-blackbox." If it cannot, run `sc-blackbox-mcp doctor`. If it ends with "the server works with the fake game", the entry in the agent is the problem: go through your agent's page again, and start the agent again. |
 | `There is no connection.` | The agent tried to read before it connected. | Ask it to start the fake game and connect. It calls `telemetry_mock_start`, then `telemetry_connect`. |
 | `No fake game is running, so there is nothing to connect to.` | The fake game was stopped, or the agent's session is a new one. | Ask it to start the fake game again. A new fake game has a new address. |
 | `There is no frame, because the connection is "disconnected".` | The connection was lost. | Ask "what is the status?". `telemetry_status` says why and what to do. |
@@ -890,11 +920,12 @@ Find what you see in the left column.
 | `The game's passphrase is never a tool argument. Nothing was sent.` | The agent tried to pass a passphrase for your game. | Nothing: it was refused. If the agent asks you for the passphrase, do not give it. Run `sc-blackbox-mcp setup` yourself. |
 | `[FAIL] Game at ...: refused the passphrase` from `doctor --game` | The stored passphrase is not the one the game has now. | Run `sc-blackbox-mcp setup` again. |
 | `Game at 127.0.0.1:2942: nothing answers.` from `doctor --game` | The game is not running, or its telemetry is off. | That is fine if you only use the fake game. Otherwise see [step 1](#1-switch-telemetry-on-in-the-game). |
+| `The server stops at the problem marked [FAIL] above and does not try the next source.` from `doctor` | The text in the environment variable `SC_BLACKBOX_TELEMETRY_PASSPHRASE` cannot be a passphrase, or the settings file cannot be read. The server then does not go on to a passphrase it could still use. | Do what the line under `[FAIL]` says. |
 | `[FAIL] Game: not asked. --game sends the passphrase to the game, so it needs a person at a terminal, and there is none here. Nothing was sent.` | `doctor --game` was started by a program, such as your agent. | Open a terminal yourself and type `sc-blackbox-mcp doctor --game` there. |
 | `error: the following required arguments were not provided: --live` | The entry has `--live-actions` without `--live`. | Write both. |
 | `An https:// address cannot be used: the game's telemetry service does not use encryption` | `--game-address` was given an `https://` address. | Write it as `host:port`, for example `127.0.0.1:2942`. |
 | `This server was started without --live-actions, so it never sends an action to a real game. Nothing was sent.` | The agent tried an action against your game. | Test the action against the fake game, or see [Actions](#actions-and-the-window-that-asks-you). |
-| `The confirmation window could not be shown` | The server has no screen to show it on. On Linux: the agent started the server without your desktop session, or there is no `zenity` owned by root in `/usr/bin` or `/bin`. | Nothing was sent. Do what the rest of the answer says. Without a desktop session, add `DISPLAY` (or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`) to the `"env"` of the server's entry, as [Actions](#actions-and-the-window-that-asks-you) says. `sc-blackbox-mcp doctor` says what the window needs. |
+| `The confirmation window could not be shown` | The server has no screen to show it on. On Linux: the agent started the server without your desktop session, or with the values of an earlier one, or there is no `zenity` owned by root in `/usr/bin` or `/bin`. | Nothing was sent. Do what the rest of the answer says. Without a desktop session, or with an earlier one, set `DISPLAY` (or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`) in the `"env"` of the server's entry, as [Actions](#actions-and-the-window-that-asks-you) says. `sc-blackbox-mcp doctor` says what the window needs. |
 | `... exists already. Nothing was written.` | A capture file of that name is there. | Ask for another name, or say that the file may be replaced. |
 | `... exists and is not a capture, so it was not replaced. Nothing was written.` | The file at that path is not a capture. Only an empty file or an earlier capture is replaced. | Ask for another name. |
 | `... is inside the game's folder ... Nothing was written.` | The agent tried to write a capture into the game's folder. | Ask for a path in your app's own folder, such as `/home/me/app/captures`. |
@@ -958,9 +989,10 @@ No. It is free, and CIG's licence requires that tools built on the SDK stay free
 
 Any agent that can start a local MCP server. MCP, the Model Context Protocol, is the way
 an agent uses helper programs. [install.md](install.md#add-it-to-your-agent) has a page for
-Claude Code, Claude Desktop, Codex, Cursor, VS Code with GitHub Copilot, Gemini CLI,
-Windsurf, Cline, Zed, goose and the JetBrains IDEs, and one for any other agent. Each page
-says what was tried with that agent and what was not.
+Claude Code, Claude Desktop, Codex, Cursor and Grok Build, GitHub Copilot in VS Code, in
+Visual Studio and in a terminal, Google Antigravity, Gemini CLI, Windsurf (Devin Desktop),
+Cline, Zed, goose, the JetBrains IDEs, Kiro and OpenCode, and one for any other agent. Each
+page says what was tried with that agent and what was not.
 
 ### Which version of the game does it fit?
 

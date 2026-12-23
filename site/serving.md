@@ -18,10 +18,12 @@ site ever moves, change it there, run `node site/build.mjs`, and serve the new f
 - An address with no file behind it gets the status `404`, never the front page with `200`.
 - Every reader gets the same bytes. The answer does not depend on who asks: not on the
   `User-Agent`, not on `Accept`, not on a cookie, not on the country.
-- It changes no file on the way out, and nothing in front of it does. No script for
-  statistics is added, no banner, no rewritten address. Compression is fine. The one
-  change is made before, when the site is put up: the values of the facts on the front
-  page, as [The facts on the front page](#the-facts-on-the-front-page) says.
+- It changes no file on the way out, and nothing in front of it does: no banner, no
+  rewritten address. Compression is fine. Two changes are made before, when the site is put
+  up: the values of the facts on the front page, as
+  [The facts on the front page](#the-facts-on-the-front-page) says, and one script for
+  statistics on each page, Cloudflare Web Analytics, as
+  [What belongs to the server](#what-belongs-to-the-server) says. No other script is added.
 
 ## Headers on every answer
 
@@ -34,16 +36,26 @@ site ever moves, change it there, run `node site/build.mjs`, and serve the new f
 | `Strict-Transport-Security` | `max-age=31536000` |
 | `Cache-Control` | `no-cache` |
 
-`Content-Security-Policy` is the list of what a page may load. With this one a page loads
-its stylesheets and scripts from this site and nothing from anywhere else. The copy
+`Content-Security-Policy` is the list of what a page may load. The one in the table is what
+the pages need as the build makes them, and what `site/preview.mjs` sends. With it a page
+loads its stylesheets and scripts from this site and nothing from anywhere else. The copy
 button still works: its script is the file `/copy.js`, and no page has a script or a style
 written into it. So the policy needs no `'unsafe-inline'`, and must never get one.
 `frame-ancestors 'none'` and `X-Frame-Options` keep other sites from showing these pages
 inside their own.
 
-The server of the home page, development.sc, sends a policy that also allows its own fonts
-and pictures written into a page (`font-src 'self'` and `img-src 'self' data:`). That
-policy keeps every promise of this site too, so one policy for both sites is fine.
+The live site needs a wider policy, because the script for statistics comes from Cloudflare
+and sends what it counts there. The policy in the table would block it. This is what
+<https://blackbox.development.sc> sent on 2026-12-23:
+
+```text
+default-src 'none'; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+```
+
+So a page there loads one script from another server besides its own files, and may load
+nothing else from elsewhere. This policy also allows the site's own fonts and pictures
+written into a page (`font-src 'self'` and `img-src 'self' data:`). A server that adds no
+script for statistics sends the policy in the table.
 
 `Strict-Transport-Security` is for this name only. Leave `includeSubDomains` out.
 
@@ -301,5 +313,7 @@ headers, `Permissions-Policy` and `Cross-Origin-Opener-Policy`, are the ones the
 the home page sends; they do no harm here and are not needed.
 
 It worked when the real server gives the same status and the same `Content-Type` for each
-of these addresses, and the headers of the table above on each. That was not tried: the
-site was not at its address when this page was written.
+of these addresses, and the headers of the table above on each, with the live site's own
+`Content-Security-Policy`. On 2026-12-23, <https://blackbox.development.sc> gave the same
+status and the same `Content-Type` for all fifteen. The headers were compared for `/` and
+`/install.md`, and were those.

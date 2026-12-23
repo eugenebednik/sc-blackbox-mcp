@@ -85,7 +85,11 @@ Three ways, from the least work to the most:
   Nothing to do: this project is on CIG's newest release and covers all of it.
   ```
 
-  When CIG's release is newer, the last lines start with `To do:` and name this guide.
+  When CIG's release is newer, the last lines start with `To do:` and name this guide. They
+  also name every reading, every value of a state and every action that the new release adds,
+  each of which step 6 adds to the fake game. The issue of the weekly check lists the same
+  names. CIG's full list of actions comes from elsewhere: see
+  [the last part of this guide](#when-only-cigs-list-of-actions-is-new).
 - **CIG's own list.** The releases are at
   <https://github.com/cig-oss/starcitizen-sdk/releases>. The tags, with no browser:
 
@@ -246,7 +250,8 @@ reviewer sees it too.
 
 | What changed | What it means | What to do |
 |---|---|---|
-| A schema file gained a message, a field, an enum value or a call | Added. Nothing breaks. | Nothing for the move: after it, `sdk_reference_search` and `sdk_describe` know it. If a guide or a tool should use it, that is a change of its own, after the move. |
+| A schema file gained a message, a field, an enum value or a call | Added. Nothing breaks. | Add each field and each enum value to the fake game: step 6 says where, and the tests fail until it is done. `sdk_reference_search` and `sdk_describe` know it without more work. If a guide or a tool should use it, that is a change of its own, after the move. |
+| CIG names an action that it did not name before, in `fields.toml` or in a comment | Added. Nothing breaks. | The fake game lists it by itself when the field catalog binds it to a field. Add any other one: step 6. |
 | A schema file changed a comment, a name or a type | Changed. | Look for each name in this project: `git grep -n NAME`. The build and the tests show what breaks (step 10). |
 | A schema file lost a field, or reserved its number | Removed. Code that reads it no longer compiles. | The same as above. A guide that names the field must change too. |
 | A new package version of an API the server covers, such as `sc.game.telemetry.v2` | A change that breaks every client. | Stop and open an issue first. This has not happened yet, and no step here covers it. |
@@ -286,8 +291,9 @@ Both lines print nothing. A line `cp: ...: No such file or directory` names a fi
 new release does not have.
 
 The old folder goes. The server serves one release, the build compiles the schemas of one
-release, and `tests/skill_copies.rs` fails when `sdk/` holds two folders. Git keeps the old
-files in the history.
+release, and `tests/skill_copies.rs` fails when `sdk/` holds two folders that start with
+`sc-`. Git keeps the old files in the history. The folder `stardeck-<tag>` stays: the last
+part of this guide is about it.
 
 Copy every file as it is. Do not correct a typo, change a line ending or reformat anything:
 `.gitattributes` keeps Git from changing the line endings under `sdk/`, and a test compares
@@ -416,6 +422,25 @@ have `ListActions::Hang` and `wait_for_trigger_calls`, which `sc-5.0.4` added. A
 `src/telemetry/constants.rs` lists every connection status of the SDK on purpose, so that a
 new one stops the build until its meaning is written there.
 
+Then add what is new to the fake game, so that people can build with it before they have it
+in the game. Step 1 listed the names:
+
+- **A reading or a value of a state**: give it data in `all_readings_frame` in
+  `src/telemetry/scenario.rs`. That scenario carries everything that the schemas define. A
+  test walks the schemas and names each one that is missing. When a flight or a person on
+  foot would have it too, add it to those scenarios as well.
+- **An action**: look for it in `sdk/stardeck-<tag>/actions.toml`, CIG's list of actions. The
+  fake game has every action of that file already. One that is not there goes into
+  `NAMED_ACTIONS` in `src/telemetry/mock.rs`. A test names the ones from the schema files and
+  from the field catalog. The ones in the comments of `fields.toml` are only in the list of
+  step 1, because the program does not carry that file.
+
+```
+cargo test --lib telemetry::
+```
+
+It ends with a line that starts with `test result: ok`.
+
 ## 7. Move the examples to the new release
 
 Each of the two examples in `examples/` carries its own copy of four of CIG's files, with a
@@ -501,7 +526,7 @@ Some things change with the SDK without naming its tag. Look at them for each fi
   ```
 
 - **Counts.** The documents say how many values the field catalog has (138) and how many
-  actions the fake game lists (31). If step 3 showed `fields.toml` or the mock changed, ask
+  actions the fake game lists (194). If step 3 showed `fields.toml` or the mock changed, ask
   the server in step 10 and correct each count.
 - **Sentences about what the SDK does.** `src/telemetry/constants.rs` and the guides
   `connection`, `passphrase` and `fields` describe the client's behaviour, checked against
@@ -589,7 +614,7 @@ python3 scripts/check-docs.py
 node scripts/ci/check-links.mjs
 node scripts/ci/check-release-names.mjs
 node scripts/ci/check-site.mjs
-node --test scripts/ci/sdk-watch.test.mjs
+node --test scripts/ci/sdk-watch.test.mjs scripts/ci/actions-watch.test.mjs
 ```
 
 Each ends with a line that says that everything matches, as `docs/development.md` shows,
@@ -694,7 +719,7 @@ compares, read from its code; they were not seen failing.
 | A `cp: ... No such file` line in step 4 | The new release no longer has a file of the list. | Step 3's list: was it moved or removed? Take it out of `$WORK/files.txt`, and its document out of `src/telemetry/mod.rs`. |
 | `tests/sdk_copies.rs` | A copy or a row of `PROVENANCE.md` is wrong, the folder holds a file that the table does not list, or `Cargo.toml` and the folder name different tags. | Steps 4 to 6. |
 | `tests/reference.rs` | A copied file has no document in `src/telemetry/mod.rs`, or a tag or a count in the test is the old release's. | Steps 6 and 8. |
-| `tests/skill_copies.rs` | A copy in the skill is old, `sdk/` holds two folders, or `SKILL.md` names the old tag. | Steps 4, 8 and 9. |
+| `tests/skill_copies.rs` | A copy in the skill is old, `sdk/` holds two folders that start with `sc-`, or `SKILL.md` names the old tag. | Steps 4, 8 and 9. |
 | A test names a value of the fake game, such as a field, an action or a count | The new mock sends other values. | Ask the server (step 10), then change the test and every document that shows the value. |
 | The examples' test "the numbers are the SDK's own" | A number in `telemetry-client.ts` is the old release's, or the test asked an old program. | Step 7, and `SC_BLACKBOX_MCP` in step 10. |
 | The examples' test of the schema files | A copy or a row of an example's `PROVENANCE.md` is wrong, or the two examples differ. | Step 7. |
@@ -707,3 +732,66 @@ The weekly check names a crate or a schema package that the server does not cove
 step 3 shows it. Finish this move first, with nothing of the new API in it. Then follow the
 guide `adding-an-api`, in a new pull request. Its step 1 copies the new API's files into the
 same `sdk/<tag>/` folder that this guide made.
+
+## When only CIG's list of actions is new
+
+The SDK names a few of the game's actions. CIG's longer list is a file of its Stream Deck
+plugin, StarDeck, which has releases of its own: `actions.toml` in
+<https://github.com/cig-oss/sc-stardeck-plugin>. The folder `sdk/stardeck-<tag>/` has an
+unchanged copy of it, with CIG's licence and notice. The fake game lists every action in it,
+and `sdk_reference_search` finds them.
+
+Each Monday the same workflow compares the copy with the newest release of StarDeck. When the
+list has changed, it opens an issue titled `New list of actions: StarDeck v1.0.2` that names
+every new action. The same check by hand:
+
+```
+node scripts/ci/actions-watch.mjs
+```
+
+```
+The fake game lists the 193 actions of StarDeck v1.0.1.
+CIG's newest release of StarDeck is v1.0.1.
+Nothing to do: this project has CIG's newest list of actions.
+```
+
+To take over a new list, start on a branch of its own. Type the new tag for `NEW`:
+
+```
+OLD="$(ls sdk | sed -n 's/^stardeck-//p')"
+NEW=v1.0.2
+git mv "sdk/stardeck-$OLD" "sdk/stardeck-$NEW"
+for file in actions.toml LICENSE NOTICE; do
+  curl -fsSL -o "sdk/stardeck-$NEW/$file" "https://raw.githubusercontent.com/cig-oss/sc-stardeck-plugin/$NEW/$file"
+done
+git diff --stat HEAD -M -- sdk
+(cd "sdk/stardeck-$NEW" && shasum -a 256 actions.toml LICENSE NOTICE)
+```
+
+The last two commands print what changed and the three new hashes. Then:
+
+1. Write the tag and the hashes into `sdk/stardeck-<tag>/PROVENANCE.md`.
+2. Change the tag in `src/telemetry/published.rs`, `tests/sdk_copies.rs` and `LICENSING.md`,
+   and beside the name `actions.toml` in `guides/telemetry/actions.md` and
+   `guides/telemetry/testing.md`. The other places in the guides that name a release of
+   StarDeck quote other files of it: leave them.
+3. When `LICENSE` or `NOTICE` changed, read it, and do what step 8 says about CIG's licence.
+4. Run `cargo test`. The tests that count the actions fail with the new number: correct them.
+   Another one names each action of `NAMED_ACTIONS` that CIG's list has now: take it out
+   there.
+5. Correct the numbers in the documents too:
+   `git grep -n -w -E '193|194' -- docs guides examples` finds them. 193 is the number on
+   CIG's list. 194 is that and one more, `v_master_mode_set_stealth`, which only the SDK
+   names. Where a document shows a whole answer, as `docs/usage.md` and
+   `examples/typescript/README.md` do, copy the new answer: its other numbers change too.
+6. Do steps 9 to 11 above.
+
+The commands and points 1, 2 and 4 were tried on macOS on 2026-12-23 in a throwaway copy,
+back to `v1.0.0`, the release before. Its list is the same, so two made-up lines were added
+to see which tests fail.
+
+GitHub switches the weekly checks off when nothing has happened in the repository for 60
+days: "In a public repository, scheduled workflows are automatically disabled when no
+repository activity has occurred in 60 days." ([GitHub's
+documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule))
+After such a pause, look whether the workflow **SDK watch** is still switched on.

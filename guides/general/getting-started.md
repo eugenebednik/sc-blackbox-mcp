@@ -55,7 +55,7 @@ time.
    ```
    "address": "127.0.0.1:63750",
    "frames_from": "the made-up scenario \"flight\", played 20 times in a row",
-   "settings": { "frames": 1200, "interval_ms": 50, ... "actions_listed": 31 }
+   "settings": { "frames": 1200, "interval_ms": 50, ... "actions_listed": 194 }
    ```
 
 2. `telemetry_connect` with `target` set to `"mock"`:

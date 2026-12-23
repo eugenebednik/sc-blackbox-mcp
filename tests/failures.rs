@@ -167,6 +167,145 @@ async fn a_stream_that_goes_silent_is_reported_although_the_sdk_says_connected()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_same_frame_sent_again_is_not_a_newer_frame() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    let wait = |milliseconds: u64| json!({"sections": ["header"], "wait_ms": milliseconds});
+
+    // After its last frame the fake game sends that frame again and again. The first has a
+    // sequence number. The second has no header, so only its content tells.
+    let with_a_header = json!([{"header": {"sequence": 7}}]);
+    let without = json!([{"actor": {"vitals": {"heart_rate": 61.0}}}]);
+    client
+        .ok(
+            "telemetry_mock_start",
+            json!({"frames": "json", "frames_json": with_a_header.to_string(), "interval_ms": 10}),
+        )
+        .await;
+    for (frames, sequence) in [(&with_a_header, json!(7)), (&without, Value::Null)] {
+        client
+            .ok(
+                "telemetry_mock_reconfigure",
+                json!({"frames": "json", "frames_json": frames.to_string()}),
+            )
+            .await;
+        new_stream(client).await;
+        // With no frame yet, this waits for the first one.
+        client.ok("telemetry_frame", json!({})).await;
+        let frozen = client.ok("telemetry_frame", wait(300)).await;
+        assert!(
+            text(&frozen, "waited").contains("no newer frame"),
+            "{frozen}"
+        );
+        assert_eq!(frozen["sequence"], sequence);
+        // The repeats did arrive while it waited.
+        let status = client.ok("telemetry_status", json!({})).await;
+        assert!(status["repeated_frames"].as_u64().unwrap() >= 1, "{status}");
+    }
+
+    // A stream that moves on has a newer frame, with another sequence number.
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"frames": "on_foot", "interval_ms": 50}),
+        )
+        .await;
+    new_stream(client).await;
+    let first = client.ok("telemetry_frame", json!({})).await;
+    let second = client.ok("telemetry_frame", wait(5000)).await;
+    assert_eq!(second["waited"], "a newer frame arrived");
+    assert!(
+        second["sequence"].as_u64().unwrap() > first["sequence"].as_u64().unwrap(),
+        "{first} then {second}"
+    );
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_stream_is_not_called_silent_because_the_one_before_it_ended_long_ago() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok(
+            "telemetry_mock_start",
+            json!({"frames": "sdk_sample", "sample_count": 3, "interval_ms": 200, "after_frames": "end_stream"}),
+        )
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    status_until(client, 20, "the end of a stream with frames", |status| {
+        status["status"] == "disconnected" && status["frames_received"].as_u64() >= Some(1)
+    })
+    .await;
+
+    // The game is back, as in its main menu: it answers and sends no frames.
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"frames": "none", "after_frames": "hang"}),
+        )
+        .await;
+    client.ok("telemetry_reconnect_now", json!({})).await;
+    let open = status_until(client, 10, "an old last frame", |status| {
+        status["status"] == "connected" && status["last_frame_ms_ago"].as_u64() >= Some(2_500)
+    })
+    .await;
+    // The frames of the stream before are still counted. This stream had none, so it did
+    // not go silent.
+    assert!(open["frames_received"].as_u64() >= Some(1), "{open}");
+    assert!(open["frames_stalled"].is_null(), "{open}");
+    assert!(
+        text(&open, "next").contains("No frame has arrived yet"),
+        "{open}"
+    );
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dial_that_waits_after_a_refusal_is_not_called_a_clean_end() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_mock_start", json!({"passphrase": "made-up-one"}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"passphrase": "made-up-two"}),
+        )
+        .await;
+    status_until(client, 5, "the refusal after the change", |status| {
+        status["status"] == "unauthenticated"
+    })
+    .await;
+
+    // The new task waits one second before its first call. Ask for the status meanwhile.
+    let reconnecting = client
+        .start_call("telemetry_reconnect_now", json!({}))
+        .await;
+    let waiting = status_until(client, 5, "the new dial", |status| {
+        status["status"] != "unauthenticated"
+    })
+    .await;
+    assert_eq!(waiting["status"], "disconnected", "{waiting}");
+    assert!(
+        text(&waiting, "meaning").contains("has not made its first try yet"),
+        "{waiting}"
+    );
+    assert!(
+        text(&waiting, "meaning").contains("waits one second"),
+        "{waiting}"
+    );
+    assert!(
+        text(&waiting, "next").contains("again in a moment"),
+        "{waiting}"
+    );
+    let back = client.finish_call(reconnecting).await.json();
+    assert_eq!(back["status"], "connected", "{back}");
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_failing_list_of_actions_keeps_the_session_from_opening() {
     let mut harness = Harness::start().await;
     let client = &mut harness.client;
@@ -406,6 +545,30 @@ async fn every_trigger_status_and_a_failing_trigger_are_explained() {
             "{failed}"
         );
         assert!(text(&failed, "next").contains("Wait at least one second"));
+    }
+
+    // Any other failure leaves open whether the action fired: the answer was lost, and
+    // maybe not the call. Nobody is told to send it again.
+    for code in ["DEADLINE_EXCEEDED", "CANCELLED", "ABORTED", "UNAVAILABLE"] {
+        client
+            .ok(
+                "telemetry_mock_reconfigure",
+                json!({"trigger_error_code": code, "trigger_error_message": "made-up loss"}),
+            )
+            .await;
+        for via in ["sdk_client", "generated_client"] {
+            let failed = client
+                .err(
+                    "telemetry_trigger_action",
+                    json!({"action_name": "made_up_press", "via": via}),
+                )
+                .await;
+            assert!(text(&failed, "error").contains(code), "{failed}");
+            let next = text(&failed, "next");
+            assert!(next.starts_with("Do not send it again"), "{failed}");
+            assert!(next.contains("may have fired"), "{failed}");
+            assert!(!next.contains("ry once"), "{failed}");
+        }
     }
     client
         .ok(

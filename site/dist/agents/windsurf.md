@@ -3,7 +3,7 @@
 How to add the SC Blackbox server and its skill to Windsurf, see that they are there, and
 remove them again.
 
-Windsurf's documentation now leads to Devin's: on 2026-12-18 the addresses under
+Windsurf's documentation now leads to Devin's: on 2026-12-23 the addresses under
 docs.windsurf.com led to docs.devin.ai, which says that Windsurf became Devin Desktop on
 2 June 2026. Its agent is called Devin Local and shares its configuration with the program
 `devin`. This page uses those names.
@@ -12,10 +12,13 @@ An MCP server is a helper program that an AI coding assistant starts and talks t
 one talks over its standard input and output ("stdio"): the assistant starts it as a local
 program, and no network port is opened.
 
-Checked against the official documentation on 2026-12-18:
+Checked against the official documentation on 2026-12-23:
 
 - MCP configuration: <https://docs.devin.ai/cli/extensibility/mcp/configuration>
 - MCP servers, skills and rules in Devin Local: <https://docs.devin.ai/desktop/devin-local/customizations>
+- The `devin` commands: <https://docs.devin.ai/cli/reference/commands>
+- Permissions: <https://docs.devin.ai/desktop/devin-local/permissions>
+- What Devin reads from other agents: <https://docs.devin.ai/cli/reference/configuration/read-config-from>
 
 Not run: Windsurf (Devin Desktop) is not installed on the computer this page was written on, a Mac.
 The steps follow the documentation above. Nothing on this page was tried on Windows.
@@ -49,19 +52,19 @@ on Windows, write each `\` of the path twice:
 
 ## 1. Add the server
 
-```
-devin mcp add --scope user sc-blackbox -- PROGRAM
-```
-
-`--scope user` makes the server available in all your projects. The entry goes into the file
-`mcp_config.json`:
+Devin keeps its servers in the file `mcp_config.json`. Open it, and create it if it is not
+there:
 
 | System | File |
 |---|---|
 | macOS and Linux | `~/.config/devin/mcp_config.json` |
 | Windows | `%APPDATA%\devin\mcp_config.json` |
 
-This is what it holds then:
+Devin Desktop can open it too: click **Customize** in the agent sidebar, then **MCPs**, and
+set **Install MCPs for** to **This computer**.
+
+Add the entry `sc-blackbox` to `mcpServers`. If the file is new, this is the whole file. If it
+already has servers, add only the entry beside them:
 
 ```json
 {
@@ -74,11 +77,18 @@ This is what it holds then:
 }
 ```
 
-Without the program `devin`: open that file from the **Customize** page of the Agents
-window, under **MCPs**, write the entry by hand and click refresh.
+Save the file and refresh the list under **MCPs**.
+
+If you have the program `devin` (Devin CLI, which most people install separately), this
+command writes the same entry. `--scope user` makes it count in all your projects:
+
+```
+devin mcp add --scope user sc-blackbox -- "PROGRAM"
+```
 
 An older Windsurf keeps its servers in `~/.codeium/windsurf/mcp_config.json`, in the same
-format.
+format. Devin reads that file too, and the servers you added to Claude Code, Cursor, OpenCode
+or Zed. If `sc-blackbox` is in one of them, Devin may list it before you add anything.
 
 The entry has no `--live`, so the server reaches only the fake game. That is all you need
 to build and test an app. Who may add `--live` or `--live-actions`, and when, is written in
@@ -87,12 +97,13 @@ what they do.
 
 ## 2. See that it is connected
 
-```
-devin mcp get sc-blackbox
-```
+In a chat with Devin Local, or in a session of `devin`, type `/mcp`. It lists the servers and
+their status, and `sc-blackbox` is one of them. In Devin Desktop, **Customize**, then
+**MCPs** lists it too, with its switch on.
 
-It shows the entry. In Devin Desktop, the **Customize** page of the Agents window lists
-`sc-blackbox` under **MCPs**, with its switch on.
+Devin asks you before it uses a tool of the server. You can allow the one tool or every tool
+of `sc-blackbox`, for this session or for good. An action in a real game needs your yes in
+this server's own window as well, each time.
 
 ## 3. Add the skill
 
@@ -111,14 +122,22 @@ changes nothing until you add `--replace`.
 
 `~/.agents/skills` is a folder that several agents read. The skill is there for all of them.
 
-Devin's own folder for skills is `~/.config/devin/skills`; the documentation says that
-`~/.agents/skills` is read as well. In a chat, `/sc-blackbox` calls the skill.
+Devin has a skills folder of its own, and the documentation says that it reads
+`~/.agents/skills` as well. **Customize**, then **Skills** lists the skill. In a chat,
+`/sc-blackbox` calls it.
 
 ## Remove it again
 
+Delete the entry `sc-blackbox`, and only that entry, from the file `mcp_config.json` that
+step 1 names, and refresh the list under **MCPs**. With the program `devin`, this command does
+the same:
+
 ```
-devin mcp remove sc-blackbox
+devin mcp remove --scope user sc-blackbox
 ```
+
+If `sc-blackbox` is still listed, it comes from another agent's file:
+`devin mcp get sc-blackbox` names that file on the line `Source:`.
 
 Delete the skill's folder:
 

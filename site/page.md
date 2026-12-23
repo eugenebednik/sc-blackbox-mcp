@@ -51,9 +51,9 @@ before that, or reads like a summary, your tool did not give you the text, and t
 commands in the steps must be exact. Then take the same text as files:
 
 - <{{address}}/skill/references/install.md> is the rules and the seven steps alone, about
-  16,000 characters. Start with it.
-- <{{address}}/agents/claude-code.md> is the page for one agent, here Claude Code. Step 1
-  has the name for each agent.
+  18,500 characters. Start with it.
+- The page for one agent is in the folder `agents/` of this site, as `NAME.md`. Step 1 links
+  each one.
 - <{{address}}/install.md> is this page as Markdown.
 - <{{address}}/llms.txt> lists the project's documents, each with its address.
 

@@ -127,8 +127,8 @@ npm run typecheck
 npm test
 ```
 
-The last line of each run names the numbers. Here they were `pass 28` and `fail 0` for
-`examples/typescript`, and `pass 37` and `fail 0` for `examples/phone-dashboard`.
+The last line of each run names the numbers. Here they were `pass 29` and `fail 0` for
+`examples/typescript`, and `pass 42` and `fail 0` for `examples/phone-dashboard`.
 
 ## Check the documents
 
@@ -200,10 +200,11 @@ repository, the block of `docs/agents-snippet.md` between its two marker lines. 
 extension loads that file into every session of the people who install it, so it holds the
 short guidance for building apps, and not `AGENTS.md`, which is for those who work here.
 
-The files under `sdk/` are unchanged copies of CIG's files for one SDK release, all but
-`PROVENANCE.md`, which says where each comes from. Never change a copy.
+The files under `sdk/` are unchanged copies of CIG's files, all but `PROVENANCE.md`, which
+says where each comes from: one folder for a release of the SDK, and one for the list of the
+game's actions from CIG's Stream Deck plugin. Never change a copy.
 `tests/sdk_copies.rs` fails when one no longer has the checksum written in
-`sdk/<release>/PROVENANCE.md`. [LICENSING.md](../LICENSING.md) says which licence covers
+the `PROVENANCE.md` beside it. [LICENSING.md](../LICENSING.md) says which licence covers
 them.
 
 ## The site
@@ -214,7 +215,7 @@ something other than they do:
 
 | On the site | Made from |
 |---|---|
-| The front page, and the same text as `install.md` | `site/page.md`. It has the page's own words, and lines that take a part of `docs/install-for-agents.md`, every page under `docs/agents/`, `skills/sc-blackbox/SKILL.md` and `README.md`. |
+| The front page, and the same text as `install.md` | `site/page.md`. It has the page's own words, and lines that take a part of `docs/install-for-agents.md` and `README.md`. It links the agents' pages and the skill, and takes no part of them. |
 | `agents/` | The pages under `docs/agents/`, one file each. |
 | `skill/` | The folder `skills/sc-blackbox/`, file for file, and a list of each folder. |
 | `llms.txt` | `llms.txt`, with the addresses of the site where the site has the file. |
@@ -227,15 +228,16 @@ node site/build.mjs
 ```
 
 ```
-Built site/dist: 97 files, 981 kB. Nothing had changed.
-  index.html  134 kB. Read as text it has 94,255 characters.
-  install.md  100 kB, the same text as Markdown.
-  agents/     12 pages, one for each agent.
-  skill/      the 63 files of the skill as they are, and 15 lists of them.
+Built site/dist: 107 files, 943 kB. Nothing had changed.
+  index.html  44 kB. Read as text it has 28,314 characters.
+  install.md  29 kB, the same text as Markdown.
+  agents/     17 pages, one for each agent.
+  skill/      the 68 files of the skill as they are, and 15 lists of them.
 ```
 
 That run changed nothing. After a change to a document, the first line counts the files
-that were `Written anew` instead. The build needs no package. It stops, writes nothing and
+that were `Written anew` instead. The sizes follow the documents, so yours differ a little.
+The build needs no package. It stops, writes nothing and
 says what to change when a document no longer has a part that the page takes from it, when
 it meets Markdown that it cannot read, and when a built page breaks one of its rules: for
 example a page without the line that says the project is unofficial, or a link that leads
@@ -253,7 +255,7 @@ node scripts/ci/check-site.mjs
 Its last line, when nothing differs:
 
 ```
-site/dist is what the build makes: 97 files, unchanged.
+site/dist is what the build makes: 107 files, unchanged.
 ```
 
 To look at the pages, start the preview and open <http://127.0.0.1:8480> in a browser:

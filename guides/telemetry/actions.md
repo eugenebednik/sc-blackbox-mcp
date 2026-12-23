@@ -56,9 +56,15 @@ Each entry of the list has three parts: `action_name`, `category` and `holdable`
 connection, and adds the catalog fields an action changes:
 
 ```
-{ "action_name": "v_lights", "category": "mock", "holdable": false,
+{ "action_name": "v_lights", "category": "lights_controller", "holdable": false,
   "changes_catalog_fields": ["lights"] }
 ```
+
+To find an action before you have a game, search by a word: `sdk_reference_search` with
+`"landing"` or with a category such as `"spaceship_power"`. It knows the 193 actions that CIG
+publishes with its Stream Deck plugin StarDeck (release v1.0.1, file `actions.toml`), and the
+fake game lists them too. That file says of itself that the game's own list "is the
+authority": an action on it can be missing in the player's game.
 
 ## The 200 ms limit
 
@@ -105,6 +111,8 @@ server's reading; the comments in quotes are the schema's.
 
 A call can also fail before any status: `UNAUTHENTICATED` (the passphrase), `UNAVAILABLE`,
 `DEADLINE_EXCEEDED` after 5 seconds. Those are connection errors (guide `connection`).
+Do not send the action again after one of the last two: it may have fired all the same, and
+only the answer is missing. Show what telemetry says, and let the player press again.
 
 The response also carries a `message` (`api.proto`, line 55). The SDK's
 `trigger_game_action` returns the status only; the generated client's `TriggerGameAction`

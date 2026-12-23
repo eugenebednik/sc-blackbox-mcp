@@ -56,8 +56,12 @@ impl ItemKind {
 pub struct Item {
     /// What it is.
     pub kind: ItemKind,
-    /// The full name, with the package: `sc.game.telemetry.v1.Gauge.max`.
+    /// The full name, with the package: `sc.game.telemetry.v1.Gauge.max`. An enum value
+    /// has its enum in it here: `package.Enum.VALUE`.
     pub full_name: String,
+    /// The full name that protobuf gives it. It is another one only for an enum value,
+    /// which protobuf puts beside its enum and not inside: `package.VALUE`.
+    pub protobuf_name: String,
     /// The name without the package: `Gauge.max`.
     pub name: String,
     /// The comment in the schema file, or empty.
@@ -97,6 +101,7 @@ impl ReferenceIndex {
             items.push(Item {
                 kind: ItemKind::Message,
                 full_name: message.full_name().to_owned(),
+                protobuf_name: message.full_name().to_owned(),
                 name: relative(message.full_name(), &package),
                 comment: comment_at(&message.parent_file(), message.path()),
                 signature: format!("{} fields", message.fields().len()),
@@ -105,6 +110,7 @@ impl ReferenceIndex {
                 items.push(Item {
                     kind: ItemKind::Field,
                     full_name: field.full_name().to_owned(),
+                    protobuf_name: field.full_name().to_owned(),
                     name: relative(field.full_name(), &package),
                     comment: comment_at(&message.parent_file(), field.path()),
                     signature: field_type(&field, &package),
@@ -116,6 +122,7 @@ impl ReferenceIndex {
             items.push(Item {
                 kind: ItemKind::Enum,
                 full_name: enumeration.full_name().to_owned(),
+                protobuf_name: enumeration.full_name().to_owned(),
                 name: relative(enumeration.full_name(), &package),
                 comment: comment_at(&enumeration.parent_file(), enumeration.path()),
                 signature: format!("{} values", enumeration.values().len()),
@@ -128,6 +135,7 @@ impl ReferenceIndex {
                     kind: ItemKind::EnumValue,
                     name: relative(&inside, &package),
                     full_name: inside,
+                    protobuf_name: value.full_name().to_owned(),
                     comment: comment_at(&enumeration.parent_file(), value.path()),
                     signature: format!("= {}", value.number()),
                 });
@@ -138,6 +146,7 @@ impl ReferenceIndex {
             items.push(Item {
                 kind: ItemKind::Service,
                 full_name: service.full_name().to_owned(),
+                protobuf_name: service.full_name().to_owned(),
                 name: relative(service.full_name(), &package),
                 comment: comment_at(&service.parent_file(), service.path()),
                 signature: format!("{} calls", service.methods().len()),
@@ -146,6 +155,7 @@ impl ReferenceIndex {
                 items.push(Item {
                     kind: ItemKind::Method,
                     full_name: method.full_name().to_owned(),
+                    protobuf_name: method.full_name().to_owned(),
                     name: relative(method.full_name(), &package),
                     comment: comment_at(&service.parent_file(), method.path()),
                     signature: method_signature(&method, &package),
@@ -206,12 +216,14 @@ impl ReferenceIndex {
     /// Finds items whose name or comment holds every word of `query`, best first.
     ///
     /// A word in the name counts for more than a word in the comment, and a whole name
-    /// segment for more than a part of one.
+    /// segment for more than a part of one. A full name in the query counts as the name
+    /// without its package: words of the package itself would match every item.
     pub fn search(&self, query: &str) -> Vec<&Item> {
+        let packages = self.packages();
         let words: Vec<String> = query
             .split(|c: char| c.is_whitespace() || c == ',')
+            .map(|word| without_package(&word.to_lowercase(), &packages))
             .filter(|word| !word.is_empty())
-            .map(str::to_lowercase)
             .collect();
         if words.is_empty() {
             return Vec::new();
@@ -241,7 +253,9 @@ impl ReferenceIndex {
             .items
             .iter()
             .filter(|item| {
-                item.full_name.to_lowercase() == wanted || item.name.to_lowercase() == wanted
+                [&item.full_name, &item.protobuf_name, &item.name]
+                    .iter()
+                    .any(|name| name.to_lowercase() == wanted)
             })
             .collect();
         if let Some(found) = single(&exact) {
@@ -251,7 +265,11 @@ impl ReferenceIndex {
         let by_suffix: Vec<&Item> = self
             .items
             .iter()
-            .filter(|item| item.full_name.to_lowercase().ends_with(&suffix))
+            .filter(|item| {
+                [&item.full_name, &item.protobuf_name]
+                    .iter()
+                    .any(|name| name.to_lowercase().ends_with(&suffix))
+            })
             .collect();
         if let Some(found) = single(&by_suffix) {
             return found;
@@ -265,7 +283,7 @@ impl ReferenceIndex {
         out.insert("api".into(), json!(self.api));
         out.insert("kind".into(), json!(item.kind.as_str()));
         out.insert("name".into(), json!(item.name));
-        out.insert("full_name".into(), json!(item.full_name));
+        out.insert("full_name".into(), json!(item.protobuf_name));
         match item.kind {
             ItemKind::Message => {
                 if let Some(message) = self.pool.get_message_by_name(&item.full_name) {
@@ -530,7 +548,7 @@ fn score(item: &Item, words: &[String]) -> Option<i32> {
             points += 100;
         } else if last.split('_').any(|segment| segment == word) {
             points += 60;
-        } else if name.contains(word.as_str()) {
+        } else if name.contains(word.as_str()) || is_end_of_name(&item.protobuf_name, word) {
             points += 40;
         } else if comment.contains(word.as_str()) {
             points += 10;
@@ -542,6 +560,30 @@ fn score(item: &Item, words: &[String]) -> Option<i32> {
         points += 5;
     }
     Some(points)
+}
+
+/// Whether `word` (lowercase) is all of `full_name` after one of its dots.
+fn is_end_of_name(full_name: &str, word: &str) -> bool {
+    full_name
+        .to_lowercase()
+        .strip_suffix(word)
+        .is_some_and(|before| before.ends_with('.'))
+}
+
+/// A word of a query (lowercase) as it is searched for. A name with one of the packages
+/// in front, as in `package.Message` or in the gRPC path `/package.Service/Call`, becomes
+/// the name without it. Every other word stays as it is.
+fn without_package(word: &str, packages: &[String]) -> String {
+    packages
+        .iter()
+        // The packages are sorted: from the end, `a.b` comes before `a`.
+        .rev()
+        .find_map(|package| {
+            word.trim_start_matches(['.', '/'])
+                .strip_prefix(package.to_lowercase().as_str())?
+                .strip_prefix('.')
+        })
+        .map_or_else(|| word.to_owned(), |name| name.replace('/', "."))
 }
 
 fn relative(full_name: &str, package: &str) -> String {

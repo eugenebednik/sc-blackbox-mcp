@@ -19,11 +19,15 @@ import {
   API_GUIDE,
   TEMPLATE,
   UPDATE_GUIDE,
+  actionNames,
+  addedNames,
   compareTags,
   earlierIssue,
   markerFor,
   newestRelease,
   pinnedSdk,
+  schemaNames,
+  sdkNames,
   sdkParts,
   templateBody,
   versionOf,
@@ -102,7 +106,7 @@ const release = (tag, extra = {}) => ({
 });
 
 /** Runs the whole comparison with made-up sources. */
-function watchWith({ pinned = 'sc-7.0.4', releases, sdk = sdkWith(), issues = [] }) {
+function watchWith({ pinned = 'sc-7.0.4', releases, sdk = sdkWith(), before = sdk, issues = [] }) {
   const fetched = [];
   return watch({
     repositoryFolder: repositoryAt(pinned),
@@ -110,7 +114,7 @@ function watchWith({ pinned = 'sc-7.0.4', releases, sdk = sdkWith(), issues = []
     releases: async () => releases,
     fetchSdk: async (tag) => {
       fetched.push(tag);
-      return sdk;
+      return tag === pinned ? before : sdk;
     },
     issues: issues === null ? null : async () => issues,
   }).then((result) => ({ ...result, fetched }));
@@ -169,6 +173,81 @@ describe('the parts of a release', () => {
   });
 });
 
+describe('what a release can show and do', () => {
+  const schema = `syntax = "proto3";
+package sc.game.telemetry.v1;
+/* message Old { bool gone = 1; } */
+message Ship { // carries v_reset_everything
+    enum Mode { MODE_UNSPECIFIED = 0; MODE_SCM = 1 [deprecated = true]; }
+    reserved 2, 5 to 7;
+    optional float speed = 1; // m/s = metres
+    map<string, uint32> boxes = 3;
+    oneof target { string place = 4; Ship other = 8 [json_name = "o"]; }
+    option (made.up) = 5;
+}
+service Made { rpc Do(Ship) returns (Ship) {} }
+`;
+  const catalog = `# id = "not_this"; the action v_only_in_a_comment is real
+[[field]]
+id     = "speed"
+access = { Toggle = { action = "v_speed_toggle", invert = true } }
+[[field]]
+id     = "door"
+access = { Cycle = { forward = "door_open", back = "door_close" } }
+`;
+
+  test('fields and enum values are read with the messages around them', () => {
+    assert.deepEqual(schemaNames(schema), {
+      fields: ['Ship.speed', 'Ship.boxes', 'Ship.place', 'Ship.other'],
+      values: ['Ship.Mode.MODE_UNSPECIFIED', 'Ship.Mode.MODE_SCM'],
+    });
+  });
+
+  test('actions are read from the access lines, whatever their name, and from comments', () => {
+    assert.deepEqual(actionNames(catalog).sort(), ['door_close', 'door_open', 'v_only_in_a_comment', 'v_speed_toggle']);
+  });
+
+  test('what a newer release adds is found, kind by kind', () => {
+    const before = sdkNames(folderWith({ 'crates/a/api.proto': 'message Ship { bool on = 1; }', 'crates/b/fields.toml': '' }));
+    const after = sdkNames(folderWith({ 'crates/a/api.proto': schema, 'crates/b/fields.toml': catalog }));
+    assert.deepEqual(addedNames(before, after), {
+      fields: ['Ship.boxes', 'Ship.other', 'Ship.place', 'Ship.speed'],
+      values: ['Ship.Mode.MODE_SCM', 'Ship.Mode.MODE_UNSPECIFIED'],
+      catalog: ['door', 'speed'],
+      actions: ['door_close', 'door_open', 'v_only_in_a_comment', 'v_reset_everything', 'v_speed_toggle'],
+    });
+  });
+
+  test('the issue lists every new reading, state and action to add to the fake game', async () => {
+    const sdk = sdkWith();
+    writeFileSync(path.join(sdk, 'crates/sc-field-catalog/fields.toml'), catalog);
+    writeFileSync(path.join(sdk, 'crates/sc-telemetry-proto/proto/sc/game/telemetry/v1/types.proto'), schema);
+    const result = await watchWith({ releases: [release('sc-7.0.5')], sdk, before: sdkWith() });
+    const body = result.issue.body;
+    assert.ok(body.includes('**Add to the fake game:**'));
+    assert.ok(body.includes('- [ ] New readings (fields of the schemas): `Ship.boxes`, `Ship.other`, `Ship.place`, `Ship.speed`'));
+    assert.ok(body.includes('- [ ] New actions: `door_close`, `door_open`, `v_only_in_a_comment`, `v_reset_everything`, `v_speed_toggle`'));
+    assert.ok(result.lines.some((line) => line.startsWith('To do: add to the fake game. New actions: door_close')));
+  });
+
+  test('the names of a new API are not for the fake game of this one', async () => {
+    const sdk = sdkWith(CRATES, ['sc.game.telemetry.v1', 'sc.game.made_up.v1']);
+    mkdirSync(path.join(sdk, 'crates/sc-made-up-proto'), { recursive: true });
+    writeFileSync(
+      path.join(sdk, 'crates/sc-made-up-proto/offer.proto'),
+      'package sc.game.made_up.v1;\nmessage Offer { int32 price = 1; }\n',
+    );
+    const result = await watchWith({ releases: [release('sc-7.0.5')], sdk, before: sdkWith() });
+    assert.ok(!result.issue.body.includes('Offer.price'), result.issue.body);
+    assert.ok(result.issue.body.includes('has schema packages that the server does not cover: `sc.game.made_up.v1`'));
+  });
+
+  test('a newer release that adds nothing says so', async () => {
+    const result = await watchWith({ releases: [release('sc-7.0.5')] });
+    assert.ok(result.issue.body.includes('Nothing: what the server covers of `sc-7.0.5` has no reading, no state and no action that `sc-7.0.4` does not have.'));
+  });
+});
+
 describe('earlier issues', () => {
   test('an issue counts when it carries the marker, or its title says "SDK release" and names the tag', () => {
     const tag = 'sc-7.0.5';
@@ -192,7 +271,7 @@ describe('the whole comparison', () => {
 
   test('a newer release asks for one issue that links the guide for a move and carries the checklist', async () => {
     const result = await watchWith({ releases: [release('sc-7.0.4'), release('sc-7.0.5')] });
-    assert.deepEqual(result.fetched, ['sc-7.0.5'], 'the newest release is the one looked at');
+    assert.deepEqual(result.fetched, ['sc-7.0.5', 'sc-7.0.4'], 'the newest release, then the one in use, to compare');
     assert.equal(result.issue.title, 'New SDK release: sc-7.0.5');
     const body = result.issue.body;
     assert.ok(body.startsWith(markerFor('sc-7.0.5')), 'the marker finds the issue again');

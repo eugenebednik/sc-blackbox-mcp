@@ -249,7 +249,7 @@ come from the licence under which CIG lets everybody use its SDK,
    tool's, a package's or a file's. A sentence may say that something is for Star Citizen.
    No logo and no artwork of CIG or of the game comes into the repository (section 3).
 3. CIG's files stay as CIG released them. The folders named `sdk` hold copies of files
-   from CIG's SDK, and [LICENSING.md](LICENSING.md) lists them. Never change one, and never
+   from CIG's SDK and from CIG's Stream Deck plugin, and [LICENSING.md](LICENSING.md) lists them. Never change one, and never
    remove CIG's licence or notice from beside them (section 1). `cargo test` fails when one
    differs.
 4. No secrets and no player data come into the project. That means no passphrase, key or
@@ -277,7 +277,7 @@ CI runs on every pull request and on every push to `main`. These are its jobs:
 | `msrv` | Builds with the oldest Rust that the project supports, the `rust-version` in `Cargo.toml`. | Nothing, unless you have that version of Rust. |
 | `reproducible` | On Linux, macOS and Windows: builds the program as a release does, then a second time in another folder with other homes, and fails unless both have the same bytes. On Linux it also makes the archives twice. | `bash scripts/ci/build-release.sh macos-arm64`, then `bash scripts/ci/check-reproducible.sh macos-arm64 target/aarch64-apple-darwin/release/sc-blackbox-mcp`, with your system: [docs/development.md](docs/development.md#rebuild-a-release). |
 | `examples` | Checks the types of both examples and runs their tests against the fake game. | In an example's folder: `npm ci --ignore-scripts`, `npm run typecheck`, `npm test`. |
-| `documents` | Links inside the repository lead somewhere. The documents name the files that a release has. The site is what its build makes. The weekly check for a new SDK release works, and its checklist has the steps of the guide. `docs/tools.md` matches the program. | `node scripts/ci/check-links.mjs`, `node scripts/ci/check-release-names.mjs`, `node scripts/ci/check-site.mjs`, `node --test scripts/ci/sdk-watch.test.mjs`, `python3 scripts/check-docs.py`. |
+| `documents` | Links inside the repository lead somewhere. The documents name the files that a release has. The site is what its build makes. The weekly checks for a new SDK release and a new list of actions work, and the checklist has the steps of the guide. `docs/tools.md` matches the program. | `node scripts/ci/check-links.mjs`, `node scripts/ci/check-release-names.mjs`, `node scripts/ci/check-site.mjs`, `node --test scripts/ci/sdk-watch.test.mjs scripts/ci/actions-watch.test.mjs`, `python3 scripts/check-docs.py`. |
 | `dependencies` | No crate and no npm package has a known vulnerability, or a licence that does not fit a free tool. Crates come from crates.io or from CIG's repository. | `node scripts/ci/check-npm-licences.mjs`. With [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) installed: `cargo deny check`. |
 | `coverage` | On Linux: runs the tests and prints how many lines of the Rust code in `src/` they run. It reports and blocks nothing: a low number fails no check. | With [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) installed: `cargo llvm-cov --locked`. |
 | `ci` | Passes only when every job above passed, `coverage` left aside. | |
@@ -306,7 +306,9 @@ is public.
 
 Each Monday, `sdk-watch` compares CIG's newest SDK
 release with the one that `Cargo.toml` pins, and opens an issue when CIG's is newer or has
-an API that the server does not cover. It opens one issue for each release, never a second.
+an API that the server does not cover. It also compares the list of the game's actions that
+the fake game has with the one in CIG's newest release of its Stream Deck plugin, and names
+every new action. It opens one issue for each release, never a second.
 The issue has the steps of [guides/general/updating-the-sdk.md](guides/general/updating-the-sdk.md)
 as a checklist. You can also open that checklist yourself: **New issue**, then **New SDK
 release**.
@@ -341,7 +343,7 @@ targets are in `fuzz/fuzz_targets/`:
 
 | Target | The code | What it checks |
 |---|---|---|
-| `redact` | `src/redact.rs` | Once a passphrase is registered, no text that the redactor lets out holds it: not as it is, not escaped once or twice the ways JSON and Rust escape text, and not the part of it that a cut left. The passphrases are what the game accepts: 1 to 128 printable ASCII characters. |
+| `redact` | `src/redact.rs` | Once a passphrase is registered, no text that the redactor lets out holds it: not as it is, and not escaped once or twice the ways JSON and Rust escape text. A part of it is left as it is, so that no answer says that a part is right. The passphrases are what the game accepts: 1 to 128 printable ASCII characters. |
 | `game_profile` | `passphrase_row` in `src/game_profile.rs` | Reading any file as the game's profile never panics, and a passphrase it finds comes from a row that is in the file. |
 | `game_address` | `parse_address` in `src/env.rs` | Reading any text as a telemetry address never panics, and an address it accepts is written again as the same host and port, and nothing else. |
 | `release_archive` | `tar_entry`, `zip_entry` and `take_out` in `src/update.rs` | Reading any bytes as a release archive never panics, and a file taken out of a tar archive is no larger than the archive. |

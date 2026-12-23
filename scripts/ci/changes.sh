@@ -39,11 +39,13 @@ changed_files() {
     pull_request)
       # A pull request is checked out as its merge into the target branch: the first
       # parent is the target branch, so this is exactly what the pull request changes.
-      git diff --name-only HEAD^1 HEAD
+      # --no-renames: a moved file counts at its old path too, so that code moved to a
+      # document's path still counts as code.
+      git diff --no-renames --name-only HEAD^1 HEAD
       ;;
     push)
       if [ -n "${BEFORE:-}" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-        git diff --name-only "$BEFORE" HEAD
+        git diff --no-renames --name-only "$BEFORE" HEAD
       else
         return 1
       fi

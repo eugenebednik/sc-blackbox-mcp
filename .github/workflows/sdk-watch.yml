@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: MIT
 
 # Looks once a week whether CIG has released a newer SDK than the one this project is
-# built on, or a release with a part that the server does not cover, and opens an issue
-# when it finds one.
+# built on, or a release with a part that the server does not cover, and whether CIG has
+# published a newer list of the game's actions than the one the fake game lists. It opens an
+# issue for each that it finds.
 #
-# scripts/ci/sdk-watch.mjs makes the comparison; its first lines say what it compares.
+# scripts/ci/sdk-watch.mjs and scripts/ci/actions-watch.mjs make the comparisons; their
+# first lines say what they compare.
 # The issue links the guide guides/general/updating-the-sdk.md, and for a new API also
 # guides/general/adding-an-api.md, and carries the checklist of
 # .github/ISSUE_TEMPLATE/sdk-release.md. There is never a second issue for the same
@@ -38,7 +40,7 @@ defaults:
 
 jobs:
   watch:
-    name: compare with CIG's newest SDK release
+    name: compare with CIG's newest releases
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -49,8 +51,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: The comparison works, tested without the internet
-        run: node --test scripts/ci/sdk-watch.test.mjs
+      - name: The comparisons work, tested without the internet
+        run: node --test scripts/ci/sdk-watch.test.mjs scripts/ci/actions-watch.test.mjs
       - name: Compare with CIG's newest release
         id: compare
         env:
@@ -63,3 +65,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TITLE: ${{ steps.compare.outputs.title }}
         run: gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/sdk-watch-issue.md"
+      # Also when a step about the SDK failed: the two have nothing to do with each other.
+      - name: Compare the fake game's actions with CIG's newest list
+        if: ${{ !cancelled() }}
+        id: actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/actions-watch.mjs --body "$RUNNER_TEMP/actions-watch-issue.md"
+      - name: Open one issue for the list
+        if: ${{ !cancelled() && steps.actions.outputs.issue == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ steps.actions.outputs.title }}
+        run: gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/actions-watch-issue.md"

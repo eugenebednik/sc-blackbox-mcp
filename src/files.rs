@@ -154,13 +154,13 @@ pub fn names_another_computer(text: &str) -> bool {
     )
 }
 
-/// What holds `path` when it is not on this computer: "a network drive" on Windows, or "a
-/// network file system (nfs)" on macOS and Linux. `None` when it is on this computer, or
-/// when the system cannot say.
+/// What holds `path`, a full path, when it is not on this computer: "a network drive" on
+/// Windows, for example, or "a network file system (nfs)" on macOS and Linux. `None` when it
+/// is on this computer, or when the system cannot say.
 ///
 /// - On Windows, the drive of the path is asked for its type (`GetDriveTypeW`): a drive
-///   that the system reports as remote is on another computer. A path that starts with
-///   two backslashes is refused before, by [`names_another_computer`].
+///   that the system reports as remote is on another computer. Then each link on the way is
+///   asked where it leads, without following it: see [`off_this_windows_computer`].
 /// - On macOS and Linux, the nearest part of the path that exists (the path itself, or the
 ///   folder that would hold it) is asked for its file system (`statfs`). That names the
 ///   kind of file system and opens no file; for a file system mounted from the network,
@@ -168,7 +168,7 @@ pub fn names_another_computer(text: &str) -> bool {
 pub fn on_another_computer(path: &Path) -> Option<String> {
     #[cfg(windows)]
     {
-        drive::remote(path).then(|| "a network drive".to_owned())
+        drive::elsewhere(path).map(str::to_owned)
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
@@ -236,6 +236,82 @@ pub fn remote_drive_type(drive_type: u32) -> bool {
     drive_type == DRIVE_REMOTE
 }
 
+/// Where a full Windows path leads when that is not on this computer, in words: on a network
+/// drive, or through a link (a symbolic link or a junction) to a network drive or a folder
+/// that another computer shares. `None` when it stays on this computer.
+///
+/// The path is followed part by part, from its drive on. `link_target` says where the link
+/// at a path leads, or `None` when no link is there, and does not follow it. So the walk
+/// ends before anything on another computer is looked at. `is_remote` says whether a drive
+/// is a network drive. Everything else is decided on the text, on every system, so that the
+/// tests need neither Windows nor a link.
+pub fn off_this_windows_computer(
+    path: &str,
+    link_target: impl Fn(&str) -> Option<String>,
+    is_remote: impl Fn(char) -> bool,
+) -> Option<&'static str> {
+    /// Windows itself follows no more than 63 links in one path.
+    const MOST_LINKS: usize = 63;
+    let mut path = path.to_owned();
+    let mut place = "a network drive";
+    for _ in 0..=MOST_LINKS {
+        let Some((root, rest)) = root_on_this_computer(&path, &is_remote) else {
+            return Some(place);
+        };
+        let mut parts: Vec<&str> = Vec::new();
+        for part in rest.split('\\') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    parts.pop();
+                }
+                name => parts.push(name),
+            }
+        }
+        // The first link on the way, and where it leads.
+        let (link, target) = (0..parts.len()).find_map(|index| {
+            let part = format!("{root}{}", parts[..=index].join("\\"));
+            Some((index, link_target(&part)?.replace('/', "\\")))
+        })?;
+        let full = target.starts_with(r"\\")
+            || target.starts_with(r"\??\")
+            || target.chars().nth(1) == Some(':');
+        let starts_from = if full {
+            String::new()
+        } else if target.starts_with('\\') {
+            root
+        } else {
+            format!("{root}{}\\", parts[..link].join("\\"))
+        };
+        path = format!("{starts_from}{target}\\{}", parts[link + 1..].join("\\"));
+        place = "the network, because a link in the path leads there";
+    }
+    // Links that lead in a circle: Windows cannot open the path either.
+    Some(place)
+}
+
+/// The root of a full Windows path, such as `C:\`, and the rest of the path, when the root is
+/// a drive of this computer or one of its volumes (`\\?\Volume{...}\`, which a folder can be
+/// the mount point of). `None` for a network drive, a folder that another computer shares,
+/// and every device path that may lead to one.
+fn root_on_this_computer(path: &str, is_remote: impl Fn(char) -> bool) -> Option<(String, String)> {
+    let path = path.replace('/', "\\");
+    let device = path
+        .strip_prefix(r"\\?\")
+        .or_else(|| path.strip_prefix(r"\??\"));
+    let (root, rest) = device.unwrap_or(&path).split_once('\\')?;
+    let mut letters = root.chars();
+    match (letters.next(), letters.next(), letters.next()) {
+        (Some(letter), Some(':'), None) if !is_remote(letter) => {
+            Some((format!("{root}\\"), rest.to_owned()))
+        }
+        _ if device.is_some() && root.starts_with("Volume{") => {
+            Some((format!(r"\\?\{root}\"), rest.to_owned()))
+        }
+        _ => None,
+    }
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod mount {
     use std::{ffi::CString, io, mem::MaybeUninit, os::unix::ffi::OsStrExt, path::Path};
@@ -280,23 +356,29 @@ mod mount {
 #[cfg(windows)]
 mod drive {
     //! Only Windows builds this part. CI builds it and runs its tests there.
-    use std::path::{Component, Path, Prefix};
+    use std::path::Path;
 
     #[link(name = "kernel32", kind = "raw-dylib")]
     extern "system" {
         fn GetDriveTypeW(root: *const u16) -> u32;
     }
 
-    /// Whether the drive of `path`, such as `C:`, is one that Windows reports as remote.
-    pub fn remote(path: &Path) -> bool {
-        let Some(Component::Prefix(prefix)) = path.components().next() else {
-            return false;
-        };
-        let Prefix::Disk(letter) = prefix.kind() else {
-            // Every other kind starts with two backslashes, and is refused before.
-            return false;
-        };
-        let root: Vec<u16> = format!("{}:\\", char::from(letter))
+    /// Where `path` leads when that is not on this computer.
+    pub fn elsewhere(path: &Path) -> Option<&'static str> {
+        super::off_this_windows_computer(
+            &path.to_string_lossy(),
+            // Asks the link itself, and never opens what it leads to.
+            |link| {
+                let target = std::fs::read_link(link).ok()?;
+                Some(target.to_string_lossy().into_owned())
+            },
+            remote,
+        )
+    }
+
+    /// Whether the drive with this letter is one that Windows reports as remote.
+    fn remote(letter: char) -> bool {
+        let root: Vec<u16> = format!("{letter}:\\")
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();
@@ -369,6 +451,101 @@ mod tests {
         for local in [0, 1, 2, 3, 5, 6] {
             assert!(!remote_drive_type(local), "{local}");
         }
+    }
+
+    #[test]
+    fn a_link_on_windows_that_leads_to_another_computer_is_seen_before_it_is_followed() {
+        const NETWORK: Option<&str> = Some("the network, because a link in the path leads there");
+        // Drive N: is a network drive. `links` says what is a link and where it leads.
+        let look = |path: &str, links: &[(&str, &str)]| {
+            off_this_windows_computer(
+                path,
+                |asked| {
+                    // Nothing behind a link is asked about, and nothing on the network.
+                    assert!(
+                        !links
+                            .iter()
+                            .any(|(link, _)| asked.starts_with(&format!("{link}\\"))),
+                        "{asked} is behind a link"
+                    );
+                    assert!(
+                        asked.starts_with("C:\\")
+                            || asked.starts_with("D:\\")
+                            || asked.starts_with(r"\\?\Volume{"),
+                        "{asked} is not on this computer"
+                    );
+                    links
+                        .iter()
+                        .find(|(link, _)| *link == asked)
+                        .map(|(_, target)| (*target).to_owned())
+                },
+                |letter| letter == 'N',
+            )
+        };
+        let file = r"C:\project\captures\flight.bin";
+
+        // No link at all, on a drive of this computer and on a network drive.
+        assert_eq!(look(file, &[]), None);
+        assert_eq!(look("C:/project/captures/flight.bin", &[]), None);
+        assert_eq!(
+            look(r"N:\captures\flight.bin", &[]),
+            Some("a network drive")
+        );
+
+        // A link to another computer, in each form that Windows gives.
+        for target in [
+            r"\\nas\share",
+            "//nas/share",
+            r"\\?\UNC\nas\share",
+            r"\??\UNC\nas\share",
+            r"\\.\UNC\nas\share",
+            r"\\?\GLOBALROOT\Device\Mup\nas\share",
+            r"N:\captures",
+            r"\\?\N:\captures",
+            "N:",
+        ] {
+            assert_eq!(
+                look(file, &[(r"C:\project\captures", target)]),
+                NETWORK,
+                "{target}"
+            );
+            // The file itself may be the link, or the first folder.
+            assert_eq!(look(file, &[(file, target)]), NETWORK, "{target}");
+            assert_eq!(look(file, &[(r"C:\project", target)]), NETWORK, "{target}");
+        }
+
+        // A link that stays on this computer.
+        for target in [
+            r"D:\captures",
+            r"\\?\D:\captures",
+            r"\??\D:\captures\",
+            r"\\?\Volume{00000000-0000-0000-0000-000000000000}\",
+            r"\elsewhere",
+            "elsewhere",
+            r"..\..\..\elsewhere",
+        ] {
+            assert_eq!(
+                look(file, &[(r"C:\project\captures", target)]),
+                None,
+                "{target}"
+            );
+        }
+
+        // One link leads to the next, and that one to another computer.
+        for (first, second) in [
+            (r"D:\captures", r"D:\captures"),
+            (r"\elsewhere", r"C:\elsewhere"),
+            ("elsewhere", r"C:\project\elsewhere"),
+            (r"..\elsewhere\.", r"C:\elsewhere"),
+            (r"D:\captures", r"D:\captures\flight.bin"),
+        ] {
+            let links = [(r"C:\project\captures", first), (second, r"\\nas\share")];
+            assert_eq!(look(file, &links), NETWORK, "{first}");
+        }
+
+        // Links in a circle end too.
+        let circle = [(r"C:\project\captures", r"C:\project\captures")];
+        assert_eq!(look(file, &circle), NETWORK);
     }
 
     #[test]

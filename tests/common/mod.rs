@@ -497,12 +497,12 @@ impl Terminal for ScriptedTerminal {
 
     fn ask(&mut self, prompt: &str) -> io::Result<String> {
         self.printed.lock().expect("lock").push(prompt.to_owned());
-        Ok(self
-            .answers
+        // With no answer left the input has ended, as when a person presses Ctrl-D.
+        self.answers
             .lock()
             .expect("lock")
             .pop_front()
-            .unwrap_or_default())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "no more input"))
     }
 
     fn is_interactive(&self) -> bool {

@@ -10,7 +10,7 @@
 //! secret the process loads is registered here, and every tool answer and every log line
 //! passes through [`Redactor::scrub`] before it is written.
 //!
-//! Three things could let a secret slip past a plain search, and each is covered:
+//! Two things could let a secret slip past a plain search, and each is covered:
 //!
 //! - **Escaping.** Text that is formatted with `{:?}` or put into JSON has its quotes and
 //!   backslashes escaped, and text can be escaped more than once on its way out. Every
@@ -20,8 +20,10 @@
 //! - **Cutting.** Text that is cut to a length can end in the first half of a secret,
 //!   which no search for the whole secret finds. Text from outside is therefore scrubbed
 //!   first and cut afterwards ([`Redactor::scrub_then_clip`]).
-//! - **A cut that came first anyway.** Where a cut text ends in the beginning of a secret,
-//!   right before the ellipsis that [`clip`] writes, that beginning is removed too.
+//!
+//! Only a whole secret is ever removed, never a part of one. What is removed can be seen in
+//! the answer, and an agent may write any text that an answer repeats: a rule that removed
+//! parts would tell it which parts are right.
 
 use std::sync::{Arc, Mutex};
 
@@ -35,13 +37,6 @@ pub const REMOVED: &str = "[passphrase removed]";
 
 /// How many times in a row a secret may have been escaped and is still found.
 pub const ESCAPE_ROUNDS: usize = 2;
-
-/// The shortest beginning of a secret that is removed in front of an ellipsis. Shorter
-/// ones would be removed from ordinary words too often.
-const SHORTEST_BEGINNING: usize = 4;
-
-/// The ellipsis that [`clip`] puts where it cut a text.
-const ELLIPSIS: char = '…';
 
 /// Knows the secrets of this process and removes them from texts.
 #[derive(Clone, Default)]
@@ -124,7 +119,7 @@ impl Redactor {
     }
 
     /// Returns `text` with every registered secret replaced by [`REMOVED`], also where it
-    /// stands escaped, and where a cut left only its beginning in front of an ellipsis.
+    /// stands escaped. A part of a secret stays, on purpose: see the top of this file.
     pub fn scrub(&self, text: &str) -> String {
         let Ok(forms) = self.forms.lock() else {
             // A poisoned lock must not let a secret through.
@@ -135,9 +130,6 @@ impl Redactor {
             if scrubbed.contains(form.as_str()) {
                 scrubbed = scrubbed.replace(form.as_str(), REMOVED);
             }
-        }
-        if scrubbed.contains(ELLIPSIS) {
-            scrubbed = without_cut_secrets(&scrubbed, &forms);
         }
         scrubbed
     }
@@ -176,38 +168,6 @@ impl Redactor {
             Value::Null | Value::Bool(_) | Value::Number(_) => {}
         }
     }
-}
-
-/// `text` without the beginning of a secret that stands right before an ellipsis: what a
-/// cut leaves of a secret that was longer than the room it had.
-fn without_cut_secrets(text: &str, forms: &[Zeroizing<String>]) -> String {
-    let mut out = String::with_capacity(text.len());
-    for (index, piece) in text.split(ELLIPSIS).enumerate() {
-        if index > 0 {
-            // The piece before this ellipsis is at the end of `out`.
-            let beginning = forms
-                .iter()
-                .filter_map(|form| longest_beginning_at_the_end(&out, form))
-                .max();
-            if let Some(length) = beginning {
-                out.truncate(out.len() - length);
-                out.push_str(REMOVED);
-            }
-            out.push(ELLIPSIS);
-        }
-        out.push_str(piece);
-    }
-    out
-}
-
-/// How many bytes at the end of `text` are the beginning of `form`, when that beginning
-/// is at least [`SHORTEST_BEGINNING`] characters and not the whole form.
-fn longest_beginning_at_the_end(text: &str, form: &str) -> Option<usize> {
-    form.char_indices()
-        .map(|(at, _)| at)
-        .skip(SHORTEST_BEGINNING)
-        .filter(|length| text.ends_with(&form[..*length]))
-        .last()
 }
 
 impl std::fmt::Debug for Redactor {
@@ -317,23 +277,30 @@ mod tests {
     }
 
     #[test]
-    fn the_beginning_of_a_secret_before_an_ellipsis_is_removed() {
+    fn a_part_of_a_secret_is_never_told_apart_from_other_text() {
+        // Whoever writes a text that an answer repeats must not learn from the answer that
+        // a part of it is right: they could find the whole secret letter by letter.
         let secret = "quasar-lantern-0427-meridian";
         let redactor = Redactor::new();
         redactor.add(secret);
-        // A text that was cut before it was scrubbed: every cut that leaves four
-        // characters or more of the secret.
-        for kept in 4..secret.len() {
-            let cut = clip(&format!("Bearer {secret}"), "Bearer ".len() + kept);
-            assert_eq!(
-                redactor.scrub(&cut),
-                format!("Bearer {REMOVED}…"),
-                "{kept} characters were left"
-            );
+        for length in 1..secret.len() {
+            for part in [&secret[..length], &secret[length..]] {
+                for text in [
+                    part.to_owned(),
+                    format!("{part}…"),
+                    format!("…{part}"),
+                    format!("Bearer {part}… and more"),
+                    format!("{part}..."),
+                    format!("\"{part}\""),
+                ] {
+                    assert_eq!(redactor.scrub(&text), text);
+                    let mut value = serde_json::json!({ text.clone(): [text.clone()] });
+                    let before = value.clone();
+                    redactor.scrub_value(&mut value);
+                    assert_eq!(value, before);
+                }
+            }
         }
-        // An ellipsis after other text stays as it is.
-        assert_eq!(redactor.scrub("and so on…"), "and so on…");
-        assert_eq!(redactor.scrub("qua… no"), "qua… no");
     }
 
     #[test]

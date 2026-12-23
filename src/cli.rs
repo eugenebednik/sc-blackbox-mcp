@@ -24,8 +24,8 @@
 //! never touch the real key store, a real game folder or the real settings file.
 
 use std::{
-    io::{self, IsTerminal, Write},
-    path::{Path, PathBuf},
+    io::{self, BufRead, IsTerminal, Write},
+    path::{Component, Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -48,7 +48,7 @@ use crate::{
     settings::{Settings, SettingsFile},
     skill::{write_skill, SkillError, SKILL_NAME},
     telemetry::{
-        capture::read_capture,
+        capture::{check_on_this_computer, read_capture, REPLAY_PRIVACY},
         mock::{default_actions, DEFAULT_INTERVAL},
         scenario,
         status::{count_of_actions, passphrase_error, WHERE_IN_GAME},
@@ -93,11 +93,14 @@ whether the passphrase may go to that address.";
 const MOCK_HELP: &str = "\
 Use it to try a program of your own without the game. It prints the address it listens
 at, on this computer only: point your program at that address. Without --capture it
-sends a made-up flight of one minute and then repeats its last frame. It lists made-up
-actions and answers OK to each one; nothing happens in any game.
+sends a made-up flight of one minute and then repeats its last frame. With
+--frames all_readings every reading of the SDK has data and every state takes each of its
+values, so that you can see all of your screen. It lists every action that CIG publishes
+and answers OK to each one; nothing happens in any game.
 
-Example:
-  sc-blackbox-mcp mock --passphrase test-passphrase";
+Examples:
+  sc-blackbox-mcp mock --passphrase test-passphrase
+  sc-blackbox-mcp mock --frames all_readings";
 
 const UPDATE_HELP: &str = "\
 It asks GitHub for the newest release. If it is newer than this program, it downloads
@@ -238,9 +241,19 @@ pub enum Command {
     /// Run the fake game in the foreground and print its address. Ctrl-C stops it.
     #[command(after_help = MOCK_HELP)]
     Mock {
-        /// Replay this capture file. Without it a made-up flight is sent.
+        /// Replay this capture file. Without it a made-up scenario is sent.
         #[arg(long, value_name = "FILE")]
         capture: Option<PathBuf>,
+        /// The made-up scenario to send: flight, on_foot, or all_readings, in which every
+        /// reading has data.
+        #[arg(
+            long,
+            value_name = "SCENARIO",
+            conflicts_with = "capture",
+            default_value = scenario::SCENARIOS[0].name,
+            value_parser = clap::builder::PossibleValuesParser::new(scenario::names())
+        )]
+        frames: String,
         /// A made-up passphrase the fake game demands. Never the real game's.
         #[arg(long, value_name = "TEXT")]
         passphrase: Option<String>,
@@ -281,7 +294,7 @@ pub trait Terminal: Send {
     /// Asks for a line that is not shown while it is typed.
     fn ask_hidden(&mut self, prompt: &str) -> io::Result<Secret>;
 
-    /// Asks for a line.
+    /// Asks for a line. Input that ends without one is an error, never an empty answer.
     fn ask(&mut self, prompt: &str) -> io::Result<String>;
 
     /// Whether a person is there to type: standard input and output are a terminal.
@@ -304,14 +317,30 @@ impl Terminal for StdTerminal {
     fn ask(&mut self, prompt: &str) -> io::Result<String> {
         print!("{prompt}");
         io::stdout().flush()?;
-        let mut line = String::new();
-        io::stdin().read_line(&mut line)?;
-        Ok(line.trim().to_owned())
+        let answer = read_answer(&mut io::stdin().lock());
+        if answer.is_err() {
+            // No Enter was typed, so what is said next would stand behind the question.
+            println!();
+        }
+        answer
     }
 
     fn is_interactive(&self) -> bool {
         io::stdin().is_terminal() && io::stdout().is_terminal()
     }
+}
+
+/// Reads the line a person typed. When the input ends first (Ctrl-D, or a terminal that
+/// was closed) nobody answered: that is an error, so that it cannot pass for Enter.
+fn read_answer(input: &mut impl BufRead) -> io::Result<String> {
+    let mut line = String::new();
+    if input.read_line(&mut line)? == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "the input ended without an answer",
+        ));
+    }
+    Ok(line.trim().to_owned())
 }
 
 /// What a command needs from the outside. The program wires the real ones; tests wire
@@ -374,9 +403,10 @@ pub async fn check_game(address: &GameAddress, passphrase: Option<&Passphrase>) 
     }
 }
 
-/// What the person answered to a yes-or-no question whose default is yes.
-fn says_no(answer: &str) -> bool {
-    answer.trim().to_lowercase().starts_with('n')
+/// Whether the person agreed to a yes-or-no question whose default is yes: with Enter
+/// alone, or with yes. Any other answer is a no, because the passphrase is sent after a yes.
+fn agrees(answer: &str) -> bool {
+    answer.trim().is_empty() || says_yes(answer)
 }
 
 /// What the person answered to a yes-or-no question whose default is no.
@@ -526,6 +556,18 @@ pub fn set_version_check(terminal: &mut dyn Terminal, services: &Services, switc
     true
 }
 
+/// What a command that is named as the next step needs at its end to reach the same game:
+/// the address, when the person named one that is not the game's usual one. Nothing keeps
+/// that address, so without it the command would go to the usual one.
+fn at_this_game(services: &Services) -> String {
+    let address = &services.game_address;
+    if services.game_address_named && !address.is_default_game_address() {
+        format!(" --game-address {address}")
+    } else {
+        String::new()
+    }
+}
+
 /// How the test against the game went, for the steps that follow it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tested {
@@ -547,6 +589,7 @@ async fn test_against_the_game(
     kept: &str,
     redactor: &Redactor,
 ) -> Tested {
+    let at = at_this_game(services);
     match check_game(&services.game_address, Some(passphrase)).await {
         GameCheck::Accepted(actions) => {
             terminal.say(&format!(
@@ -558,14 +601,14 @@ async fn test_against_the_game(
         GameCheck::Refused => Tested::Refused,
         GameCheck::NothingListens => {
             terminal.say(&format!(
-                "  Nothing answers at {}: the game is not running, or its telemetry service is off. {kept}; `sc-blackbox-mcp doctor --game` tests it later.",
+                "  Nothing answers at {}: the game is not running, or its telemetry service is off. {kept}; `sc-blackbox-mcp doctor --game{at}` tests it later.",
                 services.game_address
             ));
             Tested::NotDone
         }
         GameCheck::Other(error) => {
             terminal.say(&format!(
-                "  The test did not finish: {}. {kept}; `sc-blackbox-mcp doctor --game` tests it later.",
+                "  The test did not finish: {}. {kept}; `sc-blackbox-mcp doctor --game{at}` tests it later.",
                 redactor.scrub(&error)
             ));
             Tested::NotDone
@@ -573,12 +616,24 @@ async fn test_against_the_game(
     }
 }
 
+/// The person did not want the test now.
+fn say_skipped(terminal: &mut dyn Terminal, services: &Services) {
+    terminal.say(&format!(
+        "  Skipped. `sc-blackbox-mcp doctor --game{}` tests it whenever you like.",
+        at_this_game(services)
+    ));
+}
+
 /// The last lines of a setup that ended well.
 fn say_what_comes_next(terminal: &mut dyn Terminal, services: &Services) {
     terminal.say("");
     terminal.say("Done. What to do next:");
     terminal.say("  In your MCP client's configuration, start the server with --live, so that it may connect to your game:");
-    terminal.say("    sc-blackbox-mcp serve --live");
+    let at = at_this_game(services);
+    terminal.say(&format!("    sc-blackbox-mcp serve --live{at}"));
+    if !at.is_empty() {
+        terminal.say("  The server needs the address too: setup does not keep it.");
+    }
     terminal.say("  Without --live the server reaches only the fake game.");
     let in_environment = services
         .env_passphrase
@@ -630,7 +685,7 @@ async fn offer_the_games_own(
             return Decision::Done(false);
         }
     };
-    if says_no(&answer) {
+    if !agrees(&answer) {
         // A yes from an earlier setup ends with this no.
         let chosen_earlier = services
             .settings
@@ -642,9 +697,10 @@ async fn offer_the_games_own(
                 terminal.say(&format!(
                     "  The earlier choice to read the game's profile could not be taken back: {error}."
                 ));
-                terminal.say(
-                    "  Run `sc-blackbox-mcp setup --forget`, then `sc-blackbox-mcp setup` again.",
-                );
+                terminal.say(&format!(
+                    "  Run `sc-blackbox-mcp setup --forget`, then `sc-blackbox-mcp setup{}` again.",
+                    at_this_game(services)
+                ));
                 return Decision::Done(false);
             }
             terminal.say("  No: the server no longer reads the game's profile. You type the passphrase instead (4 steps).");
@@ -684,14 +740,15 @@ async fn offer_the_games_own(
         if let Some(warning) = warning {
             terminal.say(&format!("  {warning}"));
         }
-        let answer = terminal
+        // Without an answer nothing is sent.
+        let wanted = terminal
             .ask(&format!(
                 "  Test the passphrase against {} now? [Y/n] ",
                 services.game_address
             ))
-            .unwrap_or_default();
-        if says_no(&answer) {
-            terminal.say("  Skipped. `sc-blackbox-mcp doctor --game` tests it whenever you like.");
+            .is_ok_and(|answer| agrees(&answer));
+        if !wanted {
+            say_skipped(terminal, services);
             say_what_comes_next(terminal, services);
             return Decision::Done(true);
         }
@@ -736,6 +793,29 @@ fn kept_without_profile(services: &Services) -> Settings {
         .unwrap_or_default()
 }
 
+/// The full path of a folder that a person named, perhaps as seen from the folder their
+/// terminal is in. The server looks for it later from another folder.
+fn full_path(folder: &Path) -> PathBuf {
+    let Ok(full) = std::path::absolute(folder) else {
+        return folder.to_path_buf();
+    };
+    // On macOS and Linux a ".." is still in the path: behind a link, only the system knows
+    // where it leads. A folder that is not there keeps it, and setup says that it is not
+    // there.
+    if full.components().any(|part| part == Component::ParentDir) {
+        return std::fs::canonicalize(&full).unwrap_or(full);
+    }
+    full
+}
+
+/// A text that names the command `setup`, with the address of this game added to it.
+fn setup_at(text: &str, at: &str) -> String {
+    text.replace(
+        "sc-blackbox-mcp setup",
+        &format!("sc-blackbox-mcp setup{at}"),
+    )
+}
+
 /// `sc-blackbox-mcp setup`: gives the server the game's passphrase, one step at a time.
 ///
 /// It looks in the game's own profile first. When a passphrase is there, it says where
@@ -750,12 +830,16 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
     if forget {
         return forget_everything(terminal, services);
     }
+    let at = at_this_game(services);
     if !terminal.is_interactive() {
         terminal.say("This command asks you a question and may ask you to type the passphrase, so it must run in a terminal window that you opened yourself.");
-        terminal.say("Open a terminal and run: sc-blackbox-mcp setup");
+        terminal.say(&format!(
+            "Open a terminal and run: sc-blackbox-mcp setup{at}"
+        ));
         return false;
     }
-    if let Some(folder) = &services.game_folder {
+    let game_folder = services.game_folder.as_deref().map(full_path);
+    if let Some(folder) = &game_folder {
         if !folder.is_dir() {
             terminal.say(&format!(
                 "The folder you named is not there: {}",
@@ -775,10 +859,7 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
         Ok(settings) => (settings, true),
         Err(_) => (Settings::default(), false),
     };
-    let named = services
-        .game_folder
-        .clone()
-        .or_else(|| earlier.game_folder.clone());
+    let named = game_folder.or_else(|| earlier.game_folder.clone());
     // What is read from the game's file is known to this redactor, so that no line
     // printed here can hold it.
     let redactor = Redactor::new();
@@ -798,7 +879,7 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
             terminal.say(&format!("  {}", miss.what()));
             terminal.say(&format!(
                 "  To have it read from the game: {}",
-                after_a_colon(&miss.fix())
+                after_a_colon(&setup_at(&miss.fix(), &at))
             ));
             terminal.say("  This time you can type it instead. The 4 steps for that follow; to stop here, press only Enter at step 2.");
         }
@@ -857,9 +938,9 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
         }
     }
     let Some((typed, passphrase)) = accepted else {
-        terminal.say(
-            "  Nothing was stored. Run `sc-blackbox-mcp setup` again when you have the passphrase.",
-        );
+        terminal.say(&format!(
+            "  Nothing was stored. Run `sc-blackbox-mcp setup{at}` again when you have the passphrase."
+        ));
         return false;
     };
 
@@ -885,8 +966,9 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
             terminal.say(&format!(
                 "  The earlier choice to read the game's profile could not be taken back: {error}."
             ));
-            terminal
-                .say("  Run `sc-blackbox-mcp setup --forget`, then `sc-blackbox-mcp setup` again.");
+            terminal.say(&format!(
+                "  Run `sc-blackbox-mcp setup --forget`, then `sc-blackbox-mcp setup{at}` again."
+            ));
             return false;
         }
         if profile_chosen {
@@ -896,14 +978,18 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
 
     terminal.say("");
     terminal.say("Step 4 of 4: test it");
-    let answer = terminal
+    if let Some(warning) = plain_text_warning(&services.game_address) {
+        terminal.say(&format!("  {warning}"));
+    }
+    // Without an answer nothing is sent.
+    let wanted = terminal
         .ask(&format!(
             "  Is the game running? Test the passphrase against {} now? [Y/n] ",
             services.game_address
         ))
-        .unwrap_or_default();
-    let tested = if says_no(&answer) {
-        terminal.say("  Skipped. `sc-blackbox-mcp doctor --game` tests it whenever you like.");
+        .is_ok_and(|answer| agrees(&answer));
+    let tested = if !wanted {
+        say_skipped(terminal, services);
         Tested::NotDone
     } else {
         test_against_the_game(
@@ -918,7 +1004,8 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
     if tested == Tested::Refused {
         terminal.say("  The game refused the passphrase. It was stored, but it is not the one the game has now.");
         terminal.say(&format!(
-            "  Copy it again from {WHERE_IN_GAME} and run `sc-blackbox-mcp setup` once more."
+            "  Copy it again from {WHERE_IN_GAME} and run `sc-blackbox-mcp setup{}` once more.",
+            at_this_game(services)
         ));
         return false;
     }
@@ -973,6 +1060,9 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
     terminal.say(DISCLAIMER);
     terminal.say("");
 
+    // For the commands to run next.
+    let at = at_this_game(services);
+
     // 1. The fake game, end to end.
     let fake_game = fake_game_self_test().await;
     match &fake_game {
@@ -991,6 +1081,9 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
     let mut failed = 0;
     let redactor = Redactor::new();
     let mut in_use: Option<(Passphrase, InUse)> = None;
+    // Whether the server stops at a source that cannot be used, as `game_passphrase` in
+    // src/secrets.rs does: then none of the sources after it is in use.
+    let mut stopped = false;
     match &services.env_passphrase {
         Some(secret) => {
             redactor.add(secret.expose());
@@ -1006,11 +1099,12 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                 )),
                 Err(error) => {
                     failed += 1;
+                    stopped = true;
                     terminal.say(&format!(
                         "[FAIL] Passphrase: the text in {PASSPHRASE_ENV} cannot be used: {}.",
                         passphrase_error(error)
                     ));
-                    terminal.say("       Next: set it to the passphrase the game shows, or remove it and run `sc-blackbox-mcp setup`.");
+                    terminal.say(&format!("       Next: set it to the passphrase the game shows, or remove it and run `sc-blackbox-mcp setup{at}`."));
                 }
             }
         }
@@ -1021,8 +1115,10 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
     match services.settings.load() {
         Err(error) => {
             failed += 1;
+            // With a passphrase in the environment the server does not read the settings.
+            stopped |= in_use.is_none();
             terminal.say(&format!("[FAIL] Settings: {error}"));
-            terminal.say("       Next: run `sc-blackbox-mcp setup` again. It writes the settings anew.");
+            terminal.say(&format!("       Next: run `sc-blackbox-mcp setup{at}` again. It writes the settings anew."));
         }
         Ok(settings) if !settings.passphrase_from_game => terminal.say(
             "[info] Passphrase: the game's own profile is not chosen as the source. `sc-blackbox-mcp setup` offers it when it finds the game.",
@@ -1045,6 +1141,7 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                         found.via.describe()
                     ));
                     match &in_use {
+                        None if stopped => {}
                         None => {
                             in_use = Some((
                                 found.passphrase().clone(),
@@ -1062,7 +1159,7 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                         "[FAIL] Passphrase: the game's own profile is chosen, but it gave none. {}",
                         miss.what()
                     ));
-                    terminal.say(&format!("       Next: {}", miss.fix()));
+                    terminal.say(&format!("       Next: {}", setup_at(&miss.fix(), &at)));
                 }
             }
         }
@@ -1078,6 +1175,7 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                         store.name()
                     ));
                     match &in_use {
+                        None if stopped => {}
                         None => in_use = Some((parsed, InUse::KeyStore)),
                         Some((_, InUse::GameProfile(_))) => terminal.say(
                             "       The game's profile comes first, so the stored one is not used. The server takes it when the profile cannot be read.",
@@ -1093,7 +1191,9 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                         "[FAIL] Passphrase: the one stored in {} cannot be used.",
                         store.name()
                     ));
-                    terminal.say("       Next: run `sc-blackbox-mcp setup` again.");
+                    terminal.say(&format!(
+                        "       Next: run `sc-blackbox-mcp setup{at}` again."
+                    ));
                 }
             }
         }
@@ -1102,8 +1202,8 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                 "[info] Passphrase: none is stored in {}.",
                 store.name()
             ));
-            if in_use.is_none() {
-                terminal.say("       Next, only if you want to use a real game: run `sc-blackbox-mcp setup`.");
+            if in_use.is_none() && !stopped {
+                terminal.say(&format!("       Next, only if you want to use a real game: run `sc-blackbox-mcp setup{at}`."));
             }
         }
         Err(error) => {
@@ -1119,7 +1219,12 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
             "[ok]   Passphrase in use: the one from {}.",
             source.words()
         )),
-        None => terminal.say("[info] Passphrase in use: none."),
+        None => {
+            terminal.say("[info] Passphrase in use: none.");
+            if stopped {
+                terminal.say("       The server stops at the problem marked [FAIL] above and does not try the next source.");
+            }
+        }
     }
 
     // 3. The confirmation window. Described, never shown.
@@ -1142,19 +1247,19 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
         .as_ref()
         .map(|(_, source)| source.words())
         .unwrap_or_default();
-    const ASK_THE_GAME: &str = "sc-blackbox-mcp doctor --game";
+    let doctor_game = format!("sc-blackbox-mcp doctor --game{at}");
     let asked = if !ask_the_game {
         terminal.say(
             "[info] Game: not asked. No game was contacted and the passphrase was sent nowhere.",
         );
         terminal.say(&format!(
-            "       To ask your game whether it accepts the passphrase, run in a terminal you opened yourself: {ASK_THE_GAME}"
+            "       To ask your game whether it accepts the passphrase, run in a terminal you opened yourself: {doctor_game}"
         ));
         GameAnswer::NotWanted
     } else if !terminal.is_interactive() {
         terminal.say("[FAIL] Game: not asked. --game sends the passphrase to the game, so it needs a person at a terminal, and there is none here. Nothing was sent.");
         terminal.say(&format!(
-            "       Next: open a terminal window yourself and run: {ASK_THE_GAME}"
+            "       Next: open a terminal window yourself and run: {doctor_game}"
         ));
         GameAnswer::NoPerson
     } else {
@@ -1181,6 +1286,12 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
     };
     match &asked {
         GameAnswer::NotWanted | GameAnswer::NoPerson | GameAnswer::Declined => {}
+        GameAnswer::Game(GameCheck::Accepted(actions)) if passphrase.is_none() => {
+            terminal.say(&format!(
+                "[ok]   Game at {address}: answers and demands no passphrase, so none was sent. It lists {}.",
+                count_of_actions(*actions)
+            ));
+        }
         GameAnswer::Game(GameCheck::Accepted(actions)) => terminal.say(&format!(
             "[ok]   Game at {address}: accepted the passphrase from {source}. It lists {}.",
             count_of_actions(*actions)
@@ -1194,9 +1305,11 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                 Some(InUse::Environment) => format!(
                     "       Next: copy it again from {WHERE_IN_GAME} and set {PASSPHRASE_ENV} to it."
                 ),
-                Some(InUse::GameProfile(_)) => "       Next: run `sc-blackbox-mcp setup`. It reads the game's profile again and tests it, and lets you type the passphrase if the game still refuses it.".to_owned(),
+                Some(InUse::GameProfile(_)) => format!(
+                    "       Next: run `sc-blackbox-mcp setup{at}`. It reads the game's profile again and tests it, and lets you type the passphrase if the game still refuses it."
+                ),
                 _ => format!(
-                    "       Next: copy it again from {WHERE_IN_GAME} and run `sc-blackbox-mcp setup`."
+                    "       Next: copy it again from {WHERE_IN_GAME} and run `sc-blackbox-mcp setup{at}`."
                 ),
             });
         }
@@ -1204,7 +1317,9 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
             terminal.say(&format!(
                 "[info] Game at {address}: its telemetry service answers and demands a passphrase."
             ));
-            terminal.say("       Next: run `sc-blackbox-mcp setup`.");
+            if !stopped {
+                terminal.say(&format!("       Next: run `sc-blackbox-mcp setup{at}`."));
+            }
         }
         GameAnswer::Game(GameCheck::NothingListens) => {
             terminal.say(&format!(
@@ -1227,7 +1342,9 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
 
     // The last line: what works, and the one thing to do next.
     terminal.say("");
-    const WITH_LIVE: &str = "start the server with --live in your MCP client's configuration (`sc-blackbox-mcp serve --live`)";
+    let with_live = format!(
+        "start the server with --live in your MCP client's configuration (`sc-blackbox-mcp serve --live{at}`)"
+    );
     match &fake_game {
         Err(_) => terminal.say("Result: the fake game does not work here, so the server cannot do its job. See [FAIL] above."),
         Ok(_) => {
@@ -1236,25 +1353,32 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
             } else {
                 match (&asked, in_use.is_some()) {
                     (GameAnswer::NotWanted, true) => format!(
-                        "A passphrase is set up; your game was not asked whether it accepts it (`{ASK_THE_GAME}` does that). To use a real game, {WITH_LIVE}."
+                        "A passphrase is set up; your game was not asked whether it accepts it (`{doctor_game}` does that). To use a real game, {with_live}."
                     ),
-                    (GameAnswer::NotWanted, false) => "For a real game, run `sc-blackbox-mcp setup` once and start the server with --live.".to_owned(),
+                    (GameAnswer::NotWanted, false) => format!(
+                        "For a real game, run `sc-blackbox-mcp setup{at}` once and start the server with --live."
+                    ),
                     (GameAnswer::NoPerson, _) => format!(
-                        "Your game was not asked: run `{ASK_THE_GAME}` in a terminal you opened yourself."
+                        "Your game was not asked: run `{doctor_game}` in a terminal you opened yourself."
                     ),
                     (GameAnswer::Declined, _) => format!(
                         "The game at {address} was not asked, because you did not say yes."
                     ),
-                    (GameAnswer::Game(GameCheck::Accepted(_)), _) => format!(
-                        "Your game accepts the passphrase. To use it, {WITH_LIVE}."
+                    (GameAnswer::Game(GameCheck::Accepted(_)), false) => format!(
+                        "Your game answers and demands no passphrase. To use it, {with_live}."
+                    ),
+                    (GameAnswer::Game(GameCheck::Accepted(_)), true) => format!(
+                        "Your game accepts the passphrase. To use it, {with_live}."
                     ),
                     (GameAnswer::Game(GameCheck::Refused), _) => format!(
-                        "Your game answers. To use it, run `sc-blackbox-mcp setup` once, then {WITH_LIVE}."
+                        "Your game answers. To use it, run `sc-blackbox-mcp setup{at}` once, then {with_live}."
                     ),
                     (GameAnswer::Game(GameCheck::NothingListens), true) => format!(
-                        "A passphrase is set up, but no game answered. To use a real game, start the game with Game Telemetry set to Yes, then {WITH_LIVE}."
+                        "A passphrase is set up, but no game answered. To use a real game, start the game with Game Telemetry set to Yes, then {with_live}."
                     ),
-                    (GameAnswer::Game(GameCheck::NothingListens), false) => "For a real game, run `sc-blackbox-mcp setup` once and start the server with --live.".to_owned(),
+                    (GameAnswer::Game(GameCheck::NothingListens), false) => format!(
+                        "For a real game, run `sc-blackbox-mcp setup{at}` once and start the server with --live."
+                    ),
                     (GameAnswer::Game(GameCheck::Other(_)), _) => "The game could not be checked: see the line about the game above.".to_owned(),
                 }
             };
@@ -1368,6 +1492,8 @@ async fn fake_game_self_test() -> Result<usize, String> {
 pub struct MockOptions {
     /// A capture file to replay.
     pub capture: Option<PathBuf>,
+    /// The name of the made-up scenario to send when there is no capture file.
+    pub frames: String,
     /// A made-up passphrase the fake game demands.
     pub passphrase: Option<String>,
     /// Milliseconds between two frames.
@@ -1383,6 +1509,16 @@ pub async fn mock(
 ) -> bool {
     if options.interval_ms == 0 || options.interval_ms > 60_000 {
         terminal.say("--interval-ms must be from 1 to 60000.");
+        return false;
+    }
+    // The same check as the tools', before anything looks at the path.
+    if let Some(Err(error)) = options.capture.as_deref().map(check_on_this_computer) {
+        terminal.say(&format!(
+            "The capture file cannot be replayed. {}",
+            error.error
+        ));
+        terminal.say(&error.next);
+        terminal.say("Or leave --capture out for a made-up flight.");
         return false;
     }
     let (frames, frames_from) = match &options.capture {
@@ -1421,15 +1557,20 @@ pub async fn mock(
                 return false;
             }
         },
-        None => match scenario::frames("flight", 20) {
+        None => match scenario::frames(&options.frames, 20) {
             Some(Ok(frames)) => {
                 let count = frames.len();
-                (frames, format!("{count} frames of a made-up flight"))
+                let what = match options.frames.as_str() {
+                    "flight" => "a made-up flight".to_owned(),
+                    name => format!("the made-up scenario {name}"),
+                };
+                (frames, format!("{count} frames of {what}"))
             }
             _ => {
-                terminal.say(
-                    "The made-up flight could not be built. This is a bug in sc-blackbox-mcp.",
-                );
+                terminal.say(&format!(
+                    "The made-up scenario {} could not be built. This is a bug in sc-blackbox-mcp.",
+                    options.frames
+                ));
                 return false;
             }
         },
@@ -1438,11 +1579,14 @@ pub async fn mock(
         .frames(frames)
         .interval(Duration::from_millis(options.interval_ms))
         .list_actions(ListActions::Ok(default_actions()));
-    let demands = options
+    // Without the blanks around it: the SDK's client cuts them off what it sends.
+    let passphrase = options
         .passphrase
         .as_deref()
-        .is_some_and(|passphrase| !passphrase.trim().is_empty());
-    if let Some(passphrase) = options.passphrase.filter(|_| demands) {
+        .map(str::trim)
+        .filter(|passphrase| !passphrase.is_empty());
+    let demands = passphrase.is_some();
+    if let Some(passphrase) = passphrase {
         builder = builder.passphrase(passphrase);
     }
     let server = match tokio::spawn(builder.start()).await {
@@ -1454,8 +1598,13 @@ pub async fn mock(
     };
     terminal.say(&format!("Fake game listening at {}", server.addr()));
     terminal.say(&format!(
-        "  Frames: {frames_from}, one every {} ms. Every name and number is made up.",
-        options.interval_ms
+        "  Frames: {frames_from}, one every {} ms. {}",
+        options.interval_ms,
+        if options.capture.is_some() {
+            REPLAY_PRIVACY
+        } else {
+            "Every name and number is made up."
+        }
     ));
     terminal.say(&format!(
         "  Passphrase: {}.",
@@ -1713,12 +1862,12 @@ pub fn skill(terminal: &mut dyn Terminal, folder: &Path, replace: bool) -> bool 
         }
         Err(SkillError::Io { path, error }) => {
             terminal.say(&format!(
-                "The skill could not be written. The system refused {}: {error}",
+                "The skill could not be written to {}: {error}",
                 path.display()
             ));
             terminal.say(
-                "  Next: name a folder you may write to, and run the command again. It is \
-                 safe to run twice.",
+                "  Next: correct that, or name a folder you may write to, and run the command \
+                 again. It is safe to run twice.",
             );
             false
         }
@@ -1767,6 +1916,7 @@ pub async fn run(cli: Cli, mut services: Services) -> u8 {
         }
         Some(Command::Mock {
             capture,
+            frames,
             passphrase,
             interval_ms,
         }) => {
@@ -1775,6 +1925,7 @@ pub async fn run(cli: Cli, mut services: Services) -> u8 {
             };
             let options = MockOptions {
                 capture,
+                frames,
                 passphrase,
                 interval_ms,
             };
@@ -1811,4 +1962,48 @@ fn exit_code(result: Result<(), String>) -> u8 {
 /// The game address the commands for people use.
 pub fn default_game_address() -> GameAddress {
     parse_address(DEFAULT_GAME_ADDRESS).expect("the game's default address is host:port")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn input_that_ends_is_no_answer_and_enter_is_an_empty_one() {
+        let read = |typed: &str| read_answer(&mut typed.as_bytes());
+        assert_eq!(
+            read("").expect_err("Ctrl-D").kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+        assert_eq!(read("\n").expect("Enter"), "");
+        assert_eq!(read(" yes \r\nno\n").expect("one line"), "yes");
+        assert_eq!(read("n").expect("a line without its end"), "n");
+    }
+
+    #[test]
+    fn a_folder_that_was_named_gets_its_full_path() {
+        // The tests run in this package's folder.
+        let here = std::env::current_dir().expect("a folder");
+        assert_eq!(full_path(Path::new("tests")), here.join("tests"));
+        // "." and ".." get the name of the folder they mean.
+        assert_eq!(full_path(Path::new(".")).file_name(), here.file_name());
+        assert_eq!(
+            full_path(Path::new("tests/common/..")).file_name(),
+            Some("tests".as_ref())
+        );
+        // A full path stays as it was typed, and a folder that is not there is passed on.
+        assert_eq!(full_path(&here), here);
+        assert!(full_path(Path::new("not-there/LIVE")).ends_with("not-there/LIVE"));
+        assert_eq!(full_path(Path::new("")), Path::new(""));
+    }
+
+    #[test]
+    fn only_enter_and_yes_agree() {
+        for yes in ["", "  ", "y", "Y", "yes", " Yes "] {
+            assert!(agrees(yes), "{yes:?}");
+        }
+        for no in ["n", "no", "N", "q", "maybe", "later", "\u{4}"] {
+            assert!(!agrees(no), "{no:?}");
+        }
+    }
 }
