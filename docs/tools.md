@@ -1009,6 +1009,12 @@ reads and writes nothing:
 - A path on a network drive (Windows), or on a file system mounted from the network, such
   as NFS or SMB (macOS, Linux). The system is asked which kind of drive or file system
   holds the folder, and no file there is opened.
+- On Windows, a path through a link, a name that stands for another folder, when the link
+  leads to one of these. The link is asked where it leads and is not followed. This was
+  tested with made-up links, not on a Windows computer.
+
+A capture is read only when it is at most 256 MiB and holds at most 200,000 frames, which
+is nearly three hours at the game's own pace.
 
 To use a capture from another computer, copy it to this one first. A path of the first
 kind, given to `telemetry_capture_inspect`:
@@ -1030,9 +1036,11 @@ The two tools that write a capture refuse three more things, and then write noth
   holds a colon. A capture is written only as a `.bin` file, never as a file of another
   kind, such as a script or a settings file, that another program might read.
 - A path inside the game's folder, which is any folder that holds `Bin64` or `Data.p4k`.
-  Keep captures in your app's own folder.
+  A path that leads there through a link, a name that stands for another folder, is refused
+  too. Keep captures in your app's own folder.
 - A file that is already there. With `overwrite` set to true, a file is replaced only when
-  it is empty or an earlier capture; any other file is still refused.
+  it is empty or an earlier capture; any other file is still refused. An earlier capture is
+  told by its content: it reads as frames, and at least one of them has something in it.
 
 No write follows a link. A new capture is made only where nothing is, not even a link.
 With `overwrite`, the capture is written into a new file beside the old one, which then
@@ -1080,7 +1088,8 @@ A file of your own that is no capture, with `overwrite` set to true:
 ### `telemetry_capture_record`
 
 Records the open connection into a capture file. It stops after the number of frames or
-the time you give, whichever comes first. Needs `telemetry_connect` first.
+the time you give, whichever comes first, also when the game hangs and sends nothing.
+Needs `telemetry_connect` first.
 
 | Argument | Type | What it does |
 |---|---|---|
@@ -1106,6 +1115,10 @@ the time you give, whichever comes first. Needs `telemetry_connect` first.
   "next": "Look into it with telemetry_capture_inspect. Replay it with telemetry_mock_start and capture_path. The format keeps no timing: a replay sends the frames at the fake game's interval."
 }
 ```
+
+You can also give the fake game its frames, with `capture_path` or `frames_json`. Those may
+come from your own game, so `privacy` then does not call them made up. It says that they
+must stay on this PC if they came from a real game.
 
 ### `telemetry_capture_inspect`
 

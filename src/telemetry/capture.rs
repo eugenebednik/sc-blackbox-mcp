@@ -47,6 +47,12 @@ use crate::{
 /// The largest capture file a tool reads into memory.
 pub const MAX_CAPTURE_BYTES: u64 = 256 * 1024 * 1024;
 
+/// The most frames a capture may hold for a tool to read it: nearly three hours at the
+/// game's own pace, and ten times the longest recording. A frame takes more than 1 KB in
+/// memory however short it is in the file, down to one byte, so the limit on bytes alone
+/// would let a file filled with zeros take all of the memory.
+const MAX_CAPTURE_FRAMES: usize = 200_000;
+
 /// The most frames one recording holds.
 const MAX_RECORD_FRAMES: u64 = 20_000;
 
@@ -56,28 +62,51 @@ const MAX_RECORD_MS: u64 = 30_000;
 /// What every answer about a capture of a real game says.
 pub const CAPTURE_PRIVACY: &str = "This file holds the player's own telemetry from their game. It stays on this PC: do not upload it, send it or commit it to a repository.";
 
+/// What is said about frames that the fake game was given, in a capture file or as
+/// `frames_json`: nobody can tell from the frames whether they were made up.
+pub const REPLAY_PRIVACY: &str = "If those frames came from a real game, they are the player's own data and must stay on this PC.";
+
 /// What every refusal of a path on another computer says next.
 const USE_THIS_COMPUTER: &str = "Give the full path of a file in a folder on this computer, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin. To use a capture from another computer, copy it to this computer first.";
 
-/// Checks a capture path: absolute, on this computer, and not a folder.
+/// Refuses a path on another computer, for the tools and for `sc-blackbox-mcp mock`.
 ///
 /// A path that starts with two slashes or backslashes is refused on its text alone, before
 /// anything looks at it: looking would already reach another computer, and on Windows make
-/// the system sign in to it. A path on a network drive (Windows) or on a file system
-/// mounted from the network (macOS, Linux) is refused before any file there is opened.
-pub fn check_capture_path(path: &str) -> Result<PathBuf, ToolError> {
-    let text = path.trim();
-    if files::names_another_computer(text) {
+/// the system sign in to it. A path on a network drive, or through a link to another
+/// computer (Windows), or on a file system mounted from the network (macOS, Linux) is
+/// refused before any file there is opened.
+pub fn check_on_this_computer(path: &Path) -> Result<(), ToolError> {
+    let text = path.to_string_lossy();
+    if files::names_another_computer(&text) {
         return Err(ToolError::new(
             format!(
                 "The path `{}` starts with two slashes or backslashes, so it names a folder on another computer or a Windows device path. This server reads and writes captures only on this computer, so it did not look at that path.",
-                clip(text, 120)
+                clip(&text, 120)
             ),
             USE_THIS_COMPUTER,
         ));
     }
+    // A person may type a path that starts in the folder they are in.
+    let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    if let Some(place) = files::on_another_computer(&full) {
+        return Err(ToolError::new(
+            format!(
+                "{} is on {place}: a folder of another computer. This server reads and writes captures only on this computer, so nothing was read or written there.",
+                clip(&text, 120)
+            ),
+            USE_THIS_COMPUTER,
+        ));
+    }
+    Ok(())
+}
+
+/// Checks a capture path: absolute, on this computer ([`check_on_this_computer`]), and not
+/// a folder.
+pub fn check_capture_path(path: &str) -> Result<PathBuf, ToolError> {
+    let text = path.trim();
     let path = PathBuf::from(text);
-    if !path.is_absolute() {
+    if !path.is_absolute() && !files::names_another_computer(text) {
         return Err(ToolError::new(
             format!(
                 "The path `{}` is not absolute. This server does not guess a folder.",
@@ -86,15 +115,7 @@ pub fn check_capture_path(path: &str) -> Result<PathBuf, ToolError> {
             "Give the full path, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin.",
         ));
     }
-    if let Some(place) = files::on_another_computer(&path) {
-        return Err(ToolError::new(
-            format!(
-                "{} is on {place}: a folder of another computer. This server reads and writes captures only on this computer, so nothing was read or written there.",
-                clip(&path.display().to_string(), 120)
-            ),
-            USE_THIS_COMPUTER,
-        ));
-    }
+    check_on_this_computer(&path)?;
     if path.is_dir() {
         return Err(ToolError::new(
             format!("`{}` is a folder, not a file.", path.display()),
@@ -172,8 +193,9 @@ pub async fn read_capture(path: &Path) -> Result<Vec<TelemetryStreamResponse>, T
 
 /// Reads a capture file with the SDK's reader.
 ///
-/// Only a regular file is opened: a pipe or a device never ends, or never answers. And no
-/// more than [`MAX_CAPTURE_BYTES`] are read, whatever the file's size is said to be.
+/// Only a regular file is opened: a pipe or a device never ends, or never answers. No more
+/// than [`MAX_CAPTURE_BYTES`] are read, whatever the file's size is said to be, and a file
+/// with more than [`MAX_CAPTURE_FRAMES`] is refused before a frame of it is decoded.
 pub fn read_capture_now(path: &Path) -> Result<Vec<TelemetryStreamResponse>, ToolError> {
     read_at_most(path, MAX_CAPTURE_BYTES)
 }
@@ -201,7 +223,34 @@ fn read_at_most(path: &Path, most: u64) -> Result<Vec<TelemetryStreamResponse>, 
             "Record a shorter capture.",
         ));
     }
+    if holds_more_frames_than(MAX_CAPTURE_FRAMES, &bytes) {
+        return Err(ToolError::new(
+            format!(
+                "{} holds more than {MAX_CAPTURE_FRAMES} frames, the most this server reads from a capture.",
+                path.display()
+            ),
+            "Check that the path is the right one: a file filled with zeros reads as empty frames, one for each byte. If it is a capture, record a shorter one.",
+        ));
+    }
     capture::read(&mut bytes.as_slice()).map_err(|error| describe_capture_error(path, &error))
+}
+
+/// Whether these bytes of a capture file hold more than `most` frames. Only the length in
+/// front of each frame is read. A damaged length ends the count: the SDK's reader stops
+/// there too, and says at which frame.
+fn holds_more_frames_than(most: usize, mut bytes: &[u8]) -> bool {
+    let mut frames = 0;
+    while !bytes.is_empty() && frames <= most {
+        let Ok(length) = prost::decode_length_delimiter(&mut bytes) else {
+            break;
+        };
+        let Some(rest) = bytes.get(length..) else {
+            break;
+        };
+        bytes = rest;
+        frames += 1;
+    }
+    frames > most
 }
 
 fn not_a_regular_file(path: &Path) -> ToolError {
@@ -213,6 +262,9 @@ fn not_a_regular_file(path: &Path) -> ToolError {
         "Give the path of a capture file: one that telemetry_capture_record or telemetry_capture_write_sample wrote, or the SDK's capture functions.",
     )
 }
+
+/// What a refusal of a path in the game's folder says next.
+const OUTSIDE_THE_GAME_FOLDER: &str = "Write captures into the app's own folder, for example <project>/captures/flight.bin, never into the game's folder.";
 
 /// The folder of a Star Citizen installation that holds `path`, if any: an ancestor with a
 /// `Bin64` folder or a `Data.p4k` file. A capture is never written there.
@@ -226,9 +278,9 @@ fn game_folder_holding(path: &Path) -> Option<PathBuf> {
 }
 
 /// Checks a path that a capture is about to be written to. Its name must end in `.bin`
-/// ([`check_capture_name`]), it must not be inside the game's folder, its folder must
-/// exist, and with `overwrite` an existing file is replaced only when it is empty or reads
-/// as a capture, so a mistaken path cannot replace a player's file.
+/// ([`check_capture_name`]), it must not be inside the game's folder, also not through a
+/// link, its folder must exist, and with `overwrite` an existing file is replaced only when it is empty or
+/// [`is_a_capture`], so a mistaken path does not replace another file of the player.
 fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
     check_capture_name(path)?;
     if let Some(folder) = game_folder_holding(path) {
@@ -238,7 +290,7 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
                 path.display(),
                 folder.display()
             ),
-            "Write captures into the app's own folder, for example <project>/captures/flight.bin, never into the game's folder.",
+            OUTSIDE_THE_GAME_FOLDER,
         ));
     }
     if let Some(parent) = path.parent() {
@@ -246,6 +298,20 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
             return Err(ToolError::new(
                 format!("The folder {} does not exist.", parent.display()),
                 "Create the folder first, or choose a path in a folder that exists.",
+            ));
+        }
+        // The path as written says nothing of a link on the way. The folder it really leads
+        // to is used for this question only: Windows writes it in a form of its own.
+        let through_a_link = parent
+            .canonicalize()
+            .is_ok_and(|folder| game_folder_holding(&folder.join("flight.bin")).is_some());
+        if through_a_link {
+            return Err(ToolError::new(
+                format!(
+                    "{} is inside the game's folder: a link in the path leads there. Nothing was written.",
+                    path.display()
+                ),
+                OUTSIDE_THE_GAME_FOLDER,
             ));
         }
     }
@@ -258,7 +324,7 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
     if !metadata.file_type().is_file() {
         return Err(not_a_regular_file(path));
     }
-    if metadata.len() == 0 || read_at_most(path, MAX_CAPTURE_BYTES).is_ok() {
+    if metadata.len() == 0 || is_a_capture(path) {
         return Ok(());
     }
     Err(ToolError::new(
@@ -268,6 +334,15 @@ fn check_write_target(path: &Path, overwrite: bool) -> Result<(), ToolError> {
         ),
         "overwrite replaces only an earlier capture. Choose a new path for this one.",
     ))
+}
+
+/// Whether the file at `path` is an earlier capture: it reads as one, and at least one
+/// frame has something in it. Zeros, and the records of another program whose parts the
+/// schemas do not know, read as frames with nothing in them.
+fn is_a_capture(path: &Path) -> bool {
+    let nothing = TelemetryStreamResponse::default();
+    read_at_most(path, MAX_CAPTURE_BYTES)
+        .is_ok_and(|frames| frames.iter().any(|frame| *frame != nothing))
 }
 
 /// Makes the file for a new capture, where nothing is yet. It is made at once, without
@@ -284,6 +359,35 @@ fn create(path: &Path) -> Result<File, ToolError> {
             describe_capture_error(path, &CaptureError::Io(error))
         }
     })
+}
+
+/// Ends the writing of the new capture that [`create`] made at `path`, and returns its
+/// file. `written` is how the writing went so far. When it failed, now or before, for
+/// example on a full disk, the unfinished file is removed: it would not read as a capture,
+/// and it would stand in the way of the next try.
+fn finish(
+    path: &Path,
+    out: BufWriter<File>,
+    written: std::io::Result<()>,
+) -> Result<File, ToolError> {
+    let (error, out) = match written {
+        Ok(()) => match out.into_inner() {
+            Ok(file) => return Ok(file),
+            Err(error) => error.into_parts(),
+        },
+        Err(error) => (error, out),
+    };
+    // Taken out of the writer, so that nothing more is written.
+    let (file, _) = out.into_parts();
+    let mut failed = describe_capture_error(path, &CaptureError::Io(error));
+    failed
+        .error
+        .push_str(if files::remove_if_still_ours(path, file) {
+            " The unfinished file was removed."
+        } else {
+            " An unfinished file may still be there."
+        });
+    Err(failed)
 }
 
 /// Writes `frames` as a capture in place of the file at `path`, after the checks of
@@ -304,6 +408,16 @@ fn file_size(path: &Path) -> u64 {
     std::fs::metadata(path).map_or(0, |metadata| metadata.len())
 }
 
+fn no_frame_within(duration: Duration) -> ToolError {
+    ToolError::new(
+        format!(
+            "No frame arrived within {} milliseconds, so no file was written.",
+            duration.as_millis()
+        ),
+        "Call telemetry_status. A game outside a session may send few frames; a fake game may have none (telemetry_mock_status).",
+    )
+}
+
 async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let connection = state.require_connection()?;
     let path = check_capture_path(&args.required_str("path")?)?;
@@ -313,37 +427,47 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let duration = Duration::from_millis(args.u64_in("duration_ms", 5000, 100, MAX_RECORD_MS)?);
     let link = live_link(&connection)?;
     let target = connection.target;
+    // Asked now: the stream opened below sends the frames that the fake game has now.
+    let made_up = state.mock().is_some_and(|mock| mock.frames_are_made_up());
+
+    if overwrite {
+        // Before the time counts: this reads the old file.
+        check_write_target(&path, true)?;
+    }
 
     // A stream of its own, with the generated client: every frame of it is written. (The
-    // SDK's frame channel keeps only the newest frame, so it would skip some.)
+    // SDK's frame channel keeps only the newest frame, so it would skip some.) The time
+    // asked for counts from here: a game that hangs does not even say that the stream is
+    // open.
+    let started = Instant::now();
     let mut client = service_client(&link);
-    let mut stream = client
-        .telemetry_stream(TelemetryStreamRequest {})
-        .await
-        .map_err(|status| {
-            rpc_error(
+    let opening = client.telemetry_stream(TelemetryStreamRequest {});
+    let mut stream = match tokio::time::timeout(duration, opening).await {
+        Ok(Ok(opened)) => opened.into_inner(),
+        Ok(Err(status)) => {
+            return Err(rpc_error(
                 "Opening a stream to record",
                 &status,
                 target,
                 &state.env.redactor,
-            )
-        })?
-        .into_inner();
+            ))
+        }
+        Err(_) => return Err(no_frame_within(duration)),
+    };
 
     // Without overwrite the file is made now, and each frame is written into it as it
     // arrives, with the SDK's write_frame. With overwrite the frames are kept, and a new
     // file replaces the old one at the end, so a failed recording keeps the old file.
     let mut writer = if overwrite {
-        check_write_target(&path, true)?;
         None
     } else {
         Some(BufWriter::new(create(&path)?))
     };
     let mut kept: Vec<TelemetryStreamResponse> = Vec::new();
+    let mut writing = Ok(());
     let mut written: u64 = 0;
     let mut first_sequence = None;
     let mut last_sequence = None;
-    let started = Instant::now();
     let mut ended = "the time was over";
     let mut stream_error = None;
     while written < frames_wanted {
@@ -358,9 +482,11 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
                     last_sequence = Some(sequence);
                 }
                 match writer.as_mut() {
-                    Some(writer) => capture::write_frame(writer, &frame)
-                        .map_err(|error| describe_capture_error(&path, &CaptureError::Io(error)))?,
+                    Some(writer) => writing = capture::write_frame(writer, &frame),
                     None => kept.push(frame),
+                }
+                if writing.is_err() {
+                    break;
                 }
                 written += 1;
                 if written == frames_wanted {
@@ -386,9 +512,7 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     drop(stream);
     let bytes = match writer {
         Some(writer) => {
-            let file = writer.into_inner().map_err(|error| {
-                describe_capture_error(&path, &CaptureError::Io(error.into_error()))
-            })?;
+            let file = finish(&path, writer, writing)?;
             if written == 0 {
                 // Leave no empty file behind: the one made above, and nothing else.
                 files::remove_if_still_ours(&path, file);
@@ -401,15 +525,7 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         None => 0,
     };
     if written == 0 {
-        return Err(stream_error.unwrap_or_else(|| {
-            ToolError::new(
-                format!(
-                    "No frame arrived within {} milliseconds, so no file was written.",
-                    duration.as_millis()
-                ),
-                "Call telemetry_status. A game outside a session may send few frames; a fake game may have none (telemetry_mock_status).",
-            )
-        }));
+        return Err(stream_error.unwrap_or_else(|| no_frame_within(duration)));
     }
 
     let mut out = Map::new();
@@ -431,8 +547,9 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     out.insert(
         "privacy".into(),
         json!(match target {
-            Target::Game => CAPTURE_PRIVACY,
-            Target::Mock => "Recorded from the fake game: made-up data. A capture of a real game would hold the player's own data and must stay on this PC.",
+            Target::Game => CAPTURE_PRIVACY.to_owned(),
+            Target::Mock if made_up => "Recorded from the fake game: made-up data. A capture of a real game would hold the player's own data and must stay on this PC.".to_owned(),
+            Target::Mock => format!("Recorded from the fake game, which sent frames it was given. {REPLAY_PRIVACY}"),
         }),
     );
     out.insert(
@@ -493,11 +610,13 @@ async fn inspect_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
             game_times.0.get_or_insert(header.game_time_unix_ms);
             game_times.1 = Some(header.game_time_unix_ms);
             if let Some(previous) = previous {
+                // Compared before anything is added or subtracted: a damaged file may hold
+                // any number.
                 if header.sequence == previous {
                     repeated += 1;
-                } else if header.sequence > previous + 1 {
-                    gaps += header.sequence - previous - 1;
-                } else if header.sequence < previous {
+                } else if header.sequence > previous {
+                    gaps = gaps.saturating_add(header.sequence - previous - 1);
+                } else {
                     // The sequence starts again: another stream begins here (two
                     // recordings in one file, or the game was started again). The SDK's
                     // game task forgets the kept contract when a session ends, so that the
@@ -559,7 +678,7 @@ async fn inspect_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         out.insert("game_time_unix_ms".into(), json!([first, last]));
         out.insert(
             "game_seconds_covered".into(),
-            json!((last - first) as f64 / 1000.0),
+            json!((last as f64 - first as f64) / 1000.0),
         );
     }
     out.insert("events".into(), Value::Object(event_counts));
@@ -668,10 +787,9 @@ async fn write_sample_tool(_state: Arc<Telemetry>, args: Args) -> ToolResult {
         replace(&path, &sample)?
     } else {
         // The SDK's write, into a file made just now, through its handle.
-        let io = |error| describe_capture_error(&path, &CaptureError::Io(error));
         let mut out = BufWriter::new(create(&path)?);
-        capture::write(&mut out, &sample).map_err(io)?;
-        let file = out.into_inner().map_err(|error| io(error.into_error()))?;
+        let written = capture::write(&mut out, &sample);
+        let file = finish(&path, out, written)?;
         file.metadata().map_or(0, |metadata| metadata.len())
     };
     let mut out = Map::new();
@@ -857,6 +975,21 @@ mod tests {
         let error = replace(&notes, &frames).expect_err("not a capture");
         assert!(error.error.contains("is not a capture"), "{}", error.error);
         assert_eq!(std::fs::read(&notes).expect("kept"), b"my own notes");
+        // Two files that the SDK's reader takes, as frames with nothing in them: records of
+        // another program, with a part (field 15, a text) that the schemas do not have, and
+        // zeros.
+        let mut scores = Vec::new();
+        for _ in 0..2 {
+            scores.extend_from_slice(b"\x14\x7a\x12my own high scores");
+        }
+        for (name, content) in [("scores.bin", scores), ("zeros.bin", vec![0; 4096])] {
+            let other = root.join(name);
+            std::fs::write(&other, &content).expect("written");
+            capture::read_file(&other).expect("it reads as frames");
+            let error = replace(&other, &frames).expect_err(name);
+            assert!(error.error.contains("is not a capture"), "{}", error.error);
+            assert_eq!(std::fs::read(&other).expect("kept"), content, "{name}");
+        }
         let empty = root.join("empty.bin");
         std::fs::write(&empty, b"").expect("empty");
         replace(&empty, &frames).expect("an empty file may be replaced");
@@ -1043,5 +1176,58 @@ mod tests {
         assert!(error.error.contains("is larger than"), "{error:?}");
         assert_eq!(error.next, "Record a shorter capture.");
         assert_eq!(read_capture_now(&path).expect("read").len(), 3);
+    }
+
+    #[test]
+    fn a_new_capture_that_cannot_be_written_in_full_is_removed() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let path = folder.path().join("flight.bin");
+        // One frame fails when the writer is emptied at the end, a thousand before that.
+        for count in [1, 1000] {
+            create(&path).expect("made");
+            // Open for reading only, so that the system refuses every write.
+            let mut out = BufWriter::new(File::open(&path).expect("opened"));
+            let written = capture::write(&mut out, &sample_frames(count));
+            assert_eq!(written.is_err(), count == 1000);
+            let error = finish(&path, out, written).expect_err("nothing can be written");
+            assert!(
+                error.error.contains("flight.bin could not be used: "),
+                "{error:?}"
+            );
+            assert!(
+                error.error.ends_with(" The unfinished file was removed."),
+                "{error:?}"
+            );
+            assert!(!path.exists(), "no part of a capture is left");
+        }
+    }
+
+    #[test]
+    fn a_file_of_zeros_is_refused_before_it_fills_the_memory() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let path = folder.path().join("zeros.bin");
+        std::fs::write(&path, vec![0; MAX_CAPTURE_FRAMES + 1]).expect("written");
+        let error = read_capture_now(&path).expect_err("one frame too many");
+        assert!(
+            error
+                .error
+                .contains("zeros.bin holds more than 200000 frames"),
+            "{error:?}"
+        );
+        assert!(error.next.contains("filled with zeros"), "{error:?}");
+    }
+
+    #[test]
+    fn frames_are_counted_by_their_lengths_alone() {
+        let mut bytes = Vec::new();
+        capture::write(&mut bytes, &sample_frames(3)).expect("written");
+        assert!(holds_more_frames_than(2, &bytes));
+        assert!(!holds_more_frames_than(3, &bytes));
+        assert!(!holds_more_frames_than(0, &[]));
+        // A cut frame, and a length that never ends: the count stops, and the SDK's reader
+        // says what is wrong.
+        assert!(!holds_more_frames_than(2, &bytes[..bytes.len() - 1]));
+        assert!(!holds_more_frames_than(0, &[0xff; 20]));
+        assert!(!holds_more_frames_than(0, &[0x05, 0x01]));
     }
 }

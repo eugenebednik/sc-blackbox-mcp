@@ -8,7 +8,10 @@
 
 mod common;
 
-use common::{Client, Harness};
+use std::time::Duration;
+
+use common::{Client, Harness, Options, ScriptedTerminal};
+use sc_blackbox_mcp::cli;
 use sc_telemetry_mock::capture;
 use serde_json::{json, Value};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -1620,6 +1623,340 @@ async fn a_recording_says_why_it_stopped_and_one_that_gets_nothing_writes_nothin
         .as_str()
         .unwrap()
         .contains("Create the folder first"));
+    harness.shut_down().await;
+}
+
+/// The fake game may send the frames of a real game again, from a capture or as
+/// frames_json. Nothing may call those made up: an agent would commit them as a fixture.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn frames_given_to_the_fake_game_are_never_called_made_up() {
+    const NOT_KNOWN: &str = "If those frames came from a real game, they are the player's own data and must stay on this PC.";
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let at = |name: &str| path_text(&folder.path().join(name));
+    capture::write_file(at("given.bin"), &sc_telemetry_mock::sample_frames(3)).expect("written");
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let started = client
+        .ok(
+            "telemetry_mock_start",
+            json!({"capture_path": at("given.bin"), "interval_ms": 5}),
+        )
+        .await;
+    let next = started["next"].as_str().unwrap();
+    assert!(next.contains(NOT_KNOWN), "{next}");
+    assert!(!next.contains("made up"), "{next}");
+    client.ok("telemetry_connect", json!({})).await;
+
+    let given = json!({"capture_path": at("given.bin")});
+    let json = json!({"frames_json": "[{\"actor\":{\"vitals\":{\"heart_rate\":72}}}]"});
+    for (frames, made_up) in [
+        (json!({}), false),
+        (json!({"frames": "on_foot"}), true),
+        (given, false),
+        (json!({"frames": "sdk_sample"}), true),
+        (json, false),
+    ] {
+        client
+            .ok("telemetry_mock_reconfigure", frames.clone())
+            .await;
+        let recorded = client
+            .ok(
+                "telemetry_capture_record",
+                json!({"path": at("again.bin"), "frames": 1, "overwrite": true}),
+            )
+            .await;
+        let privacy = recorded["privacy"].as_str().unwrap();
+        assert_eq!(
+            privacy.contains("made-up data"),
+            made_up,
+            "{frames}: {privacy}"
+        );
+        assert_eq!(privacy.contains(NOT_KNOWN), !made_up, "{frames}: {privacy}");
+    }
+    harness.shut_down().await;
+}
+
+/// `sc-blackbox-mcp mock --capture` says it too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_mock_command_does_not_call_a_capture_made_up() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let file = folder.path().join("given.bin");
+    capture::write_file(&file, &sc_telemetry_mock::sample_frames(3)).expect("written");
+    for (capture, made_up) in [(None, true), (Some(file), false)] {
+        let mut terminal = ScriptedTerminal::new(&[], &[]);
+        let options = cli::MockOptions {
+            capture,
+            frames: "flight".to_owned(),
+            passphrase: None,
+            interval_ms: 5,
+        };
+        assert!(cli::mock(&mut terminal, options, async {}).await);
+        let printed = terminal.printed();
+        assert_eq!(
+            printed.contains("one every 5 ms. Every name and number is made up."),
+            made_up,
+            "{printed}"
+        );
+        assert_eq!(
+            printed.contains("one every 5 ms. If those frames came from a real game"),
+            !made_up,
+            "{printed}"
+        );
+    }
+}
+
+/// `sc-blackbox-mcp mock --capture` refuses a file on another computer, as the tools do.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_mock_command_replays_no_file_of_another_computer() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let file = folder.path().join("given.bin");
+    capture::write_file(&file, &sc_telemetry_mock::sample_frames(3)).expect("written");
+    // This computer's own file, in a form that names another computer or a Windows device
+    // path: had anything looked at it, it would have been replayed.
+    #[cfg(windows)]
+    let elsewhere = format!(r"\\?\{}", file.display());
+    #[cfg(not(windows))]
+    let elsewhere = format!("/{}", file.display());
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    let options = cli::MockOptions {
+        capture: Some(elsewhere.into()),
+        frames: "flight".to_owned(),
+        passphrase: None,
+        interval_ms: 5,
+    };
+    assert!(!cli::mock(&mut terminal, options, async {}).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains("so it names a folder on another computer or a Windows device path."),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("copy it to this computer first"),
+        "{printed}"
+    );
+    assert!(!printed.contains("listening"), "{printed}");
+}
+
+/// The disk is full, or as here the system lets the program write only 10 or 20 KB into one
+/// file: what was written so far is no capture, and it must not stand in the way of the
+/// next try.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_capture_that_cannot_be_written_in_full_leaves_no_file() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let path = path_text(&folder.path().join("flight.bin"));
+    // The shell sets the limit (in blocks of 512 or 1024 bytes) and becomes the program.
+    // The signal that comes with the limit is ignored, so that the write fails instead.
+    let mut child = tokio::process::Command::new("sh")
+        .args(["-c", "trap '' XFSZ; ulimit -f 20; exec \"$0\""])
+        .arg(env!("CARGO_BIN_EXE_sc-blackbox-mcp"))
+        .env_remove("SC_BLACKBOX_TELEMETRY_PASSPHRASE")
+        .env("SC_BLACKBOX_VERSION_CHECK", "off")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("the program starts");
+    let mut client = Client::new(
+        child.stdout.take().expect("stdout"),
+        child.stdin.take().expect("stdin"),
+    );
+    client.initialize().await;
+    client
+        .ok("telemetry_mock_start", json!({"interval_ms": 1}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+
+    for (tool, arguments) in [
+        ("telemetry_capture_write_sample", json!({"path": path})),
+        (
+            "telemetry_capture_record",
+            json!({"path": path, "frames": 60}),
+        ),
+    ] {
+        let failed = client.err(tool, arguments).await;
+        let error = failed["error"].as_str().unwrap();
+        assert!(error.contains("flight.bin could not be used"), "{error}");
+        assert!(
+            error.ends_with("The unfinished file was removed."),
+            "{tool}: {error}"
+        );
+        assert!(!folder.path().join("flight.bin").exists(), "{tool}");
+        // The same path works for a capture that fits.
+        let again = client
+            .ok(
+                "telemetry_capture_record",
+                json!({"path": path, "frames": 3}),
+            )
+            .await;
+        assert_eq!(again["frames"], 3);
+        std::fs::remove_file(folder.path().join("flight.bin")).expect("removed");
+    }
+}
+
+/// Passes everything on between a client and the game at `game`, until `frozen` is set:
+/// from then on the game's answers stay here, as when the game's program hangs. Returns the
+/// address to connect to.
+async fn game_that_can_freeze(
+    game: std::net::SocketAddr,
+    frozen: tokio::sync::watch::Receiver<bool>,
+) -> String {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let address = listener.local_addr().expect("an address").to_string();
+    tokio::spawn(async move {
+        while let Ok((client, _)) = listener.accept().await {
+            let mut frozen = frozen.clone();
+            let game = TcpStream::connect(game).await.expect("the game listens");
+            let (mut from_client, mut to_client) = client.into_split();
+            let (mut from_game, mut to_game) = game.into_split();
+            tokio::spawn(async move { tokio::io::copy(&mut from_client, &mut to_game).await });
+            tokio::spawn(async move {
+                let mut buffer = vec![0; 16 * 1024];
+                while let Ok(read @ 1..) = from_game.read(&mut buffer).await {
+                    if frozen.wait_for(|frozen| !frozen).await.is_err()
+                        || to_client.write_all(&buffer[..read]).await.is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    address
+}
+
+/// A game that hangs answers nothing, not even that the stream is open. The recording still
+/// ends when its time is over. The "game" is the SDK's mock, started by this test.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_recording_from_a_game_that_hangs_ends_when_its_time_is_over() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let game = sc_telemetry_mock::MockServer::builder()
+        .frames(sc_telemetry_mock::sample_frames(3))
+        .interval(Duration::from_millis(5))
+        .start()
+        .await;
+    let (freeze, frozen) = tokio::sync::watch::channel(false);
+    let mut harness = Harness::start_with(Options {
+        live: true,
+        game_address: Some(game_that_can_freeze(game.addr(), frozen).await),
+        ..Options::default()
+    })
+    .await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_connect", json!({"target": "game"}))
+        .await;
+    let recording = |name: &str| json!({"path": path_text(&folder.path().join(name)), "frames": 2, "duration_ms": 1000});
+    client
+        .ok("telemetry_capture_record", recording("before.bin"))
+        .await;
+
+    freeze.send(true).expect("the game runs");
+    let call = client.err("telemetry_capture_record", recording("frozen.bin"));
+    let ended = tokio::time::timeout(Duration::from_secs(10), call)
+        .await
+        .expect("the recording ends by itself");
+    assert_eq!(
+        ended["error"],
+        "No frame arrived within 1000 milliseconds, so no file was written."
+    );
+    assert!(!folder.path().join("frozen.bin").exists());
+
+    freeze.send(false).expect("the game runs");
+    harness.shut_down().await;
+    game.shutdown().await;
+}
+
+/// A link that leads into the game's folder is no way around the rule that no capture is
+/// written there.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_capture_is_written_into_the_game_folder_through_a_link() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let client_folder = folder.path().join("StarCitizen/LIVE/USER/Client/0");
+    std::fs::create_dir_all(&client_folder).expect("folders");
+    std::fs::create_dir_all(folder.path().join("StarCitizen/LIVE/Bin64")).expect("Bin64");
+    std::os::unix::fs::symlink(&client_folder, folder.path().join("captures")).expect("a link");
+    let path = path_text(&folder.path().join("captures/flight.bin"));
+
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_mock_start", json!({"interval_ms": 5}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    for overwrite in [false, true] {
+        for tool in ["telemetry_capture_write_sample", "telemetry_capture_record"] {
+            let arguments = json!({"path": path, "frames": 1, "overwrite": overwrite});
+            let refused = client.err(tool, arguments).await;
+            assert_eq!(
+                refused["error"],
+                format!("{path} is inside the game's folder: a link in the path leads there. Nothing was written."),
+                "{tool}"
+            );
+        }
+    }
+    assert_eq!(
+        std::fs::read_dir(&client_folder).expect("listed").count(),
+        0,
+        "nothing was made in the game's folder"
+    );
+
+    // A link to a folder of the person's own is fine.
+    std::fs::create_dir(folder.path().join("own")).expect("a folder");
+    std::os::unix::fs::symlink(folder.path().join("own"), folder.path().join("other"))
+        .expect("a link");
+    client
+        .ok(
+            "telemetry_capture_write_sample",
+            json!({"path": path_text(&folder.path().join("other/flight.bin"))}),
+        )
+        .await;
+    assert!(folder.path().join("own/flight.bin").exists());
+    harness.shut_down().await;
+}
+
+/// A damaged file may hold any number: the tool still answers, and counts the frame with
+/// the smaller number as the start of another stream.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn inspecting_a_capture_with_the_largest_numbers_still_answers() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let file = folder.path().join("made-up.bin");
+    let frame = |sequence: u64, game_time: i64| {
+        let value = json!({"header": {"sequence": sequence, "game_time_unix_ms": game_time}});
+        sc_blackbox_mcp::telemetry::frames::from_json(&value).expect("a frame")
+    };
+    capture::write_file(
+        &file,
+        &[
+            frame(u64::MAX, i64::MIN),
+            frame(5, 0),
+            frame(u64::MAX, 0),
+            frame(0, 0),
+            frame(u64::MAX, i64::MAX),
+        ],
+    )
+    .expect("written");
+
+    let mut harness = Harness::start().await;
+    let inspected = harness
+        .client
+        .ok(
+            "telemetry_capture_inspect",
+            json!({"path": path_text(&file)}),
+        )
+        .await;
+    assert_eq!(inspected["frames"], 5);
+    assert_eq!(inspected["streams"], 3);
+    assert_eq!(inspected["repeated_frames"], 0);
+    assert_eq!(inspected["frames_missing_by_sequence"], json!(u64::MAX));
+    assert!(inspected["game_seconds_covered"].as_f64().unwrap() > 1e16);
     harness.shut_down().await;
 }
 

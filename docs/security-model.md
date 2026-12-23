@@ -182,13 +182,13 @@ between two computers when `--game-address` names another one.
 4. **Program and files.** The game's profile is only read, and only up to 8 MiB, counted as
    it is read. The settings file holds no passphrase. A capture is read and written only at
    a full path on this computer. It is written only to a file whose name ends in `.bin`,
-   never inside the game's folder, and replaces no file unless the agent asks; even then
-   only an earlier capture or an empty file. No write follows a link: a new capture is
-   made only where nothing is, and a capture that replaces another is a new file renamed
-   over it. The skill command writes only the skill's own files, refuses a link where the
-   skill's folder, a folder in it or one of its files would be, makes a new file only
-   where nothing is, and replaces one only with `--replace`, again by a new file renamed
-   over it.
+   never inside the game's folder, also not through a link that leads there, and replaces
+   no file unless the agent asks; even then only an earlier capture or an empty file. No
+   write follows a link: a new capture is made only where nothing is, and a capture that
+   replaces another is a new file renamed over it. The skill command writes only the
+   skill's own files, refuses a link where the skill's folder, a folder in it or one of its
+   files would be, makes a new file only where nothing is, and replaces one only with
+   `--replace`, again by a new file renamed over it.
 5. **Project and outside code.** Crates come only from crates.io, and CIG's from CIG's
    repository at a release tag: `deny.toml` refuses every other source. A workflow may read
    the code and do nothing more, unless a job needs a right of its own, which a comment
@@ -258,9 +258,9 @@ how each is countered. CWE is MITRE's list of kinds of weakness, and each has a 
 | Hard-coded credentials (CWE-798) | The repository holds no credential. Every passphrase in the tests is made up. GitHub's secret scanning with push protection is on. |
 | Missing authorization for a critical function (CWE-862, CWE-306) | An action needs the two switches and the window. A connection to a game needs `--live`. |
 | The agent chooses where the program connects (CWE-918) | The passphrase goes only to `127.0.0.1:2942`, the game's default address, or exactly to the one the person named. A probe reaches only this computer, or the named address. A capture's path that leads to another computer is refused before any file there is read or written. |
-| Path traversal (CWE-22) | The agent may name the path of a capture. Captures are read and written only on this computer: a path that starts with two slashes or backslashes is refused on its text, before anything looks at it, and a path on a network drive or on a file system mounted from the network before any file there is opened. A capture is written only as a file whose name ends in `.bin` and does not start with a dot, so it never becomes a file of another kind, such as a script or a settings file. What the program does there is limited too: no capture inside the game's folder, no file replaced unless asked, and then only an earlier capture or an empty file. No write follows a link: a new file is made only where nothing is, and a file is replaced by a new one renamed over it. The skill command, which a person runs, refuses a link in the skill's folder. `update` takes one file of a fixed name out of the archive and writes it only beside the program, whatever other names the archive holds. |
+| Path traversal (CWE-22) | The agent may name the path of a capture. Captures are read and written only on this computer: a path that starts with two slashes or backslashes is refused on its text, before anything looks at it, and a path on a network drive, on a file system mounted from the network, or on Windows through a link that leads to another computer, before any file there is opened. A capture is written only as a file whose name ends in `.bin` and does not start with a dot, so it never becomes a file of another kind, such as a script or a settings file. What the program does there is limited too: no capture inside the game's folder, no file replaced unless asked, and then only an earlier capture or an empty file. No write follows a link: a new file is made only where nothing is, and a file is replaced by a new one renamed over it. The skill command, which a person runs, refuses a link in the skill's folder. `update` takes one file of a fixed name out of the archive and writes it only beside the program, whatever other names the archive holds. |
 | Download of code without an integrity check (CWE-494) | `update` runs only as a command, never from the server, and it does not check who started it. It downloads only over https with the certificate checked, refuses an archive whose SHA-256 is not the one in the release's `SHA256SUMS`, and puts the new program in place only after it started and named the new version. The checksum comes from the same release, so it is no signature: `gh attestation verify` checks who built a file. |
-| Uncontrolled resource use (CWE-400) | A capture file is read up to 256 MiB, and a recording holds at most 20,000 frames or 30 seconds. The game's profile is read up to 8 MiB. The event log keeps 500 entries. The tools that connect and read wait 10 seconds at most. The version check reads 4 KiB at most and gives up after 5 seconds, once a day at most; `update` reads an archive of 100 MiB at most. |
+| Uncontrolled resource use (CWE-400) | A capture file is read up to 256 MiB and 200,000 frames, which are counted before one is decoded, and a recording holds at most 20,000 frames or 30 seconds. The game's profile is read up to 8 MiB. The event log keeps 500 entries. The tools that connect and read wait 10 seconds at most. The version check reads 4 KiB at most and gives up after 5 seconds, once a day at most; `update` reads an archive of 100 MiB at most. |
 | Untrusted data read into structures (CWE-502) | Frames are decoded into the schema's own types. Of the game's profile, one row is read. Nothing that comes from outside is run as code. |
 | A vulnerable dependency (CWE-1395) | cargo-deny fails CI on a crate with a known vulnerability, and `npm audit` on an npm package of the examples. Dependabot sends updates each month. The build uses the lock file (`--locked`). |
 
