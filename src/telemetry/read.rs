@@ -918,12 +918,18 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
 
 async fn events_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let connection = state.require_connection()?;
-    let since = args.u64("since")?.unwrap_or(0);
+    let asked = args.u64("since")?.unwrap_or(0);
     let limit = args.u64_in("limit", 50, 1, 500)? as usize;
-    let (entries, total) = connection.log.entries_since(since, limit);
-    let counters = connection.log.counters();
-    let oldest = connection.log.oldest_id();
-    let events: Vec<Value> = entries
+    let mut page = connection.log.page_since(asked, limit);
+    // An id this log never gave comes from the log of an earlier connection. After it there
+    // is nothing, and that would hide what this log does hold.
+    let not_of_this_log = asked > page.latest_id;
+    let since = if not_of_this_log { 0 } else { asked };
+    if not_of_this_log {
+        page = connection.log.page_since(since, limit);
+    }
+    let events: Vec<Value> = page
+        .entries
         .iter()
         .map(|entry| {
             let mut out = Map::new();
@@ -950,26 +956,31 @@ async fn events_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
             Value::Object(out)
         })
         .collect();
-    let last_shown = entries.last().map_or(since, |entry| entry.id);
+    let last_shown = page.entries.last().map_or(since, |entry| entry.id);
     let mut out = Map::new();
     out.insert("from".into(), json!(connection.target.as_str()));
     out.insert("events".into(), Value::Array(events));
-    out.insert("latest_id".into(), json!(counters.latest_id));
-    let mut next = if total > entries.len() {
+    out.insert("latest_id".into(), json!(page.latest_id));
+    let mut next = if page.total > page.entries.len() {
         format!(
             "{} more are waiting: call telemetry_events with since {last_shown}.",
-            total - entries.len()
+            page.total - page.entries.len()
         )
     } else {
         format!(
             "Call telemetry_events with since {} later for what comes after.",
-            counters.latest_id
+            page.latest_id
         )
     };
-    if since + 1 < oldest && counters.dropped > 0 {
+    if since.saturating_add(1) < page.oldest_id && page.dropped > 0 {
         next.push_str(&format!(
             " The log keeps the newest 500 entries: {} older ones are gone.",
-            counters.dropped
+            page.dropped
+        ));
+    }
+    if not_of_this_log {
+        next.push_str(&format!(
+            " This connection has no id {asked} yet. Ids start at 1 again with each telemetry_connect, so this answer starts with the oldest entry kept."
         ));
     }
     out.insert("next".into(), json!(next));
@@ -1182,7 +1193,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
             )
             .arg(ArgSpec::integer(
                 "since",
-                "Return only entries with an id above this one. Default 0: from the oldest entry kept.",
+                "Return only entries with an id above this one. Default 0: from the oldest entry kept. Ids start at 1 again with each telemetry_connect: leave it out after one.",
             ))
             .arg(ArgSpec::integer(
                 "limit",
@@ -1208,6 +1219,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::telemetry::connection::Log;
 
     #[test]
     fn limits_trip_low_at_or_below_and_high_at_or_above() {
@@ -1231,6 +1243,43 @@ mod tests {
             "`{}` far above its low limits trips none of them",
             with_low.id
         );
+    }
+
+    /// The numbers under the list of events tell the caller where to go on. When they are read
+    /// a moment after the entries, they can point past an entry that was never shown.
+    #[test]
+    fn a_page_of_events_and_its_numbers_are_of_one_moment() {
+        let log = Arc::new(Log::default());
+        let writer = std::thread::spawn({
+            let log = log.clone();
+            move || {
+                let mut frame = frames::from_json(&json!({
+                    "header": { "sequence": 0 },
+                    "events": { "events": [{ "type": "GAME_EVENT_TYPE_ACTOR_SPAWN" }] },
+                }))
+                .expect("a frame");
+                for _ in 0..20_000 {
+                    frame.header.as_mut().expect("a header").sequence += 1;
+                    log.absorb_frame(&frame);
+                }
+            }
+        });
+        let mut since = 0;
+        let mut done = false;
+        while !done {
+            // Looked at first, so that the last page is one of the full log.
+            done = writer.is_finished();
+            let page = log.page_since(since, 500);
+            assert_eq!(page.total, page.entries.len(), "the log keeps 500 at most");
+            if let Some(first) = page.entries.first() {
+                assert_eq!(first.id, page.oldest_id.max(since + 1));
+                assert_eq!(page.dropped, page.oldest_id - 1);
+            }
+            since = page.entries.last().map_or(since, |entry| entry.id);
+            assert_eq!(page.latest_id, since, "it points at the last one shown");
+        }
+        writer.join().expect("the frames were taken in");
+        assert_eq!(since, 20_000);
     }
 
     #[test]

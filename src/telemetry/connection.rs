@@ -184,6 +184,21 @@ pub struct LogCounters {
     pub latest_id: u64,
 }
 
+/// What the event log holds after one id, all of it as it was at one moment.
+#[derive(Debug, Clone)]
+pub struct LogPage {
+    /// The entries, oldest first, at most as many as were asked for.
+    pub entries: Vec<Entry>,
+    /// How many entries there are after that id, those above the limit too.
+    pub total: usize,
+    /// The id of the newest log entry.
+    pub latest_id: u64,
+    /// The oldest id still in the log, or 0 when it is empty.
+    pub oldest_id: u64,
+    /// Entries the log dropped because it was full.
+    pub dropped: u64,
+}
+
 impl Default for Log {
     fn default() -> Self {
         Self::new(Redactor::new())
@@ -329,6 +344,21 @@ impl Log {
             .collect();
         let total = newer.len();
         (newer.into_iter().take(limit).cloned().collect(), total)
+    }
+
+    /// The entries with an id above `since`, at most `limit`, with the numbers that belong
+    /// to them. The lock is taken once: an entry logged a moment later is in none of them,
+    /// so `latest_id` never points past an entry that this page does not count.
+    pub fn page_since(&self, since: u64, limit: usize) -> LogPage {
+        let inner = lock(&self.inner);
+        let newer = inner.entries.iter().filter(|entry| entry.id > since);
+        LogPage {
+            entries: newer.clone().take(limit).cloned().collect(),
+            total: newer.count(),
+            latest_id: inner.next_id,
+            oldest_id: inner.entries.front().map_or(0, |entry| entry.id),
+            dropped: inner.dropped,
+        }
     }
 
     /// The oldest id still in the log, or 0 when it is empty.

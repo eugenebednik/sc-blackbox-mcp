@@ -8,9 +8,10 @@
 
 mod common;
 
-use common::Harness;
+use common::{Client, Harness};
 use sc_telemetry_mock::capture;
 use serde_json::{json, Value};
+use tokio::io::{AsyncRead, AsyncWrite};
 
 fn path_text(path: &std::path::Path) -> String {
     path.to_str().expect("a UTF-8 path").to_owned()
@@ -551,6 +552,90 @@ async fn a_sample_ends_on_time_although_its_next_reading_is_due_later() {
     assert_eq!(sample["samples"], 1, "{sample}");
     // The second reading would be due after 5 seconds.
     assert!(took < std::time::Duration::from_secs(3), "it took {took:?}");
+    harness.shut_down().await;
+}
+
+/// The log of a fake game with one frame, once the frame's events and the open connection
+/// are both in it. Nothing is logged after that.
+async fn events_when_all_are_logged<R, W>(client: &mut Client<R, W>) -> Value
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut log = Value::Null;
+    for _ in 0..250 {
+        log = client.ok("telemetry_events", json!({})).await;
+        let entries = log["events"].as_array().expect("events");
+        if entries.iter().any(|entry| entry["kind"] == "game_event")
+            && entries.iter().any(|entry| entry["status"] == "connected")
+        {
+            return log;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the frame's events or the connection were not logged: {log}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_event_id_of_an_earlier_connection_hides_nothing_of_the_new_one() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    let with_events = |count: usize| {
+        json!([{
+            "header": {"sequence": 1},
+            "events": {"events": vec![json!({"type": "GAME_EVENT_TYPE_ACTOR_SPAWN"}); count]}
+        }])
+        .to_string()
+    };
+    client
+        .ok(
+            "telemetry_mock_start",
+            json!({"frames": "json", "frames_json": with_events(12), "interval_ms": 10}),
+        )
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    let before = events_when_all_are_logged(client).await;
+    let seen = before["latest_id"].as_u64().expect("latest_id");
+    assert!(seen >= 12, "{before}");
+
+    // A new connection has a log of its own, with fewer entries than the last one had.
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"frames": "json", "frames_json": with_events(1)}),
+        )
+        .await;
+    client.ok("telemetry_disconnect", json!({})).await;
+    client.ok("telemetry_connect", json!({})).await;
+    let all = events_when_all_are_logged(client).await;
+    let ids = |answer: &Value| -> Vec<u64> {
+        answer["events"]
+            .as_array()
+            .expect("events")
+            .iter()
+            .map(|event| event["id"].as_u64().expect("an id"))
+            .collect()
+    };
+    assert!(all["latest_id"].as_u64().unwrap() < seen, "{all}");
+
+    // The id from before, and the largest number there is: both are above every id here.
+    for since in [seen, u64::MAX] {
+        let answer = client.ok("telemetry_events", json!({"since": since})).await;
+        assert_eq!(ids(&answer), ids(&all), "{answer}");
+        let next = answer["next"].as_str().expect("next");
+        assert!(next.contains("start at 1 again"), "{next}");
+        assert!(!next.contains("are gone"), "{next}");
+    }
+    // The newest id of this connection is no such id: there is nothing new, and no note.
+    let latest = &all["latest_id"];
+    let nothing_new = client
+        .ok("telemetry_events", json!({"since": latest}))
+        .await;
+    assert_eq!(ids(&nothing_new), Vec::<u64>::new(), "{nothing_new}");
+    assert_eq!(
+        nothing_new["next"],
+        format!("Call telemetry_events with since {latest} later for what comes after.")
+    );
     harness.shut_down().await;
 }
 

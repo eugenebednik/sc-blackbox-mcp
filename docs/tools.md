@@ -824,6 +824,10 @@ frames arrive, so nothing is lost between two calls.
 | `since` | whole number | Only entries with an id above this one. Left out, from the oldest entry kept. |
 | `limit` | whole number | The most entries, from 1 to 500. Left out, 50. |
 
+The server keeps the newest 500 entries. Their ids start at 1 again with each
+`telemetry_connect`, so leave `since` out after one. If `since` is higher than every id of
+this connection, the answer starts with the oldest entry kept, and `next` says so.
+
 ```json
 {"limit": 5}
 ```
