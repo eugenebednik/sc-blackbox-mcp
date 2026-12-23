@@ -7,14 +7,16 @@ An MCP server is a helper program that an AI coding assistant starts and talks t
 one talks over its standard input and output ("stdio"): the assistant starts it as a local
 program, and no network port is opened.
 
-Checked against the official documentation on 2026-12-18:
+Checked against the official documentation on 2026-12-23:
 
-- The stdio transport of MCP: <https://modelcontextprotocol.io/specification/2025-06-18/basic/transports>
+- The stdio transport of MCP: <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio>
 - The Agent Skills format: <https://agentskills.io/specification>
 - `AGENTS.md`: <https://agents.md/>
+- Agents that read plugins: <https://agent-plugins.org/compatible-clients>
+- For the table in step 1: the page that each agent's name leads to
 
 Run on the computer this page was written on, a Mac: the check in step 2, with the built
-program. Nothing on this page was tried on Windows.
+program. None of the agents in the table was run. Nothing on this page was tried on Windows.
 
 ## Before you start
 
@@ -69,6 +71,35 @@ Most agents take it as JSON in this shape:
 }
 ```
 
+If the file has other servers already, add only the part `sc-blackbox` beside them.
+
+For these agents, this is where it goes. `~` is your home folder.
+
+| Agent | Where | What is different |
+|---|---|---|
+| [Amp](https://ampcode.com/docs/customize/mcp) | `~/.config/amp/settings.json` | the key is `amp.mcpServers`, not `mcpServers` |
+| [Factory Droid](https://docs.factory.com/harness/mcp) | `~/.factory/mcp.json` | nothing |
+| [Kilo Code](https://kilo.ai/docs/automate/mcp/using-in-kilo-code) | `~/.config/kilo/kilo.jsonc` | the shape: see below |
+| [Kimi Code CLI](https://moonshotai.github.io/kimi-code/en/customization/mcp) | `~/.kimi-code/mcp.json` | nothing |
+| [LM Studio](https://lmstudio.ai/docs/app/mcp) | the tab **Program**, **Install**, **Edit mcp.json** | nothing, but give a local model a large context: the list of the server's tools is long |
+| [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli/mcp-servers) | `~/.vibe/config.toml` | no JSON. Run `vibe mcp add sc-blackbox --transport stdio --command "PROGRAM"`, which writes it |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) | `~/.qwen/settings.json` | nothing |
+| [Warp](https://docs.warp.dev/agents/capabilities/mcp/) | `~/.warp/.mcp.json` | nothing |
+
+Kilo Code takes it in this shape:
+
+```json
+{
+  "mcp": {
+    "sc-blackbox": {
+      "type": "local",
+      "command": ["PROGRAM"],
+      "enabled": true
+    }
+  }
+}
+```
+
 The entry has no `--live`, so the server reaches only the fake game. That is all you need
 to build and test an app. Who may add `--live` or `--live-actions`, and when, is written in
 the guide `getting-started`, under "Rules that always apply"; `sc-blackbox-mcp --help` says
@@ -80,7 +111,7 @@ The agent shows a server named `sc-blackbox` with 28 tools. Their names start wi
 and `telemetry_`. Ask the agent: "Call sdk_overview from sc-blackbox."
 
 To see that the program itself answers, without any agent, run this on macOS or Linux. It
-says what an MCP client says first, and counts the tools in the answer:
+asks the program for its tools, as an agent does, and counts them:
 
 ```
 printf '%s\n' \
@@ -105,6 +136,12 @@ tells it how to build an app with the server. The program writes it:
 sc-blackbox-mcp skill "$HOME/.agents/skills"
 ```
 
+In the Windows Command Prompt, which does not know `$HOME`, write it like this:
+
+```
+sc-blackbox-mcp skill "%USERPROFILE%\.agents\skills"
+```
+
 It answers `Wrote the skill sc-blackbox to`, then the folder, then how many files are new.
 The skill is now in `~/.agents/skills/sc-blackbox`.
 
@@ -113,10 +150,12 @@ changes nothing until you add `--replace`.
 
 `~/.agents/skills` is a folder that several agents read. The skill is there for all of them.
 
-If your agent's documentation names another skills folder, name that one in the command.
+Of the agents in the table of step 1, all but LM Studio read it. If your agent's
+documentation names another skills folder, name that one in the command.
 
 If your agent has no skills, it has a rules file: `AGENTS.md` in a project's folder, or a
-file of its own. Copy the block from [agents-snippet.md](../agents-snippet.md) into it.
+file of its own. Copy the block from [agents-snippet.md](../agents-snippet.md) into it. In
+LM Studio, copy the block into the system prompt.
 
 ## Remove it again
 
@@ -131,3 +170,16 @@ Other agents that read `~/.agents/skills` lose the skill too.
 
 If you copied the block into a rules file, delete it there: it is everything between the
 lines `<!-- sc-blackbox: start -->` and `<!-- sc-blackbox: end -->`.
+
+## The same as a plugin
+
+This repository is also a plugin in the Agent Plugins format, which brings the server's entry
+and the skill together. Use either steps 1 to 3 or the plugin, not both.
+
+Look for your agent at <https://agent-plugins.org/compatible-clients>. It must be there with
+"stdio", and it must run on this computer, not in a cloud. Follow the agent's own steps,
+which that page links to. Where they ask for the plugin's address, give
+`https://github.com/eugenebednik/sc-blackbox-mcp`.
+
+The plugin does not bring the program itself: `sc-blackbox-mcp` must be on your `PATH`. This
+was not tried with any agent on that page.
