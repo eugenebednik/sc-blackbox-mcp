@@ -119,10 +119,22 @@ says so. The new owner then sets the rules on `main` and `.github/CODEOWNERS` fo
 maintainers who are left, and puts the repository's new address into the pages that name the
 old one.
 
-Releases keep working. The release workflow, `.github/workflows/release.yml`, has each file
-signed through GitHub Actions and Sigstore, with a short-lived certificate for each run. It
-uses no secret of its own: there is no private signing key to hand over. A release is made
-the way [CONTRIBUTING.md](CONTRIBUTING.md#how-a-release-is-made) says.
+**Releases stop until the new owner can sign the programs.** The release workflow,
+`.github/workflows/release.yml`, publishes nothing when a program could not be signed. What
+it signs with belongs to the owner, not to the repository:
+
+- **For Windows**, Microsoft Artifact Signing trusts this repository under this owner only.
+  The new owner needs an Artifact Signing account of their own in Azure, and a federated
+  credential there: the setting that says which repository the account trusts.
+- **For macOS**, the certificate with its private key and the key for Apple's check are
+  secrets of the repository's environment `release`. GitHub keeps a repository's secrets when
+  it is transferred, but these belong to the earlier owner's membership of the Apple Developer
+  Program. The new owner replaces them with those of their own membership.
+
+[CONTRIBUTING.md](CONTRIBUTING.md#how-a-release-is-made) says how a release is made, and names
+each account, variable and secret. The signed record of which workflow built each file needs
+no stored key and goes on working: GitHub Actions and Sigstore make a short-lived certificate
+for each run. A transfer was not tried.
 
 **Anybody can go on without the maintainers.** The project's own files are under the MIT
 License, so anybody may copy the repository and carry on with it under a name of their own.
