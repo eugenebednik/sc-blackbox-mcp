@@ -306,6 +306,28 @@ describe('against the fake game of sc-blackbox-mcp', () => {
     assert.equal(client.frame, null, 'without a connection there is no frame');
   });
 
+  test('it goes to the game itself, never through a proxy that the environment names', async () => {
+    const address = await blackbox.startFakeGame({ passphrase: MADE_UP });
+    // Nothing listens at port 9: a client that obeyed the variables would never connect.
+    const before = new Map(['http_proxy', 'https_proxy', 'grpc_proxy', 'no_proxy', 'no_grpc_proxy'].map((name) => [name, process.env[name]]));
+    for (const name of before.keys()) {
+      process.env[name] = name.startsWith('no_') ? '' : 'http://127.0.0.1:9';
+    }
+    try {
+      const { client, frames } = connect(address, MADE_UP);
+      await until('frames', () => frames.length >= 1);
+      client.stop();
+    } finally {
+      for (const [name, value] of before) {
+        if (value === undefined) {
+          delete process.env[name];
+        } else {
+          process.env[name] = value;
+        }
+      }
+    }
+  });
+
   test('absent is not zero', async () => {
     const onThePad = {
       header: { sequence: 1, game_time_unix_ms: 1 },
