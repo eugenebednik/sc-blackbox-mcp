@@ -590,11 +590,13 @@ async fn inspect_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
             game_times.0.get_or_insert(header.game_time_unix_ms);
             game_times.1 = Some(header.game_time_unix_ms);
             if let Some(previous) = previous {
+                // Compared before anything is added or subtracted: a damaged file may hold
+                // any number.
                 if header.sequence == previous {
                     repeated += 1;
-                } else if header.sequence > previous + 1 {
-                    gaps += header.sequence - previous - 1;
-                } else if header.sequence < previous {
+                } else if header.sequence > previous {
+                    gaps = gaps.saturating_add(header.sequence - previous - 1);
+                } else {
                     // The sequence starts again: another stream begins here (two
                     // recordings in one file, or the game was started again). The SDK's
                     // game task forgets the kept contract when a session ends, so that the
@@ -656,7 +658,7 @@ async fn inspect_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         out.insert("game_time_unix_ms".into(), json!([first, last]));
         out.insert(
             "game_seconds_covered".into(),
-            json!((last - first) as f64 / 1000.0),
+            json!((last as f64 - first as f64) / 1000.0),
         );
     }
     out.insert("events".into(), Value::Object(event_counts));

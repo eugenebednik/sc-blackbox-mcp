@@ -1284,6 +1284,44 @@ async fn no_capture_is_written_into_the_game_folder_through_a_link() {
     harness.shut_down().await;
 }
 
+/// A damaged file may hold any number: the tool still answers, and counts the frame with
+/// the smaller number as the start of another stream.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn inspecting_a_capture_with_the_largest_numbers_still_answers() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let file = folder.path().join("made-up.bin");
+    let frame = |sequence: u64, game_time: i64| {
+        let value = json!({"header": {"sequence": sequence, "game_time_unix_ms": game_time}});
+        sc_blackbox_mcp::telemetry::frames::from_json(&value).expect("a frame")
+    };
+    capture::write_file(
+        &file,
+        &[
+            frame(u64::MAX, i64::MIN),
+            frame(5, 0),
+            frame(u64::MAX, 0),
+            frame(0, 0),
+            frame(u64::MAX, i64::MAX),
+        ],
+    )
+    .expect("written");
+
+    let mut harness = Harness::start().await;
+    let inspected = harness
+        .client
+        .ok(
+            "telemetry_capture_inspect",
+            json!({"path": path_text(&file)}),
+        )
+        .await;
+    assert_eq!(inspected["frames"], 5);
+    assert_eq!(inspected["streams"], 3);
+    assert_eq!(inspected["repeated_frames"], 0);
+    assert_eq!(inspected["frames_missing_by_sequence"], json!(u64::MAX));
+    assert!(inspected["game_seconds_covered"].as_f64().unwrap() > 1e16);
+    harness.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn inspecting_a_capture_counts_repeated_frames_gaps_and_deaths() {
     let folder = tempfile::tempdir().expect("a temporary folder");
