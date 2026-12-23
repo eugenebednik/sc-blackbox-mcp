@@ -155,6 +155,62 @@ async fn a_connect_sent_together_with_the_start_waits_for_the_fake_game() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn damaged_frames_set_while_a_stream_is_open_apply_to_the_next_stream_and_the_answer_says_so()
+{
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_mock_start", json!({"interval_ms": 5}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+
+    // Every message of the flight, so that an open stream could not miss them.
+    let every: Vec<u64> = (0..1200).collect();
+    let changed = client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"corrupt_frames": every}),
+        )
+        .await;
+    let next = changed["next"].as_str().expect("next");
+    assert!(
+        next.contains("after_frames and corrupt_frames apply to the next stream"),
+        "{next}"
+    );
+
+    // The open stream goes on undamaged.
+    let sent = changed["counters"]["frames_sent"]
+        .as_u64()
+        .expect("a count");
+    let open = client
+        .ok(
+            "telemetry_mock_status",
+            json!({"wait_for": "frames_sent", "count": sent + 10, "timeout_ms": 5000}),
+        )
+        .await;
+    assert!(open["waited"].as_str().unwrap().starts_with("reached"));
+    assert_eq!(open["counters"]["frames_corrupted"], 0, "{open}");
+
+    // The next one is damaged, once it is opened as the answer says.
+    assert!(
+        next.contains("telemetry_disconnect, then telemetry_connect"),
+        "{next}"
+    );
+    client.ok("telemetry_disconnect", json!({})).await;
+    client.ok("telemetry_connect", json!({})).await;
+    let mut seen = Value::Null;
+    for _ in 0..100 {
+        seen = client.ok("telemetry_mock_status", json!({})).await;
+        if seen["counters"]["frames_corrupted"] != 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_ne!(seen["counters"]["frames_corrupted"], 0, "{seen}");
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn all_readings_gives_every_catalog_field_data_and_the_start_says_so() {
     let mut harness = Harness::start().await;
     let client = &mut harness.client;

@@ -1176,12 +1176,14 @@ async fn reconfigure(state: Arc<Telemetry>, args: Args) -> ToolResult {
         }
     };
     let server = running.server().ok_or_else(no_mock)?;
-    let changes_streams =
-        frames_in.is_some() || settings.interval.is_some() || settings.after_frames.is_some();
+    let changes_streams = frames_in.is_some()
+        || settings.interval.is_some()
+        || settings.after_frames.is_some()
+        || settings.corrupt_frames.is_some();
     server.reconfigure(move |behaviour| apply(behaviour, settings, frames_in));
     let mut out = mock_json(&running);
     out["next"] = json!(if changes_streams {
-        "Frames, interval and after_frames apply to the next stream: an open stream keeps the ones it started with. To see them on this server's connection, make the stream start again (telemetry_disconnect, then telemetry_connect). Everything else applies from the next call or frame."
+        "Frames, interval, after_frames and corrupt_frames apply to the next stream: an open stream keeps the ones it started with. To see them on this server's connection, make the stream start again (telemetry_disconnect, then telemetry_connect). Everything else applies from the next call or frame."
     } else {
         "The change applies from the next call or frame. Call telemetry_status to see how the connection reacts."
     });
