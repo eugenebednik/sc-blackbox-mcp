@@ -214,7 +214,7 @@ something other than they do:
 
 | On the site | Made from |
 |---|---|
-| The front page, and the same text as `install.md` | `site/page.md`. It has the page's own words, and lines that take a part of `docs/install-for-agents.md`, every page under `docs/agents/`, `skills/sc-blackbox/SKILL.md` and `README.md`. |
+| The front page, and the same text as `install.md` | `site/page.md`. It has the page's own words, and lines that take a part of `docs/install-for-agents.md` and `README.md`. It links the agents' pages and the skill, and takes no part of them. |
 | `agents/` | The pages under `docs/agents/`, one file each. |
 | `skill/` | The folder `skills/sc-blackbox/`, file for file, and a list of each folder. |
 | `llms.txt` | `llms.txt`, with the addresses of the site where the site has the file. |
@@ -227,15 +227,16 @@ node site/build.mjs
 ```
 
 ```
-Built site/dist: 97 files, 981 kB. Nothing had changed.
-  index.html  134 kB. Read as text it has 94,255 characters.
-  install.md  100 kB, the same text as Markdown.
+Built site/dist: 97 files, 826 kB. Nothing had changed.
+  index.html  43 kB. Read as text it has 27,351 characters.
+  install.md  28 kB, the same text as Markdown.
   agents/     12 pages, one for each agent.
   skill/      the 63 files of the skill as they are, and 15 lists of them.
 ```
 
 That run changed nothing. After a change to a document, the first line counts the files
-that were `Written anew` instead. The build needs no package. It stops, writes nothing and
+that were `Written anew` instead. The sizes follow the documents, so yours differ a little.
+The build needs no package. It stops, writes nothing and
 says what to change when a document no longer has a part that the page takes from it, when
 it meets Markdown that it cannot read, and when a built page breaks one of its rules: for
 example a page without the line that says the project is unofficial, or a link that leads
