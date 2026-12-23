@@ -791,8 +791,10 @@ without it. Then the action is refused, and the answer says that the server has 
 session and what to do: add `DISPLAY` (or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`) to the
 `"env"` of the server's entry in your agent, with the values that
 `echo $DISPLAY $WAYLAND_DISPLAY $XDG_RUNTIME_DIR` prints in a terminal on your desktop, and
-start the agent again. `sc-blackbox-mcp doctor` on Linux says the same. This was not tried:
-there was no Linux computer where this page was written.
+start the agent again. `sc-blackbox-mcp doctor` on Linux says the same. The values can be
+others after you sign in again: when they lead to no desktop session any more, the action is
+refused too, and the answer says to set them anew. This was not tried: there was no Linux
+computer where this page was written.
 
 ### Switch it all off again
 
@@ -908,7 +910,7 @@ Find what you see in the left column.
 | `error: the following required arguments were not provided: --live` | The entry has `--live-actions` without `--live`. | Write both. |
 | `An https:// address cannot be used: the game's telemetry service does not use encryption` | `--game-address` was given an `https://` address. | Write it as `host:port`, for example `127.0.0.1:2942`. |
 | `This server was started without --live-actions, so it never sends an action to a real game. Nothing was sent.` | The agent tried an action against your game. | Test the action against the fake game, or see [Actions](#actions-and-the-window-that-asks-you). |
-| `The confirmation window could not be shown` | The server has no screen to show it on. On Linux: the agent started the server without your desktop session, or there is no `zenity` owned by root in `/usr/bin` or `/bin`. | Nothing was sent. Do what the rest of the answer says. Without a desktop session, add `DISPLAY` (or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`) to the `"env"` of the server's entry, as [Actions](#actions-and-the-window-that-asks-you) says. `sc-blackbox-mcp doctor` says what the window needs. |
+| `The confirmation window could not be shown` | The server has no screen to show it on. On Linux: the agent started the server without your desktop session, or with the values of an earlier one, or there is no `zenity` owned by root in `/usr/bin` or `/bin`. | Nothing was sent. Do what the rest of the answer says. Without a desktop session, or with an earlier one, set `DISPLAY` (or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`) in the `"env"` of the server's entry, as [Actions](#actions-and-the-window-that-asks-you) says. `sc-blackbox-mcp doctor` says what the window needs. |
 | `... exists already. Nothing was written.` | A capture file of that name is there. | Ask for another name, or say that the file may be replaced. |
 | `... exists and is not a capture, so it was not replaced. Nothing was written.` | The file at that path is not a capture. Only an empty file or an earlier capture is replaced. | Ask for another name. |
 | `... is inside the game's folder ... Nothing was written.` | The agent tried to write a capture into the game's folder. | Ask for a path in your app's own folder, such as `/home/me/app/captures`. |
