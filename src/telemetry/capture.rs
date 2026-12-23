@@ -69,25 +69,44 @@ pub const REPLAY_PRIVACY: &str = "If those frames came from a real game, they ar
 /// What every refusal of a path on another computer says next.
 const USE_THIS_COMPUTER: &str = "Give the full path of a file in a folder on this computer, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin. To use a capture from another computer, copy it to this computer first.";
 
-/// Checks a capture path: absolute, on this computer, and not a folder.
+/// Refuses a path on another computer, for the tools and for `sc-blackbox-mcp mock`.
 ///
 /// A path that starts with two slashes or backslashes is refused on its text alone, before
 /// anything looks at it: looking would already reach another computer, and on Windows make
-/// the system sign in to it. A path on a network drive (Windows) or on a file system
-/// mounted from the network (macOS, Linux) is refused before any file there is opened.
-pub fn check_capture_path(path: &str) -> Result<PathBuf, ToolError> {
-    let text = path.trim();
-    if files::names_another_computer(text) {
+/// the system sign in to it. A path on a network drive, or through a link to another
+/// computer (Windows), or on a file system mounted from the network (macOS, Linux) is
+/// refused before any file there is opened.
+pub fn check_on_this_computer(path: &Path) -> Result<(), ToolError> {
+    let text = path.to_string_lossy();
+    if files::names_another_computer(&text) {
         return Err(ToolError::new(
             format!(
                 "The path `{}` starts with two slashes or backslashes, so it names a folder on another computer or a Windows device path. This server reads and writes captures only on this computer, so it did not look at that path.",
-                clip(text, 120)
+                clip(&text, 120)
             ),
             USE_THIS_COMPUTER,
         ));
     }
+    // A person may type a path that starts in the folder they are in.
+    let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    if let Some(place) = files::on_another_computer(&full) {
+        return Err(ToolError::new(
+            format!(
+                "{} is on {place}: a folder of another computer. This server reads and writes captures only on this computer, so nothing was read or written there.",
+                clip(&text, 120)
+            ),
+            USE_THIS_COMPUTER,
+        ));
+    }
+    Ok(())
+}
+
+/// Checks a capture path: absolute, on this computer ([`check_on_this_computer`]), and not
+/// a folder.
+pub fn check_capture_path(path: &str) -> Result<PathBuf, ToolError> {
+    let text = path.trim();
     let path = PathBuf::from(text);
-    if !path.is_absolute() {
+    if !path.is_absolute() && !files::names_another_computer(text) {
         return Err(ToolError::new(
             format!(
                 "The path `{}` is not absolute. This server does not guess a folder.",
@@ -96,15 +115,7 @@ pub fn check_capture_path(path: &str) -> Result<PathBuf, ToolError> {
             "Give the full path, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin.",
         ));
     }
-    if let Some(place) = files::on_another_computer(&path) {
-        return Err(ToolError::new(
-            format!(
-                "{} is on {place}: a folder of another computer. This server reads and writes captures only on this computer, so nothing was read or written there.",
-                clip(&path.display().to_string(), 120)
-            ),
-            USE_THIS_COMPUTER,
-        ));
-    }
+    check_on_this_computer(&path)?;
     if path.is_dir() {
         return Err(ToolError::new(
             format!("`{}` is a folder, not a file.", path.display()),

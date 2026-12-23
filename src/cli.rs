@@ -48,7 +48,7 @@ use crate::{
     settings::{Settings, SettingsFile},
     skill::{write_skill, SkillError, SKILL_NAME},
     telemetry::{
-        capture::{read_capture, REPLAY_PRIVACY},
+        capture::{check_on_this_computer, read_capture, REPLAY_PRIVACY},
         mock::{default_actions, DEFAULT_INTERVAL},
         scenario,
         status::{count_of_actions, passphrase_error, WHERE_IN_GAME},
@@ -1398,6 +1398,16 @@ pub async fn mock(
 ) -> bool {
     if options.interval_ms == 0 || options.interval_ms > 60_000 {
         terminal.say("--interval-ms must be from 1 to 60000.");
+        return false;
+    }
+    // The same check as the tools', before anything looks at the path.
+    if let Some(Err(error)) = options.capture.as_deref().map(check_on_this_computer) {
+        terminal.say(&format!(
+            "The capture file cannot be replayed. {}",
+            error.error
+        ));
+        terminal.say(&error.next);
+        terminal.say("Or leave --capture out for a made-up flight.");
         return false;
     }
     let (frames, frames_from) = match &options.capture {

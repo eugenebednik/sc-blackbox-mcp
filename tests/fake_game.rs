@@ -1179,6 +1179,38 @@ async fn the_mock_command_does_not_call_a_capture_made_up() {
     }
 }
 
+/// `sc-blackbox-mcp mock --capture` refuses a file on another computer, as the tools do.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_mock_command_replays_no_file_of_another_computer() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let file = folder.path().join("given.bin");
+    capture::write_file(&file, &sc_telemetry_mock::sample_frames(3)).expect("written");
+    // This computer's own file, in a form that names another computer or a Windows device
+    // path: had anything looked at it, it would have been replayed.
+    #[cfg(windows)]
+    let elsewhere = format!(r"\\?\{}", file.display());
+    #[cfg(not(windows))]
+    let elsewhere = format!("/{}", file.display());
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    let options = cli::MockOptions {
+        capture: Some(elsewhere.into()),
+        frames: "flight".to_owned(),
+        passphrase: None,
+        interval_ms: 5,
+    };
+    assert!(!cli::mock(&mut terminal, options, async {}).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains("so it names a folder on another computer or a Windows device path."),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("copy it to this computer first"),
+        "{printed}"
+    );
+    assert!(!printed.contains("listening"), "{printed}");
+}
+
 /// The disk is full, or as here the system lets the program write only 10 or 20 KB into one
 /// file: what was written so far is no capture, and it must not stand in the way of the
 /// next try.
