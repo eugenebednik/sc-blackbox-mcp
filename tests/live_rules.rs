@@ -969,6 +969,50 @@ async fn a_passphrase_the_game_refused_is_not_sent_to_it_again() {
     game.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refusal_by_the_fake_game_does_not_let_the_refused_passphrase_out_again() {
+    let game = game_stand_in(Some(PASSPHRASE)).await;
+    let mut harness = Harness::start_with(Options {
+        live: true,
+        game_address: Some(game.addr().to_string()),
+        stored_passphrase: Some("an-old-made-up-one".to_owned()),
+        ..Options::default()
+    })
+    .await;
+    let client = &mut harness.client;
+    let refused = client
+        .ok("telemetry_connect", json!({"target": "game"}))
+        .await;
+    assert_eq!(refused["status"], "unauthenticated");
+    client.ok("telemetry_disconnect", json!({})).await;
+
+    // The same case is tried on the fake game, which refuses a passphrase too.
+    client
+        .ok("telemetry_mock_start", json!({"passphrase": "made-up-one"}))
+        .await;
+    let refused = client
+        .ok("telemetry_connect", json!({"passphrase": "wrong-one"}))
+        .await;
+    assert_eq!(refused["status"], "unauthenticated");
+    client.ok("telemetry_disconnect", json!({})).await;
+
+    // The game's own refusal is still remembered.
+    let held = client
+        .err("telemetry_connect", json!({"target": "game"}))
+        .await;
+    assert!(
+        text(&held, "error").contains("It was not sent again"),
+        "{held}"
+    );
+    assert_eq!(
+        game.counters().rejected_calls,
+        1,
+        "the refused passphrase went out a second time"
+    );
+    harness.shut_down().await;
+    game.shutdown().await;
+}
+
 /// Asks for the status until the connection reports the failed call.
 async fn status_after_the_failed_call<R, W>(client: &mut common::Client<R, W>) -> Value
 where
