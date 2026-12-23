@@ -642,6 +642,14 @@ write
 Where the entry is one command line, write `--live` after the program's path. Then start
 your agent again.
 
+If your game does not listen at the usual address, `127.0.0.1:2942`, and you named its
+address in setup with `--game-address`, name it here too, in place of `HOST:PORT`. Setup
+does not keep it:
+
+```json
+"args": ["--live", "--game-address", "HOST:PORT"]
+```
+
 If you installed SC Blackbox as a plugin of Claude Code or VS Code, or as an extension of
 Gemini CLI, its entry is in the plugin's own files: you cannot add `--live` to it, and an
 update would write it again. Remove the plugin, add the server by the steps on your agent's
