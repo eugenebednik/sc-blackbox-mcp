@@ -185,10 +185,10 @@ between two computers when `--game-address` names another one.
    never inside the game's folder, also not through a link that leads there, and replaces
    no file unless the agent asks; even then only an earlier capture or an empty file. No
    write follows a link: a new capture is made only where nothing is, and a capture that
-   replaces another is a new file renamed over it. The skill command writes only the skill's own files, refuses a link where the
-   skill's folder, a folder in it or one of its files would be, makes a new file only
-   where nothing is, and replaces one only with `--replace`, again by a new file renamed
-   over it.
+   replaces another is a new file renamed over it. The skill command writes only the
+   skill's own files, refuses a link where the skill's folder, a folder in it or one of its
+   files would be, makes a new file only where nothing is, and replaces one only with
+   `--replace`, again by a new file renamed over it.
 5. **Project and outside code.** Crates come only from crates.io, and CIG's from CIG's
    repository at a release tag: `deny.toml` refuses every other source. A workflow may read
    the code and do nothing more, unless a job needs a right of its own, which a comment
