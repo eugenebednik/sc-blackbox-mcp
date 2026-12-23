@@ -635,8 +635,13 @@ async fn setup_asks_before_it_sends_the_games_passphrase_to_an_address_that_was_
         &[
             "Use the game's own passphrase from now on? [Y/n]",
             &format!("Test the passphrase against {address} now? [Y/n]"),
-            "Skipped. `sc-blackbox-mcp doctor --game` tests it whenever you like.",
+            // Every command it names goes to the same address, or it would ask another game.
+            &format!(
+                "Skipped. `sc-blackbox-mcp doctor --game --game-address {address}` tests it whenever you like."
+            ),
             "Done. What to do next:",
+            &format!("    sc-blackbox-mcp serve --live --game-address {address}\n"),
+            "The server needs the address too: setup does not keep it.",
         ],
     );
     let counters = listener.counters();

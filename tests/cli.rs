@@ -676,6 +676,72 @@ async fn doctor_contacts_no_game_unless_a_person_asks_for_it_at_a_terminal() {
     game.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_commands_to_run_next_name_the_address_that_was_named() {
+    // setup and doctor asked the game at an address of its own. The server goes to the
+    // usual one unless its command names this one too.
+    let game = start_game(PASSPHRASE).await;
+    let address = game.addr().to_string();
+    let serve = format!("sc-blackbox-mcp serve --live --game-address {address}");
+    let mut stage = new_stage(&address, None, None);
+    stage.services.game_address_named = true;
+    let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], &["y"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(printed.contains(&format!("    {serve}\n")), "{printed}");
+    let mut terminal = ScriptedTerminal::new(&[], &["yes"]);
+    assert!(cli::doctor(&mut terminal, &stage.services, true).await);
+    let printed = terminal.printed();
+    assert!(
+        result_line(&printed).contains(&format!("(`{serve}`)")),
+        "{printed}"
+    );
+
+    // No game there, and a game that refuses the passphrase: the next try goes to the
+    // same address.
+    let mut stage = new_stage(&dead_address(), None, None);
+    stage.services.game_address_named = true;
+    let named = format!("--game-address {}", stage.services.game_address);
+    let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], &["y"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains(&format!(
+            "`sc-blackbox-mcp doctor --game {named}` tests it later."
+        )),
+        "{printed}"
+    );
+    let mut stage = new_stage(&address, Some("another-made-up-one"), None);
+    stage.services.game_address_named = true;
+    let mut terminal = ScriptedTerminal::new(&[], &["yes"]);
+    assert!(cli::doctor(&mut terminal, &stage.services, true).await);
+    let setup = format!("run `sc-blackbox-mcp setup --game-address {address}`");
+    assert!(
+        terminal.printed().contains(&setup),
+        "{}",
+        terminal.printed()
+    );
+    let mut terminal = ScriptedTerminal::new(&["another-made-up-one"], &["yes"]);
+    assert!(!cli::setup(&mut terminal, &stage.services, false).await);
+    assert!(
+        terminal.printed().contains(&setup),
+        "{}",
+        terminal.printed()
+    );
+
+    // The usual address needs no naming, also when it was named.
+    let mut stage = new_stage("127.0.0.1:2942", None, None);
+    stage.services.game_address_named = true;
+    let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], &["n"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains("    sc-blackbox-mcp serve --live\n"),
+        "{printed}"
+    );
+    assert!(!printed.contains("--game-address"), "{printed}");
+}
+
 /// The last line `doctor` printed: what to do next.
 fn result_line(printed: &str) -> &str {
     printed

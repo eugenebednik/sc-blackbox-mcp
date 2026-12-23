@@ -556,6 +556,18 @@ pub fn set_version_check(terminal: &mut dyn Terminal, services: &Services, switc
     true
 }
 
+/// What a command that is named as the next step needs at its end to reach the same game:
+/// the address, when the person named one that is not the game's usual one. Nothing keeps
+/// that address, so without it the command would go to the usual one.
+fn at_this_game(services: &Services) -> String {
+    let address = &services.game_address;
+    if services.game_address_named && !address.is_default_game_address() {
+        format!(" --game-address {address}")
+    } else {
+        String::new()
+    }
+}
+
 /// How the test against the game went, for the steps that follow it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tested {
@@ -577,6 +589,7 @@ async fn test_against_the_game(
     kept: &str,
     redactor: &Redactor,
 ) -> Tested {
+    let at = at_this_game(services);
     match check_game(&services.game_address, Some(passphrase)).await {
         GameCheck::Accepted(actions) => {
             terminal.say(&format!(
@@ -588,14 +601,14 @@ async fn test_against_the_game(
         GameCheck::Refused => Tested::Refused,
         GameCheck::NothingListens => {
             terminal.say(&format!(
-                "  Nothing answers at {}: the game is not running, or its telemetry service is off. {kept}; `sc-blackbox-mcp doctor --game` tests it later.",
+                "  Nothing answers at {}: the game is not running, or its telemetry service is off. {kept}; `sc-blackbox-mcp doctor --game{at}` tests it later.",
                 services.game_address
             ));
             Tested::NotDone
         }
         GameCheck::Other(error) => {
             terminal.say(&format!(
-                "  The test did not finish: {}. {kept}; `sc-blackbox-mcp doctor --game` tests it later.",
+                "  The test did not finish: {}. {kept}; `sc-blackbox-mcp doctor --game{at}` tests it later.",
                 redactor.scrub(&error)
             ));
             Tested::NotDone
@@ -603,12 +616,24 @@ async fn test_against_the_game(
     }
 }
 
+/// The person did not want the test now.
+fn say_skipped(terminal: &mut dyn Terminal, services: &Services) {
+    terminal.say(&format!(
+        "  Skipped. `sc-blackbox-mcp doctor --game{}` tests it whenever you like.",
+        at_this_game(services)
+    ));
+}
+
 /// The last lines of a setup that ended well.
 fn say_what_comes_next(terminal: &mut dyn Terminal, services: &Services) {
     terminal.say("");
     terminal.say("Done. What to do next:");
     terminal.say("  In your MCP client's configuration, start the server with --live, so that it may connect to your game:");
-    terminal.say("    sc-blackbox-mcp serve --live");
+    let at = at_this_game(services);
+    terminal.say(&format!("    sc-blackbox-mcp serve --live{at}"));
+    if !at.is_empty() {
+        terminal.say("  The server needs the address too: setup does not keep it.");
+    }
     terminal.say("  Without --live the server reaches only the fake game.");
     let in_environment = services
         .env_passphrase
@@ -722,7 +747,7 @@ async fn offer_the_games_own(
             ))
             .is_ok_and(|answer| agrees(&answer));
         if !wanted {
-            terminal.say("  Skipped. `sc-blackbox-mcp doctor --game` tests it whenever you like.");
+            say_skipped(terminal, services);
             say_what_comes_next(terminal, services);
             return Decision::Done(true);
         }
@@ -951,7 +976,7 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
         ))
         .is_ok_and(|answer| agrees(&answer));
     let tested = if !wanted {
-        terminal.say("  Skipped. `sc-blackbox-mcp doctor --game` tests it whenever you like.");
+        say_skipped(terminal, services);
         Tested::NotDone
     } else {
         test_against_the_game(
@@ -966,7 +991,8 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
     if tested == Tested::Refused {
         terminal.say("  The game refused the passphrase. It was stored, but it is not the one the game has now.");
         terminal.say(&format!(
-            "  Copy it again from {WHERE_IN_GAME} and run `sc-blackbox-mcp setup` once more."
+            "  Copy it again from {WHERE_IN_GAME} and run `sc-blackbox-mcp setup{}` once more.",
+            at_this_game(services)
         ));
         return false;
     }
@@ -1190,19 +1216,20 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
         .as_ref()
         .map(|(_, source)| source.words())
         .unwrap_or_default();
-    const ASK_THE_GAME: &str = "sc-blackbox-mcp doctor --game";
+    let at = at_this_game(services);
+    let doctor_game = format!("sc-blackbox-mcp doctor --game{at}");
     let asked = if !ask_the_game {
         terminal.say(
             "[info] Game: not asked. No game was contacted and the passphrase was sent nowhere.",
         );
         terminal.say(&format!(
-            "       To ask your game whether it accepts the passphrase, run in a terminal you opened yourself: {ASK_THE_GAME}"
+            "       To ask your game whether it accepts the passphrase, run in a terminal you opened yourself: {doctor_game}"
         ));
         GameAnswer::NotWanted
     } else if !terminal.is_interactive() {
         terminal.say("[FAIL] Game: not asked. --game sends the passphrase to the game, so it needs a person at a terminal, and there is none here. Nothing was sent.");
         terminal.say(&format!(
-            "       Next: open a terminal window yourself and run: {ASK_THE_GAME}"
+            "       Next: open a terminal window yourself and run: {doctor_game}"
         ));
         GameAnswer::NoPerson
     } else {
@@ -1242,9 +1269,11 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
                 Some(InUse::Environment) => format!(
                     "       Next: copy it again from {WHERE_IN_GAME} and set {PASSPHRASE_ENV} to it."
                 ),
-                Some(InUse::GameProfile(_)) => "       Next: run `sc-blackbox-mcp setup`. It reads the game's profile again and tests it, and lets you type the passphrase if the game still refuses it.".to_owned(),
+                Some(InUse::GameProfile(_)) => format!(
+                    "       Next: run `sc-blackbox-mcp setup{at}`. It reads the game's profile again and tests it, and lets you type the passphrase if the game still refuses it."
+                ),
                 _ => format!(
-                    "       Next: copy it again from {WHERE_IN_GAME} and run `sc-blackbox-mcp setup`."
+                    "       Next: copy it again from {WHERE_IN_GAME} and run `sc-blackbox-mcp setup{at}`."
                 ),
             });
         }
@@ -1252,7 +1281,7 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
             terminal.say(&format!(
                 "[info] Game at {address}: its telemetry service answers and demands a passphrase."
             ));
-            terminal.say("       Next: run `sc-blackbox-mcp setup`.");
+            terminal.say(&format!("       Next: run `sc-blackbox-mcp setup{at}`."));
         }
         GameAnswer::Game(GameCheck::NothingListens) => {
             terminal.say(&format!(
@@ -1275,7 +1304,9 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
 
     // The last line: what works, and the one thing to do next.
     terminal.say("");
-    const WITH_LIVE: &str = "start the server with --live in your MCP client's configuration (`sc-blackbox-mcp serve --live`)";
+    let with_live = format!(
+        "start the server with --live in your MCP client's configuration (`sc-blackbox-mcp serve --live{at}`)"
+    );
     match &fake_game {
         Err(_) => terminal.say("Result: the fake game does not work here, so the server cannot do its job. See [FAIL] above."),
         Ok(_) => {
@@ -1284,25 +1315,27 @@ pub async fn doctor(terminal: &mut dyn Terminal, services: &Services, ask_the_ga
             } else {
                 match (&asked, in_use.is_some()) {
                     (GameAnswer::NotWanted, true) => format!(
-                        "A passphrase is set up; your game was not asked whether it accepts it (`{ASK_THE_GAME}` does that). To use a real game, {WITH_LIVE}."
+                        "A passphrase is set up; your game was not asked whether it accepts it (`{doctor_game}` does that). To use a real game, {with_live}."
                     ),
                     (GameAnswer::NotWanted, false) => "For a real game, run `sc-blackbox-mcp setup` once and start the server with --live.".to_owned(),
                     (GameAnswer::NoPerson, _) => format!(
-                        "Your game was not asked: run `{ASK_THE_GAME}` in a terminal you opened yourself."
+                        "Your game was not asked: run `{doctor_game}` in a terminal you opened yourself."
                     ),
                     (GameAnswer::Declined, _) => format!(
                         "The game at {address} was not asked, because you did not say yes."
                     ),
                     (GameAnswer::Game(GameCheck::Accepted(_)), _) => format!(
-                        "Your game accepts the passphrase. To use it, {WITH_LIVE}."
+                        "Your game accepts the passphrase. To use it, {with_live}."
                     ),
                     (GameAnswer::Game(GameCheck::Refused), _) => format!(
-                        "Your game answers. To use it, run `sc-blackbox-mcp setup` once, then {WITH_LIVE}."
+                        "Your game answers. To use it, run `sc-blackbox-mcp setup{at}` once, then {with_live}."
                     ),
                     (GameAnswer::Game(GameCheck::NothingListens), true) => format!(
-                        "A passphrase is set up, but no game answered. To use a real game, start the game with Game Telemetry set to Yes, then {WITH_LIVE}."
+                        "A passphrase is set up, but no game answered. To use a real game, start the game with Game Telemetry set to Yes, then {with_live}."
                     ),
-                    (GameAnswer::Game(GameCheck::NothingListens), false) => "For a real game, run `sc-blackbox-mcp setup` once and start the server with --live.".to_owned(),
+                    (GameAnswer::Game(GameCheck::NothingListens), false) => format!(
+                        "For a real game, run `sc-blackbox-mcp setup{at}` once and start the server with --live."
+                    ),
                     (GameAnswer::Game(GameCheck::Other(_)), _) => "The game could not be checked: see the line about the game above.".to_owned(),
                 }
             };
