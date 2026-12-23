@@ -473,6 +473,9 @@ Called with no arguments while the fake game runs:
 }
 ```
 
+If another program listens at the address, such as a web server, `telemetry_service` is
+`false`, and the answer says to check the address.
+
 A probe of your game is a call that your game answers. Two of them are at least one second
 apart: the second one waits, and says so in `waited_ms`. In the run shown, a fake game at
 `127.0.0.1:59288` stood in for the game, and this was the second probe:

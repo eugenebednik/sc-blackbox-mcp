@@ -810,6 +810,70 @@ async fn a_probe_says_when_nothing_listens_and_never_leaves_this_computer_by_its
     harness.shut_down().await;
 }
 
+/// A plain web server on a free port of this computer: it answers every connection with
+/// an HTTP/1.1 error and keeps it open until the other side closes it.
+async fn web_server() -> std::net::SocketAddr {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a free port");
+    let address = listener.local_addr().expect("an address");
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut bytes = [0; 1024];
+                let _ = stream.read(&mut bytes).await;
+                let _ = stream
+                    .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+                    .await;
+                while matches!(stream.read(&mut bytes).await, Ok(read) if read > 0) {}
+            });
+        }
+    });
+    address
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_web_server_at_the_games_address_is_not_taken_for_a_game_with_other_schemas() {
+    let address = web_server().await.to_string();
+    let mut harness = Harness::start_with(Options {
+        live: true,
+        game_address: Some(address.clone()),
+        ..Options::default()
+    })
+    .await;
+    let client = &mut harness.client;
+
+    let probe = client.ok("telemetry_probe", json!({})).await;
+    assert_eq!(probe["listening"], true, "{probe}");
+    assert_eq!(probe["telemetry_service"], false);
+    assert_eq!(probe["grpc_status"], "INTERNAL");
+    assert!(
+        text(&probe, "result").contains("probably not the telemetry service"),
+        "{probe}"
+    );
+    assert!(
+        text(&probe, "next").starts_with("Check the address."),
+        "{probe}"
+    );
+    assert!(!text(&probe, "next").contains("schemas"), "{probe}");
+
+    // The connection says the same. No passphrase is stored, so none is sent.
+    client
+        .ok("telemetry_connect", json!({"target": "game"}))
+        .await;
+    let status = status_after_the_failed_call(client).await;
+    assert!(
+        text(&status, "meaning").contains("probably not the telemetry service"),
+        "{status}"
+    );
+    assert!(
+        text(&status, "next").starts_with("Check the address."),
+        "{status}"
+    );
+    harness.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_passphrase_the_game_refused_is_not_sent_to_it_again() {
     // CIG's rust-crates.md: "When the game rejects the passphrase, a retry with the same

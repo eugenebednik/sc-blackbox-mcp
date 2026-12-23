@@ -67,7 +67,7 @@ use tonic::Code;
 use super::{
     frames,
     status::{
-        classify_last_error, client_error, code_meaning, code_name, count_of_actions,
+        classify_last_error, client_error, code_name, count_of_actions, failed_call,
         last_error_help, passphrase_error, LastError, Target, ASK_FOR_SETUP,
     },
     Telemetry,
@@ -1476,7 +1476,7 @@ pub fn status_json(connection: &Connection) -> Value {
             last_error: Some(error),
         } => {
             let kind = classify_last_error(error);
-            let (meaning, next) = last_error_help(&kind, target);
+            let (meaning, next) = last_error_help(&kind, error, target);
             out.insert("last_error".into(), json!(connection.log.said(error, 300)));
             out.insert(
                 "error_kind".into(),
@@ -1797,7 +1797,7 @@ async fn probe(state: &Telemetry, address: &str, target: Target) -> Value {
                     connect_hint(target),
                 ),
                 _ => {
-                    let (meaning, next) = code_meaning(code, target);
+                    let (meaning, next) = failed_call(code, status.message(), target);
                     (meaning.to_owned(), next)
                 }
             };
