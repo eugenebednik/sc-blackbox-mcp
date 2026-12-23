@@ -111,6 +111,8 @@ server's reading; the comments in quotes are the schema's.
 
 A call can also fail before any status: `UNAUTHENTICATED` (the passphrase), `UNAVAILABLE`,
 `DEADLINE_EXCEEDED` after 5 seconds. Those are connection errors (guide `connection`).
+Do not send the action again after one of the last two: it may have fired all the same, and
+only the answer is missing. Show what telemetry says, and let the player press again.
 
 The response also carries a `message` (`api.proto`, line 55). The SDK's
 `trigger_game_action` returns the status only; the generated client's `TriggerGameAction`

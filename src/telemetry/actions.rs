@@ -26,11 +26,12 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use sc_field_catalog::{Access, FIELDS};
 use sc_telemetry_client::{
-    list_triggerable_actions, service_client, trigger_game_action, with_rpc_timeout,
+    list_triggerable_actions, service_client, trigger_game_action, with_rpc_timeout, ClientError,
     ConnectionStatus, Link,
 };
 use sc_telemetry_proto::v1::{TriggerGameActionRequest, TriggerableAction};
 use serde_json::{json, Map, Value};
+use tonic::Code;
 
 use super::{
     connection::{status_name, Connection},
@@ -47,6 +48,23 @@ use crate::{
 
 /// The game clamps a hold to ten seconds.
 pub const MAX_HOLD_MS: u64 = 10_000;
+
+/// The error of a trigger whose call failed with this status code. Unless the service
+/// refused the call, the action may have fired and only the answer is missing. So the
+/// advice for a failed reading, to try once more, would be wrong here.
+fn trigger_failed(code: Option<Code>, target: Target, error: ToolError) -> ToolError {
+    if matches!(
+        code,
+        Some(Code::Unauthenticated | Code::ResourceExhausted | Code::Unimplemented)
+    ) {
+        return error;
+    }
+    let mut next = "Do not send it again by yourself: the action may have fired all the same, and only the answer is missing. Read the field that it changes, or ask the person what they see. telemetry_status says how the connection is.".to_owned();
+    if target == Target::Mock {
+        next.push_str(" With the fake game: telemetry_mock_status counts the calls that arrived, and shows whether it is set to fail them.");
+    }
+    ToolError::new(error.error, next)
+}
 
 /// The live channel of a connection, or the error that says why there is none.
 pub fn live_link(connection: &Connection) -> Result<Link, ToolError> {
@@ -348,7 +366,14 @@ async fn trigger_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
             let status = trigger_game_action(&link, &action_name, hold_ms)
                 .await
                 .map_err(|error| {
-                    client_error("Triggering the action", &error, target, &state.env.redactor)
+                    let code = match &error {
+                        ClientError::Unauthenticated => Some(Code::Unauthenticated),
+                        ClientError::Rpc(status) => Some(status.code()),
+                        _ => None,
+                    };
+                    let described =
+                        client_error("Triggering the action", &error, target, &state.env.redactor);
+                    trigger_failed(code, target, described)
                 })?;
             (status, None)
         }
@@ -361,12 +386,13 @@ async fn trigger_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
             }))
             .await
             .map_err(|status| {
-                rpc_error(
+                let described = rpc_error(
                     "Triggering the action",
                     &status,
                     target,
                     &state.env.redactor,
-                )
+                );
+                trigger_failed(Some(status.code()), target, described)
             })?
             .into_inner();
             (response.status(), Some(response.message))
