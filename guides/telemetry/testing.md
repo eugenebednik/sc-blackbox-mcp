@@ -110,9 +110,10 @@ it comes back by itself" shows how it is used.
 
 What `telemetry_mock_reconfigure` changes when:
 
-- `frames`, `interval_ms` and `after_frames` apply to the next stream. An open stream keeps
-  what it started with. To see them on this server's connection, call
-  `telemetry_disconnect`, then `telemetry_connect`.
+- `frames`, `interval_ms`, `after_frames` and `corrupt_frames` apply to the next stream. An
+  open stream keeps what it started with. To see them on this server's connection, call
+  `telemetry_disconnect`, then `telemetry_connect`. To see how your own client takes them,
+  let it open a new stream: start it again, for example.
 - The passphrase, the list of actions and the action statuses apply from the next call.
 - A status set for one action with `trigger_status_for` stays until you name that action
   again.
