@@ -1845,7 +1845,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "address",
                 "Leave out. The fake game's address is filled in for target \"mock\". For target \"game\" the address is 127.0.0.1:2942, or the one the person named with --game-address; the passphrase is sent to no other address.",
             ))
-            .arg(ArgSpec::string(
+            .arg(ArgSpec::secret(
                 "passphrase",
                 "For target \"mock\" only: a made-up passphrase to send. Leave out to send the fake game's own passphrase. An empty text sends none, to see how a missing passphrase looks. Never the real game's passphrase: with target \"game\" this argument is refused.",
             ))

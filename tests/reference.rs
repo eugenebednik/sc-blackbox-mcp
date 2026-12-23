@@ -579,6 +579,44 @@ fn an_enum_value_is_found_by_the_full_name_that_protobuf_gives_it() {
     ));
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_tool_repeats_a_passphrase_of_the_wrong_type() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    // Every argument that takes a passphrase, whichever tool has it.
+    let mut asked = Vec::new();
+    for tool in client.tools().await {
+        let name = tool["name"].as_str().expect("a name");
+        let argument = match name {
+            "telemetry_passphrase_check" => "text",
+            _ if tool["inputSchema"]["properties"]["passphrase"].is_object() => "passphrase",
+            _ => continue,
+        };
+        for given in [
+            json!(["made-up-secret"]),
+            json!({"made-up-secret": "made-up-secret"}),
+        ] {
+            let answer = client.call(name, json!({argument: given})).await;
+            assert!(answer.is_error, "{name}: {}", answer.text);
+            assert!(answer.text.contains(argument), "{name}: {}", answer.text);
+            assert!(!answer.text.contains("made-up"), "{name}: {}", answer.text);
+        }
+        asked.push(name.to_owned());
+    }
+    asked.sort_unstable();
+    assert_eq!(
+        asked,
+        [
+            "telemetry_connect",
+            "telemetry_mock_reconfigure",
+            "telemetry_mock_start",
+            "telemetry_passphrase_check",
+        ]
+    );
+    harness.shut_down().await;
+}
+
 /// Fills every field of a message with a value that is not its default.
 fn filled(descriptor: &MessageDescriptor, depth: usize) -> DynamicMessage {
     let mut message = DynamicMessage::new(descriptor.clone());
