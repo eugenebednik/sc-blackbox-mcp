@@ -64,15 +64,16 @@ const CLAUDE_DESKTOP: &str =
 /// Where a problem is reported.
 const ISSUES: &str = "https://github.com/eugenebednik/sc-blackbox-mcp/issues";
 
-/// The skills folders, below the home folder, that the pages in `docs/agents/` name. A
-/// test compares the two.
-pub const SKILLS_FOLDERS: [&str; 6] = [
+/// The skills folders, below the home folder, that the pages in `docs/agents/` name, and
+/// the one of Kiro. A test compares them with the pages.
+pub const SKILLS_FOLDERS: [&str; 7] = [
     ".agents/skills",
     ".claude/skills",
     ".cline/skills",
     ".copilot/skills",
     ".gemini/skills",
     ".junie/skills",
+    ".kiro/skills",
 ];
 
 /// The largest archive that is downloaded, and the largest program taken out of it.

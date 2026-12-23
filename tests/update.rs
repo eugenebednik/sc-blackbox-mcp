@@ -359,6 +359,18 @@ fn a_skill_that_is_only_a_link_is_left_and_the_command_for_its_real_folder_is_na
     }
 }
 
+#[test]
+fn the_skill_in_kiros_folder_is_brought_up_to_date() {
+    let place = Place::new();
+    let kiro = place.home.join(".kiro").join("skills");
+    write_skill(&kiro, false).expect("written");
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    let updater = place.updater(github_with_a_good_release(), "sc-blackbox-mcp 9.0.0");
+    assert!(update(&mut terminal, &updater));
+    let line = format!("  {}: brought up to date.", kiro.join(SKILL_NAME).display());
+    assert!(terminal.printed().contains(&line), "{}", terminal.printed());
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_to_a_folder_of_another_name_is_to_be_removed_first() {
@@ -593,6 +605,9 @@ fn the_skills_folders_are_the_ones_the_agents_pages_name() {
             }
         }
     }
+    // Kiro's folder for a person's own skills, as https://kiro.dev/docs/skills/ says, whether
+    // or not a page names it.
+    named.push(".kiro/skills".to_owned());
     named.sort();
     named.dedup();
     let mut known: Vec<String> = SKILLS_FOLDERS.iter().map(|f| (*f).to_owned()).collect();
