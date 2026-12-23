@@ -225,10 +225,12 @@ The redactor removes the passphrase:
 - escaped once or twice, the way a JSON string, Rust's `{:?}`, `escape_debug` and
   `escape_default` escape it: they write quotes, backslashes and some other characters with
   a backslash in front;
-- from the keys and the values of an answer in JSON, before the answer is written out;
-- where a cut kept only its beginning, of 4 characters or more, right before the ellipsis
-  (…) that marks the cut. Text from outside is scrubbed before it is cut, so this is for a
-  cut that came first anyway.
+- from the keys and the values of an answer in JSON, before the answer is written out.
+
+It removes the whole passphrase only, never a part of it. What was removed can be seen in
+the answer, and an agent can write text that an answer repeats. A rule that removed parts
+would tell the agent which parts are right. So text from outside is scrubbed first and cut
+to a length afterwards: then a cut leaves no part of the passphrase.
 
 It does not find the passphrase in any other form, for example:
 
@@ -236,7 +238,7 @@ It does not find the passphrase in any other form, for example:
 - in base64 or hexadecimal, or percent-encoded as in an address;
 - escaped three times or more;
 - split in two, such as over two values of an answer;
-- cut anywhere but right before that ellipsis, or with fewer than 4 characters left.
+- cut, so that only a part of it is left.
 
 Only a service that was sent the passphrase could write it in those forms, and that service
 has it already. The tests in `src/redact.rs` check each form that is removed, and the fuzz

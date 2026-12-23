@@ -1254,3 +1254,39 @@ async fn the_program_with_live_never_writes_the_passphrase_to_an_answer_or_a_log
     assert!(!stderr.contains("authorization: Bearer q"));
     game.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_answer_says_that_a_part_of_the_passphrase_is_right() {
+    // An agent may write any text that an answer repeats. An answer that treated a true
+    // part of the passphrase in another way than a wrong one would give it away letter by
+    // letter, without --live and without a question to the person.
+    let mut harness = Harness::start_with(Options {
+        env_passphrase: Some(PASSPHRASE.to_owned()),
+        ..Options::default()
+    })
+    .await;
+    let client = &mut harness.client;
+    for length in 1..PASSPHRASE.len() {
+        let right = &PASSPHRASE[..length];
+        let wrong = format!("{}~", &PASSPHRASE[..length - 1]);
+        for tail in ["", "…", "..."] {
+            let mut seen = Vec::new();
+            for guess in [right, wrong.as_str()] {
+                let named = format!("{guess}{tail}");
+                let unknown = client
+                    .call("telemetry_status", json!({ named.clone(): 1 }))
+                    .await;
+                let no_tool = client.call(&named, json!({})).await;
+                assert!(unknown.is_error && no_tool.is_error);
+                for answer in [unknown, no_tool] {
+                    let quoted = format!("`{named}`");
+                    assert!(answer.text.contains(&quoted), "{}", answer.text);
+                    seen.push(answer.text.replace(&quoted, "`GUESS`"));
+                }
+            }
+            assert_eq!(seen[0], seen[2], "{length} characters and {tail:?}");
+            assert_eq!(seen[1], seen[3], "{length} characters and {tail:?}");
+        }
+    }
+    harness.shut_down().await;
+}

@@ -341,7 +341,7 @@ targets are in `fuzz/fuzz_targets/`:
 
 | Target | The code | What it checks |
 |---|---|---|
-| `redact` | `src/redact.rs` | Once a passphrase is registered, no text that the redactor lets out holds it: not as it is, not escaped once or twice the ways JSON and Rust escape text, and not the part of it that a cut left. The passphrases are what the game accepts: 1 to 128 printable ASCII characters. |
+| `redact` | `src/redact.rs` | Once a passphrase is registered, no text that the redactor lets out holds it: not as it is, and not escaped once or twice the ways JSON and Rust escape text. A part of it is left as it is, so that no answer says that a part is right. The passphrases are what the game accepts: 1 to 128 printable ASCII characters. |
 | `game_profile` | `passphrase_row` in `src/game_profile.rs` | Reading any file as the game's profile never panics, and a passphrase it finds comes from a row that is in the file. |
 | `game_address` | `parse_address` in `src/env.rs` | Reading any text as a telemetry address never panics, and an address it accepts is written again as the same host and port, and nothing else. |
 | `release_archive` | `tar_entry`, `zip_entry` and `take_out` in `src/update.rs` | Reading any bytes as a release archive never panics, and a file taken out of a tar archive is no larger than the archive. |

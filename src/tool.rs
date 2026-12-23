@@ -320,7 +320,11 @@ impl ToolDef {
         };
         if let Some(unknown) = values.keys().find(|key| !known.contains(&key.as_str())) {
             return Err(ToolError::new(
-                format!("`{}` has no argument named `{unknown}`.", self.name),
+                format!(
+                    "`{}` has no argument named `{}`.",
+                    self.name,
+                    clip(unknown, 64)
+                ),
                 format!("{listed} Call it again with those names only."),
             ));
         }
