@@ -9,7 +9,10 @@ mod common;
 use common::Harness;
 use prost::Message as _;
 use prost_reflect::{DynamicMessage, Kind, MessageDescriptor, Value as ProtoValue};
-use sc_blackbox_mcp::telemetry::frames;
+use sc_blackbox_mcp::{
+    reference::{Lookup, ReferenceIndex},
+    telemetry::frames,
+};
 use sc_telemetry_proto::v1::{
     game_event::GameEventType, TelemetryStreamResponse, TriggerGameActionStatus,
     VehicleComponentDeploymentState,
@@ -495,6 +498,85 @@ async fn every_heading_of_the_table_of_contents_can_be_asked_for() {
         "{mentioned}"
     );
     harness.shut_down().await;
+}
+
+/// The telemetry API's schemas, indexed as the server indexes them.
+fn index() -> ReferenceIndex {
+    ReferenceIndex::new("telemetry", sc_blackbox_mcp::telemetry::DESCRIPTOR_SET)
+        .expect("the descriptor set is read")
+}
+
+#[test]
+fn a_full_name_is_found_by_the_search() {
+    let index = index();
+    for item in index.items() {
+        // Both the name that `sdk_describe` gives as `full_name`, and the one with the
+        // enum in it, as a value is written in some languages.
+        for full_name in [&item.protobuf_name, &item.full_name] {
+            assert!(
+                index
+                    .search(full_name)
+                    .iter()
+                    .any(|found| found.full_name == item.full_name),
+                "{full_name}"
+            );
+        }
+    }
+
+    // The way a call is written in gRPC, with and without the slash in front.
+    for path in [
+        "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream",
+        "sc.game.telemetry.v1.GameTelemetryService/TelemetryStream",
+    ] {
+        let found = index.search(path);
+        assert_eq!(found.len(), 1, "{path}");
+        assert_eq!(found[0].name, "GameTelemetryService.TelemetryStream");
+    }
+
+    // A slash in any other word stays a slash: a comment has this unit.
+    assert!(!index.search("kg/m\u{b3}").is_empty());
+    // The package is not part of what is searched: its words do not match every item.
+    assert!(index.search("game").len() < index.items().len());
+    // A name with a typing mistake gets suggestions, with the package as without it.
+    let Lookup::Missing(close) = index.lookup("sc.game.telemetry.v1.VehicleStat") else {
+        panic!("nothing has that name");
+    };
+    assert!(!close.is_empty());
+}
+
+#[test]
+fn an_enum_value_is_found_by_the_full_name_that_protobuf_gives_it() {
+    let index = index();
+    let mut seen = 0;
+    for enumeration in index.pool().all_enums() {
+        for value in enumeration.values() {
+            // `package.VALUE`, beside the enum, and the older `package.Enum.VALUE`.
+            let inside = format!("{}.{}", enumeration.full_name(), value.name());
+            for name in [value.full_name(), &inside] {
+                let Lookup::Found(item) = index.lookup(name) else {
+                    panic!("{name} is not found");
+                };
+                let described = index.describe(item);
+                assert_eq!(described["kind"], "enum_value", "{name}");
+                assert_eq!(described["full_name"], value.full_name(), "{name}");
+                assert_eq!(described["number"], value.number(), "{name}");
+                assert!(
+                    enumeration
+                        .full_name()
+                        .ends_with(described["enum"].as_str().expect("its enum")),
+                    "{name}: {described}"
+                );
+            }
+            seen += 1;
+        }
+    }
+    assert!(seen > 0);
+
+    // The value of an enum inside a message, without the package.
+    assert!(matches!(
+        index.lookup("VehicleDoorState.DOOR_OPEN_STATE_OPENED"),
+        Lookup::Found(item) if item.name == "VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED"
+    ));
 }
 
 /// Fills every field of a message with a value that is not its default.
