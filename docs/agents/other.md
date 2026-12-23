@@ -71,6 +71,8 @@ Most agents take it as JSON in this shape:
 }
 ```
 
+If the file has other servers already, add only the part `sc-blackbox` beside them.
+
 For these agents, this is where it goes. `~` is your home folder.
 
 | Agent | Where | What is different |

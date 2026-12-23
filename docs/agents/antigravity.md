@@ -119,13 +119,14 @@ If you had the skill in Gemini CLI and no longer use Gemini CLI, delete the fold
 `~/.gemini/skills/sc-blackbox`. The Antigravity CLI reads that folder too, and takes the copy
 there first, even when it is older.
 
-## When your app cannot reach the fake game
+## When a command fails in the sandbox
 
 Antigravity can run the agent's commands in a closed-off area, the terminal sandbox. The App
-does so by default for personal accounts, the CLI in its mode `auto`. Commands in the sandbox
-have no network, so an app that the agent starts there may not reach the fake game. Tell the
-agent to run that command outside the sandbox, and allow it when Antigravity asks. This was
-not tried.
+does so by default for personal accounts, the CLI in its mode `auto`. Commands there have no
+network, and can write only to your project's folder and a few others. So the steps above may
+fail when the agent runs them for you, and an app that the agent starts may not reach the
+fake game. Tell the agent to run that command outside the sandbox, and allow it when
+Antigravity asks. This was not tried.
 
 ## Remove it again
 
