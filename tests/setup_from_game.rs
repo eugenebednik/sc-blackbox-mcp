@@ -527,6 +527,38 @@ async fn a_folder_can_be_named_and_setup_remembers_it() {
     game.shutdown().await;
 }
 
+/// The agent starts the server in a folder of its own, so a folder that was typed as seen
+/// from the terminal's folder is kept with its full path.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_named_from_where_the_person_is_is_kept_with_its_full_path() {
+    let made_up = MadeUpGame::with_passphrase("LIVE", IN_PROFILE);
+    let folder = std::fs::canonicalize(&made_up.folder).expect("the folder");
+    let here = std::env::current_dir().expect("the tests' folder");
+    // Up to the root from here, and down again to the game's folder.
+    let from_here: PathBuf = here
+        .ancestors()
+        .skip(1)
+        .map(|_| Path::new(".."))
+        .chain([folder.strip_prefix("/").expect("a full path")])
+        .collect();
+    assert!(from_here.is_relative() && from_here.is_dir());
+
+    let mut stage = new_stage(&dead_address(), only_named());
+    stage.services.game_folder = Some(from_here);
+    let mut terminal = ScriptedTerminal::new(&[], &["y"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    in_order(
+        &printed,
+        &[
+            "Found the passphrase in the game's profile (LIVE).",
+            &format!("Game folder: {} (the folder you named).", folder.display()),
+        ],
+    );
+    assert_eq!(stage.settings().game_folder, Some(folder));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn for_a_game_on_another_device_setup_takes_only_a_folder_that_was_named() {
     // An address that is not this computer. Nothing is sent to it in this test: the

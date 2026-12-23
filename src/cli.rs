@@ -25,7 +25,7 @@
 
 use std::{
     io::{self, BufRead, IsTerminal, Write},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -767,6 +767,21 @@ fn kept_without_profile(services: &Services) -> Settings {
         .unwrap_or_default()
 }
 
+/// The full path of a folder that a person named, perhaps as seen from the folder their
+/// terminal is in. The server looks for it later from another folder.
+fn full_path(folder: &Path) -> PathBuf {
+    let Ok(full) = std::path::absolute(folder) else {
+        return folder.to_path_buf();
+    };
+    // On macOS and Linux a ".." is still in the path: behind a link, only the system knows
+    // where it leads. A folder that is not there keeps it, and setup says that it is not
+    // there.
+    if full.components().any(|part| part == Component::ParentDir) {
+        return std::fs::canonicalize(&full).unwrap_or(full);
+    }
+    full
+}
+
 /// `sc-blackbox-mcp setup`: gives the server the game's passphrase, one step at a time.
 ///
 /// It looks in the game's own profile first. When a passphrase is there, it says where
@@ -786,7 +801,8 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
         terminal.say("Open a terminal and run: sc-blackbox-mcp setup");
         return false;
     }
-    if let Some(folder) = &services.game_folder {
+    let game_folder = services.game_folder.as_deref().map(full_path);
+    if let Some(folder) = &game_folder {
         if !folder.is_dir() {
             terminal.say(&format!(
                 "The folder you named is not there: {}",
@@ -806,10 +822,7 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
         Ok(settings) => (settings, true),
         Err(_) => (Settings::default(), false),
     };
-    let named = services
-        .game_folder
-        .clone()
-        .or_else(|| earlier.game_folder.clone());
+    let named = game_folder.or_else(|| earlier.game_folder.clone());
     // What is read from the game's file is known to this redactor, so that no line
     // printed here can hold it.
     let redactor = Redactor::new();
@@ -1871,6 +1884,23 @@ mod tests {
         assert_eq!(read("\n").expect("Enter"), "");
         assert_eq!(read(" yes \r\nno\n").expect("one line"), "yes");
         assert_eq!(read("n").expect("a line without its end"), "n");
+    }
+
+    #[test]
+    fn a_folder_that_was_named_gets_its_full_path() {
+        // The tests run in this package's folder.
+        let here = std::env::current_dir().expect("a folder");
+        assert_eq!(full_path(Path::new("tests")), here.join("tests"));
+        // "." and ".." get the name of the folder they mean.
+        assert_eq!(full_path(Path::new(".")).file_name(), here.file_name());
+        assert_eq!(
+            full_path(Path::new("tests/common/..")).file_name(),
+            Some("tests".as_ref())
+        );
+        // A full path stays as it was typed, and a folder that is not there is passed on.
+        assert_eq!(full_path(&here), here);
+        assert!(full_path(Path::new("not-there/LIVE")).ends_with("not-there/LIVE"));
+        assert_eq!(full_path(Path::new("")), Path::new(""));
     }
 
     #[test]
