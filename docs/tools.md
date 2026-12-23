@@ -1043,7 +1043,8 @@ A file of your own that is no capture, with `overwrite` set to true:
 ### `telemetry_capture_record`
 
 Records the open connection into a capture file. It stops after the number of frames or
-the time you give, whichever comes first. Needs `telemetry_connect` first.
+the time you give, whichever comes first, also when the game hangs and sends nothing.
+Needs `telemetry_connect` first.
 
 | Argument | Type | What it does |
 |---|---|---|

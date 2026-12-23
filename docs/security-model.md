@@ -183,10 +183,9 @@ between two computers when `--game-address` names another one.
    it is read. The settings file holds no passphrase. A capture is read and written only at
    a full path on this computer. It is written only to a file whose name ends in `.bin`,
    never inside the game's folder, also not through a link that leads there, and replaces
-   no file unless the agent asks; even then
-   only an earlier capture or an empty file. No write follows a link: a new capture is
-   made only where nothing is, and a capture that replaces another is a new file renamed
-   over it. The skill command writes only the skill's own files, refuses a link where the
+   no file unless the agent asks; even then only an earlier capture or an empty file. No
+   write follows a link: a new capture is made only where nothing is, and a capture that
+   replaces another is a new file renamed over it. The skill command writes only the skill's own files, refuses a link where the
    skill's folder, a folder in it or one of its files would be, makes a new file only
    where nothing is, and replaces one only with `--replace`, again by a new file renamed
    over it.

@@ -397,6 +397,16 @@ fn file_size(path: &Path) -> u64 {
     std::fs::metadata(path).map_or(0, |metadata| metadata.len())
 }
 
+fn no_frame_within(duration: Duration) -> ToolError {
+    ToolError::new(
+        format!(
+            "No frame arrived within {} milliseconds, so no file was written.",
+            duration.as_millis()
+        ),
+        "Call telemetry_status. A game outside a session may send few frames; a fake game may have none (telemetry_mock_status).",
+    )
+}
+
 async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let connection = state.require_connection()?;
     let path = check_capture_path(&args.required_str("path")?)?;
@@ -409,27 +419,35 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     // Asked now: the stream opened below sends the frames that the fake game has now.
     let made_up = state.mock().is_some_and(|mock| mock.frames_are_made_up());
 
+    if overwrite {
+        // Before the time counts: this reads the old file.
+        check_write_target(&path, true)?;
+    }
+
     // A stream of its own, with the generated client: every frame of it is written. (The
-    // SDK's frame channel keeps only the newest frame, so it would skip some.)
+    // SDK's frame channel keeps only the newest frame, so it would skip some.) The time
+    // asked for counts from here: a game that hangs does not even say that the stream is
+    // open.
+    let started = Instant::now();
     let mut client = service_client(&link);
-    let mut stream = client
-        .telemetry_stream(TelemetryStreamRequest {})
-        .await
-        .map_err(|status| {
-            rpc_error(
+    let opening = client.telemetry_stream(TelemetryStreamRequest {});
+    let mut stream = match tokio::time::timeout(duration, opening).await {
+        Ok(Ok(opened)) => opened.into_inner(),
+        Ok(Err(status)) => {
+            return Err(rpc_error(
                 "Opening a stream to record",
                 &status,
                 target,
                 &state.env.redactor,
-            )
-        })?
-        .into_inner();
+            ))
+        }
+        Err(_) => return Err(no_frame_within(duration)),
+    };
 
     // Without overwrite the file is made now, and each frame is written into it as it
     // arrives, with the SDK's write_frame. With overwrite the frames are kept, and a new
     // file replaces the old one at the end, so a failed recording keeps the old file.
     let mut writer = if overwrite {
-        check_write_target(&path, true)?;
         None
     } else {
         Some(BufWriter::new(create(&path)?))
@@ -439,7 +457,6 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let mut written: u64 = 0;
     let mut first_sequence = None;
     let mut last_sequence = None;
-    let started = Instant::now();
     let mut ended = "the time was over";
     let mut stream_error = None;
     while written < frames_wanted {
@@ -497,15 +514,7 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         None => 0,
     };
     if written == 0 {
-        return Err(stream_error.unwrap_or_else(|| {
-            ToolError::new(
-                format!(
-                    "No frame arrived within {} milliseconds, so no file was written.",
-                    duration.as_millis()
-                ),
-                "Call telemetry_status. A game outside a session may send few frames; a fake game may have none (telemetry_mock_status).",
-            )
-        }));
+        return Err(stream_error.unwrap_or_else(|| no_frame_within(duration)));
     }
 
     let mut out = Map::new();

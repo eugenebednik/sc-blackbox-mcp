@@ -8,7 +8,9 @@
 
 mod common;
 
-use common::{Client, Harness, ScriptedTerminal};
+use std::time::Duration;
+
+use common::{Client, Harness, Options, ScriptedTerminal};
 use sc_blackbox_mcp::cli;
 use sc_telemetry_mock::capture;
 use serde_json::{json, Value};
@@ -1233,6 +1235,83 @@ async fn a_capture_that_cannot_be_written_in_full_leaves_no_file() {
         assert_eq!(again["frames"], 3);
         std::fs::remove_file(folder.path().join("flight.bin")).expect("removed");
     }
+}
+
+/// Passes everything on between a client and the game at `game`, until `frozen` is set:
+/// from then on the game's answers stay here, as when the game's program hangs. Returns the
+/// address to connect to.
+async fn game_that_can_freeze(
+    game: std::net::SocketAddr,
+    frozen: tokio::sync::watch::Receiver<bool>,
+) -> String {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let address = listener.local_addr().expect("an address").to_string();
+    tokio::spawn(async move {
+        while let Ok((client, _)) = listener.accept().await {
+            let mut frozen = frozen.clone();
+            let game = TcpStream::connect(game).await.expect("the game listens");
+            let (mut from_client, mut to_client) = client.into_split();
+            let (mut from_game, mut to_game) = game.into_split();
+            tokio::spawn(async move { tokio::io::copy(&mut from_client, &mut to_game).await });
+            tokio::spawn(async move {
+                let mut buffer = vec![0; 16 * 1024];
+                while let Ok(read @ 1..) = from_game.read(&mut buffer).await {
+                    if frozen.wait_for(|frozen| !frozen).await.is_err()
+                        || to_client.write_all(&buffer[..read]).await.is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    address
+}
+
+/// A game that hangs answers nothing, not even that the stream is open. The recording still
+/// ends when its time is over. The "game" is the SDK's mock, started by this test.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_recording_from_a_game_that_hangs_ends_when_its_time_is_over() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let game = sc_telemetry_mock::MockServer::builder()
+        .frames(sc_telemetry_mock::sample_frames(3))
+        .interval(Duration::from_millis(5))
+        .start()
+        .await;
+    let (freeze, frozen) = tokio::sync::watch::channel(false);
+    let mut harness = Harness::start_with(Options {
+        live: true,
+        game_address: Some(game_that_can_freeze(game.addr(), frozen).await),
+        ..Options::default()
+    })
+    .await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_connect", json!({"target": "game"}))
+        .await;
+    let recording = |name: &str| json!({"path": path_text(&folder.path().join(name)), "frames": 2, "duration_ms": 1000});
+    client
+        .ok("telemetry_capture_record", recording("before.bin"))
+        .await;
+
+    freeze.send(true).expect("the game runs");
+    let call = client.err("telemetry_capture_record", recording("frozen.bin"));
+    let ended = tokio::time::timeout(Duration::from_secs(10), call)
+        .await
+        .expect("the recording ends by itself");
+    assert_eq!(
+        ended["error"],
+        "No frame arrived within 1000 milliseconds, so no file was written."
+    );
+    assert!(!folder.path().join("frozen.bin").exists());
+
+    freeze.send(false).expect("the game runs");
+    harness.shut_down().await;
+    game.shutdown().await;
 }
 
 /// A link that leads into the game's folder is no way around the rule that no capture is
