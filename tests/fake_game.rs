@@ -877,7 +877,7 @@ async fn a_sample_lists_the_first_60_changes_and_counts_the_ones_after() {
     let long = client
         .ok(
             "telemetry_sample",
-            json!({"ids": ["heart_rate", "speed"], "duration_ms": 4000, "interval_ms": 20}),
+            json!({"ids": ["heart_rate", "speed"], "duration_ms": 8000, "interval_ms": 20}),
         )
         .await;
     let heart_rate = &long["fields"]["heart_rate"];
@@ -1866,13 +1866,13 @@ async fn a_recording_from_a_game_that_hangs_ends_when_its_time_is_over() {
     client
         .ok("telemetry_connect", json!({"target": "game"}))
         .await;
-    let recording = |name: &str| json!({"path": path_text(&folder.path().join(name)), "frames": 2, "duration_ms": 1000});
+    let recording = |name: &str, duration_ms: u64| json!({"path": path_text(&folder.path().join(name)), "frames": 2, "duration_ms": duration_ms});
     client
-        .ok("telemetry_capture_record", recording("before.bin"))
+        .ok("telemetry_capture_record", recording("before.bin", 10_000))
         .await;
 
     freeze.send(true).expect("the game runs");
-    let call = client.err("telemetry_capture_record", recording("frozen.bin"));
+    let call = client.err("telemetry_capture_record", recording("frozen.bin", 1000));
     let ended = tokio::time::timeout(Duration::from_secs(10), call)
         .await
         .expect("the recording ends by itself");

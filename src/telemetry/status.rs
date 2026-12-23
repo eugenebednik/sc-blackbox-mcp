@@ -159,48 +159,60 @@ fn code_meaning_for(code: Code, target: Target) -> (&'static str, String) {
     }
 }
 
-/// What to do when something else may answer at the fake game's address.
-const OTHER_PROGRAM_AT_THE_FAKE_GAMES_ADDRESS: &str = "Call telemetry_mock_status. If the fake game was stopped, another program uses its address now: call telemetry_disconnect, then telemetry_mock_start and telemetry_connect.";
-
-/// How the SDK's gRPC client begins the message of a call that broke off because the other
-/// side did not keep to HTTP/2, the protocol gRPC is built on.
-const NOT_HTTP2: &str = "h2 protocol error";
+/// How the SDK's gRPC client begins the message of a call that broke off in HTTP/2, the
+/// protocol gRPC is built on: the other side does not keep to it, or was just closing.
+const BROKE_OFF_IN_HTTP2: &str = "h2 protocol error";
 
 /// How that message goes on when the call broke off after the service had begun its answer:
 /// it does speak HTTP/2, so it is no web server.
-const BROKE_OFF: &str = "h2 protocol error: error reading a body";
+const BROKE_OFF_LATER: &str = "h2 protocol error: error reading a body";
 
-/// What the SDK's gRPC client says when the connection ended before the call had an answer.
-/// A program that does not keep to HTTP/2 can lead to this message as well: which of the two
-/// comes depends on whether the connection or the call notices the end first.
-const NO_ANSWER: &str = "operation was canceled";
+/// What the client says when the connection ended before the call went out. The same two
+/// causes lead to this message and to [`BROKE_OFF_IN_HTTP2`]: which of the two comes
+/// depends on whether the connection or the call notices the end first.
+const NOT_ANSWERED: &str = "operation was canceled";
+
+/// How the client begins the message of an answer that is HTTP/2 and no gRPC: a web server
+/// that speaks HTTP/2 answers so. The client makes a code from the HTTP status.
+const NO_GRPC: &str = "grpc-status header missing";
+
+/// Whether this message of a status says that the answer was no gRPC at all.
+pub fn is_no_grpc_answer(said: &str) -> bool {
+    said.contains(NO_GRPC)
+}
 
 /// What a failed call means, and what to do. `said` is the message of its status, or a
 /// `last_error` text with that message in it: it tells an answer that is no gRPC at all
 /// from one that did not decode, which have the same code.
 pub fn failed_call(code: Code, said: &str, target: Target) -> (&'static str, String) {
-    if code == Code::Cancelled && said.contains(NO_ANSWER) {
+    if is_no_grpc_answer(said) {
         return (
-            "The other side ended the connection before it answered the call. It was just closing, or it is not the telemetry service: a web server, for example, can answer this way.",
-            match target {
-                Target::Mock => OTHER_PROGRAM_AT_THE_FAKE_GAMES_ADDRESS.to_owned(),
-                Target::Game => "Check the address. The game listens at 127.0.0.1:2942 by default. Check too that the game is still running. If both are right, try once more. If that fails in the same way, ask the person which other program uses the address.".to_owned(),
-            },
+            "Something answers at that address, but it is not the telemetry service: a web server, for example, answers this way.",
+            another_program(target),
         );
     }
-    if code != Code::Internal || !said.contains(NOT_HTTP2) {
-        return code_meaning(code, target);
+    match code {
+        Code::Internal if said.contains(BROKE_OFF_LATER) => code_meaning(Code::Unknown, target),
+        Code::Internal if said.contains(BROKE_OFF_IN_HTTP2) => broke_off(target),
+        Code::Cancelled if said.contains(NOT_ANSWERED) => broke_off(target),
+        _ => code_meaning(code, target),
     }
-    if said.contains(BROKE_OFF) {
-        return code_meaning(Code::Unknown, target);
-    }
+}
+
+/// The connection ended before the call had an answer.
+fn broke_off(target: Target) -> (&'static str, String) {
     (
-        "Something answers at that address, but it does not keep to HTTP/2, the protocol gRPC is built on. It is probably not the telemetry service: a web server, for example, answers this way.",
-        match target {
-            Target::Mock => OTHER_PROGRAM_AT_THE_FAKE_GAMES_ADDRESS.to_owned(),
-            Target::Game => "Check the address. The game listens at 127.0.0.1:2942 by default. If the address is right, try once more. If that fails in the same way, ask the person which other program uses the address.".to_owned(),
-        },
+        "Something listens at that address, but the connection broke off before the call had an answer. Either it was just closing, or it is not the telemetry service: a web server, for example, answers this way.",
+        another_program(target),
     )
+}
+
+/// What to do when another program may use the address.
+fn another_program(target: Target) -> String {
+    match target {
+        Target::Mock => "Call telemetry_mock_status. If the fake game was stopped, another program may use its address now: call telemetry_disconnect, then telemetry_mock_start and telemetry_connect.".to_owned(),
+        Target::Game => "Check the address. The game listens at 127.0.0.1:2942 by default. Check too that the game is still running. If both are right, try once more. If that fails in the same way, ask the person which other program uses the address.".to_owned(),
+    }
 }
 
 /// A failed gRPC call as a tool error. What the service said is scrubbed before it is
@@ -529,50 +541,47 @@ mod tests {
 
     #[test]
     fn an_answer_that_is_no_grpc_is_not_blamed_on_the_schemas() {
-        // The message is the one a plain web server led to; the SDK's text holds it.
-        let status = tonic::Status::internal("h2 protocol error: http2 error");
-        let text = ClientError::Rpc(status.clone()).to_string();
-        let kind = classify_last_error(&text);
-        assert_eq!(kind, LastError::Rpc(Some(Code::Internal)));
-        for (target, first_step) in [
-            (Target::Mock, "Call telemetry_mock_status."),
-            (Target::Game, "Check the address."),
+        // The messages are the ones that plain web servers led to; the SDK's text holds
+        // them. The first two come from the same server, by which side notices first.
+        for status in [
+            tonic::Status::internal("h2 protocol error: http2 error"),
+            tonic::Status::cancelled("operation was canceled"),
+            tonic::Status::unavailable(
+                "grpc-status header missing, mapped from HTTP status code 503",
+            ),
         ] {
-            let (meaning, next) = last_error_help(&kind, &text, target);
-            assert!(meaning.contains("probably not the telemetry service"));
-            assert!(next.starts_with(first_step), "{next}");
-            let described = rpc_error("The call", &status, target, &Redactor::new());
-            assert!(described
-                .error
-                .contains("probably not the telemetry service"));
-            assert_eq!(described.next, next);
+            let text = ClientError::Rpc(status.clone()).to_string();
+            let kind = classify_last_error(&text);
+            assert_eq!(kind, LastError::Rpc(Some(status.code())));
+            for (target, first_step) in [
+                (Target::Mock, "Call telemetry_mock_status."),
+                (Target::Game, "Check the address."),
+            ] {
+                let (meaning, next) = last_error_help(&kind, &text, target);
+                assert!(
+                    meaning.contains("not the telemetry service: a web server"),
+                    "{meaning}"
+                );
+                assert!(next.starts_with(first_step), "{next}");
+                let described = rpc_error("The call", &status, target, &Redactor::new());
+                assert!(described
+                    .error
+                    .contains("not the telemetry service: a web server"));
+                assert_eq!(described.next, next);
+            }
         }
-
-        // The same web server, when the call notices the end before the connection does.
-        let status = tonic::Status::cancelled("operation was canceled");
-        let text = ClientError::Rpc(status).to_string();
-        let kind = classify_last_error(&text);
-        assert_eq!(kind, LastError::Rpc(Some(Code::Cancelled)));
-        for (target, first_step) in [
-            (Target::Mock, "Call telemetry_mock_status."),
-            (Target::Game, "Check the address."),
-        ] {
-            let (meaning, next) = last_error_help(&kind, &text, target);
-            assert!(meaning.contains("not the telemetry service: a web server"));
-            assert!(next.starts_with(first_step), "{next}");
-        }
-
-        // A service that cancels the call itself is not taken for another program.
-        let text = ClientError::Rpc(tonic::Status::cancelled("made-up reason")).to_string();
-        let (meaning, _) = last_error_help(&classify_last_error(&text), &text, Target::Game);
-        assert!(meaning.contains("was cancelled"), "{meaning}");
 
         // A stream that broke off after its first frames came from a service that speaks HTTP/2.
         let status =
             tonic::Status::internal("h2 protocol error: error reading a body from connection");
         let text = ClientError::Rpc(status).to_string();
         let (meaning, _) = last_error_help(&classify_last_error(&text), &text, Target::Game);
-        assert!(meaning.contains("broke off"), "{meaning}");
+        assert!(meaning.contains("broke off without a reason"), "{meaning}");
+
+        // A service that cancels the call itself is not taken for another program.
+        let text = ClientError::Rpc(tonic::Status::cancelled("made-up reason")).to_string();
+        let (meaning, _) = last_error_help(&classify_last_error(&text), &text, Target::Game);
+        assert!(meaning.contains("was cancelled"), "{meaning}");
 
         // Another INTERNAL is still an answer that could not be read.
         let text = ClientError::Rpc(tonic::Status::internal("made-up failure")).to_string();

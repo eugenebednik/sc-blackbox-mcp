@@ -833,6 +833,81 @@ async fn web_server() -> std::net::SocketAddr {
     address
 }
 
+/// A web server that speaks HTTP/2, on a free port of this computer: it answers the first
+/// call of every connection with this HTTP status and no gRPC status.
+async fn http2_web_server(http_status: &'static str) -> std::net::SocketAddr {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const PREFACE: usize = 24;
+    const HEADERS: u8 = 1;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a free port");
+    let address = listener.local_addr().expect("an address");
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                // Its own settings, which are empty, and that it has read the client's.
+                let settings = [0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1, 0, 0, 0, 0];
+                let mut preface = [0; PREFACE];
+                if stream.read_exact(&mut preface).await.is_err()
+                    || stream.write_all(&settings).await.is_err()
+                {
+                    return;
+                }
+                // A frame is a head of nine bytes, which begins with the length, and a body.
+                let mut head = [0; 9];
+                while stream.read_exact(&mut head).await.is_ok() {
+                    let length = u32::from_be_bytes([0, head[0], head[1], head[2]]);
+                    let mut body = vec![0; length as usize];
+                    if stream.read_exact(&mut body).await.is_err() {
+                        return;
+                    }
+                    if head[3] == HEADERS {
+                        // The end of the stream and of its headers. The one header is
+                        // `:status`, number 8 of HPACK's own table, with a value of 3 bytes.
+                        let mut answer = vec![0, 0, 5, HEADERS, 0x05];
+                        answer.extend_from_slice(&head[5..]);
+                        answer.extend_from_slice(&[8, 3]);
+                        answer.extend_from_slice(http_status.as_bytes());
+                        if stream.write_all(&answer).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    address
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_web_server_that_speaks_http2_is_not_taken_for_the_telemetry_service() {
+    // The client makes a gRPC code from the HTTP status. These two are codes that a game
+    // answers with as well.
+    for (http_status, code) in [("503", "UNAVAILABLE"), ("401", "UNAUTHENTICATED")] {
+        let address = http2_web_server(http_status).await.to_string();
+        let mut harness = Harness::start_with(Options {
+            live: true,
+            game_address: Some(address),
+            ..Options::default()
+        })
+        .await;
+        let probe = harness.client.ok("telemetry_probe", json!({})).await;
+        assert_eq!(probe["grpc_status"], code, "{probe}");
+        assert_eq!(probe["telemetry_service"], false, "{probe}");
+        assert_eq!(probe["needs_passphrase"], false, "{probe}");
+        assert!(
+            text(&probe, "result").contains("not the telemetry service: a web server"),
+            "{probe}"
+        );
+        assert!(
+            text(&probe, "next").starts_with("Check the address."),
+            "{probe}"
+        );
+        harness.shut_down().await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_web_server_at_the_games_address_is_not_taken_for_a_game_with_other_schemas() {
     let address = web_server().await.to_string();

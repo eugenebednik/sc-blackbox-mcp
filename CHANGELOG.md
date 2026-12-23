@@ -137,7 +137,12 @@ Reading telemetry:
   says that the ids started at 1 again. Leave `since` out after a new `telemetry_connect`.
 - `telemetry_status` no longer says that a new stream has gone silent, or that the service
   ended it, when it has only just begun. When another program, such as a web server, listens
-  at the address, it and `telemetry_probe` say so. They blamed the schemas.
+  at the address, it and `telemetry_probe` say so. They blamed the schemas, or took some web
+  servers for the game.
+- When the call of `telemetry_trigger_action` fails without an answer, it says that the action
+  may have fired all the same, and not to send it again. It said to try once more.
+- While `telemetry_reconnect_now` replaces a connection, `telemetry_status` no longer says for
+  a moment that none is open.
 
 The fake game and captures:
 

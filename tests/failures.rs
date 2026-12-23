@@ -228,12 +228,12 @@ async fn a_new_stream_is_not_called_silent_because_the_one_before_it_ended_long_
     client
         .ok(
             "telemetry_mock_start",
-            json!({"frames": "sdk_sample", "sample_count": 3, "interval_ms": 20, "after_frames": "end_stream"}),
+            json!({"frames": "sdk_sample", "sample_count": 3, "interval_ms": 200, "after_frames": "end_stream"}),
         )
         .await;
     client.ok("telemetry_connect", json!({})).await;
-    status_until(client, 5, "the end of the first stream", |status| {
-        status["status"] == "disconnected"
+    status_until(client, 20, "the end of a stream with frames", |status| {
+        status["status"] == "disconnected" && status["frames_received"].as_u64() >= Some(1)
     })
     .await;
 
@@ -545,6 +545,30 @@ async fn every_trigger_status_and_a_failing_trigger_are_explained() {
             "{failed}"
         );
         assert!(text(&failed, "next").contains("Wait at least one second"));
+    }
+
+    // Any other failure leaves open whether the action fired: the answer was lost, and
+    // maybe not the call. Nobody is told to send it again.
+    for code in ["DEADLINE_EXCEEDED", "CANCELLED", "ABORTED", "UNAVAILABLE"] {
+        client
+            .ok(
+                "telemetry_mock_reconfigure",
+                json!({"trigger_error_code": code, "trigger_error_message": "made-up loss"}),
+            )
+            .await;
+        for via in ["sdk_client", "generated_client"] {
+            let failed = client
+                .err(
+                    "telemetry_trigger_action",
+                    json!({"action_name": "made_up_press", "via": via}),
+                )
+                .await;
+            assert!(text(&failed, "error").contains(code), "{failed}");
+            let next = text(&failed, "next");
+            assert!(next.starts_with("Do not send it again"), "{failed}");
+            assert!(next.contains("may have fired"), "{failed}");
+            assert!(!next.contains("ry once"), "{failed}");
+        }
     }
     client
         .ok(

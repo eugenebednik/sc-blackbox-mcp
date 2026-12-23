@@ -69,7 +69,7 @@ use super::{
     frames,
     status::{
         classify_last_error, client_error, code_name, count_of_actions, failed_call,
-        last_error_help, passphrase_error, LastError, Target, ASK_FOR_SETUP,
+        is_no_grpc_answer, last_error_help, passphrase_error, LastError, Target, ASK_FOR_SETUP,
     },
     Telemetry,
 };
@@ -1042,7 +1042,6 @@ impl Telemetry {
     fn second_try(self: &Arc<Self>, refused: &Connection, found: Found) -> Arc<Connection> {
         self.remember_rejection(refused);
         refused.stop();
-        *lock(&self.connection) = None;
         self.open(
             refused.target,
             refused.address.clone(),
@@ -1343,7 +1342,8 @@ impl Telemetry {
         // nothing is sent and the connection stays as it is.
         let resolved = self.resolve(open.target, &open.address, &open.choice)?;
         open.stop();
-        *lock(&self.connection) = None;
+        // The new connection takes the place of the old one in one step: a status that is
+        // asked for meanwhile never says that no connection is open.
         let connection = self.open(
             open.target,
             open.address.clone(),
@@ -1839,10 +1839,14 @@ async fn probe(state: &Telemetry, address: &str, target: Target) -> Value {
         }
         Err(status) => {
             let code = status.code();
-            let is_service = matches!(
-                code,
-                Code::Unauthenticated | Code::ResourceExhausted | Code::Unavailable
-            );
+            // A web server that speaks HTTP/2 answers without a gRPC status. The code is
+            // then made from the HTTP status, and says nothing about a telemetry service.
+            let no_grpc = is_no_grpc_answer(status.message());
+            let is_service = !no_grpc
+                && matches!(
+                    code,
+                    Code::Unauthenticated | Code::ResourceExhausted | Code::Unavailable
+                );
             out.insert("telemetry_service".into(), json!(is_service));
             out.insert("grpc_status".into(), json!(code_name(code)));
             if !status.message().is_empty() {
@@ -1852,7 +1856,7 @@ async fn probe(state: &Telemetry, address: &str, target: Target) -> Value {
                 );
             }
             let (result, next) = match code {
-                Code::Unauthenticated => (
+                Code::Unauthenticated if !no_grpc => (
                     "A telemetry service answers and demands a passphrase. That is the normal answer of a game.".to_owned(),
                     connect_hint(target),
                 ),
@@ -1863,7 +1867,7 @@ async fn probe(state: &Telemetry, address: &str, target: Target) -> Value {
             };
             out.insert(
                 "needs_passphrase".into(),
-                json!(code == Code::Unauthenticated),
+                json!(!no_grpc && code == Code::Unauthenticated),
             );
             out.insert("result".into(), json!(result));
             out.insert("next".into(), json!(next));
