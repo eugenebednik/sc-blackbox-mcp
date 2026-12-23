@@ -294,6 +294,31 @@ async fn other_actions_leave_the_way_the_list_answers_as_it_is() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_made_up_passphrase_with_blanks_around_it_is_the_one_a_client_sends() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok(
+            "telemetry_mock_start",
+            json!({"passphrase": " test-passphrase "}),
+        )
+        .await;
+    let connected = client.ok("telemetry_connect", json!({})).await;
+    assert_eq!(connected["status"], "connected", "{connected}");
+    client.ok("telemetry_disconnect", json!({})).await;
+
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"passphrase": "another-test-passphrase\n"}),
+        )
+        .await;
+    let connected = client.ok("telemetry_connect", json!({})).await;
+    assert_eq!(connected["status"], "connected", "{connected}");
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn all_readings_gives_every_catalog_field_data_and_the_start_says_so() {
     let mut harness = Harness::start().await;
     let client = &mut harness.client;

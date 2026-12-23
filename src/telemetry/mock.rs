@@ -482,11 +482,10 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
     }
 
     if let Some(text) = args.str("passphrase")? {
-        settings.passphrase = Some(if text.trim().is_empty() {
-            None
-        } else {
-            Some(text)
-        });
+        // Without the blanks around it: the SDK's client cuts them off what it sends, so
+        // with them no client that uses the SDK could connect.
+        let text = text.trim();
+        settings.passphrase = Some((!text.is_empty()).then(|| text.to_owned()));
     }
 
     // Actions.
