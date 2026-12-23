@@ -119,7 +119,7 @@ exact name. It searches the names and the comments of CIG's schema files.
 
 | Argument | Type | What it does |
 |---|---|---|
-| `query` | text, required | One or more words, such as "altitude" or "landing gear". Every word must match. |
+| `query` | text, required | One or more words, such as "altitude" or "landing gear". Every word must match. A full name ("sc.game.telemetry.v1.FrameHeader") works too. |
 | `api` | text | Search one API only, by its id from `sdk_overview`, such as "telemetry". Left out, every API is searched. |
 | `limit` | whole number | The most results, from 1 to 100. Left out, 20. |
 
@@ -160,7 +160,7 @@ a service: every call. The agent reads this before it writes code against the AP
 
 | Argument | Type | What it does |
 |---|---|---|
-| `name` | text, required | A message, enum, service, call, field or enum value. Short ("FrameHeader", "Gauge.max") or full ("sc.game.telemetry.v1.FrameHeader"). |
+| `name` | text, required | A message, enum, service, call, field or enum value. Short ("FrameHeader", "Gauge.max") or full ("sc.game.telemetry.v1.FrameHeader"). An enum value may have its enum in front ("TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK") or not. |
 | `api` | text | Look in one API only, by its id. Left out, every API. |
 
 ```json

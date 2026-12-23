@@ -332,7 +332,7 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
             "Which messages of each stream to damage so that no client can decode them, counted \
              from 0. An empty list: none. For the next stream.",
         ),
-        ArgSpec::string(
+        ArgSpec::secret(
             "passphrase",
             if start {
                 "A made-up passphrase to demand. Leave out for none. Never the real game's."

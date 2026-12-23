@@ -527,6 +527,38 @@ async fn a_folder_can_be_named_and_setup_remembers_it() {
     game.shutdown().await;
 }
 
+/// The agent starts the server in a folder of its own, so a folder that was typed as seen
+/// from the terminal's folder is kept with its full path.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_named_from_where_the_person_is_is_kept_with_its_full_path() {
+    let made_up = MadeUpGame::with_passphrase("LIVE", IN_PROFILE);
+    let folder = std::fs::canonicalize(&made_up.folder).expect("the folder");
+    let here = std::env::current_dir().expect("the tests' folder");
+    // Up to the root from here, and down again to the game's folder.
+    let from_here: PathBuf = here
+        .ancestors()
+        .skip(1)
+        .map(|_| Path::new(".."))
+        .chain([folder.strip_prefix("/").expect("a full path")])
+        .collect();
+    assert!(from_here.is_relative() && from_here.is_dir());
+
+    let mut stage = new_stage(&dead_address(), only_named());
+    stage.services.game_folder = Some(from_here);
+    let mut terminal = ScriptedTerminal::new(&[], &["y"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    in_order(
+        &printed,
+        &[
+            "Found the passphrase in the game's profile (LIVE).",
+            &format!("Game folder: {} (the folder you named).", folder.display()),
+        ],
+    );
+    assert_eq!(stage.settings().game_folder, Some(folder));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn for_a_game_on_another_device_setup_takes_only_a_folder_that_was_named() {
     // An address that is not this computer. Nothing is sent to it in this test: the
@@ -603,8 +635,13 @@ async fn setup_asks_before_it_sends_the_games_passphrase_to_an_address_that_was_
         &[
             "Use the game's own passphrase from now on? [Y/n]",
             &format!("Test the passphrase against {address} now? [Y/n]"),
-            "Skipped. `sc-blackbox-mcp doctor --game` tests it whenever you like.",
+            // Every command it names goes to the same address, or it would ask another game.
+            &format!(
+                "Skipped. `sc-blackbox-mcp doctor --game --game-address {address}` tests it whenever you like."
+            ),
             "Done. What to do next:",
+            &format!("    sc-blackbox-mcp serve --live --game-address {address}\n"),
+            "The server needs the address too: setup does not keep it.",
         ],
     );
     let counters = listener.counters();
@@ -618,6 +655,56 @@ async fn setup_asks_before_it_sends_the_games_passphrase_to_an_address_that_was_
         .contains("The game accepted the passphrase. It lists 1 action."));
     assert_eq!(listener.counters().list_actions_calls.len(), 1);
     assert!(!terminal.printed().contains(IN_PROFILE));
+    listener.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_an_answer_the_games_passphrase_goes_nowhere() {
+    let listener = start_game(IN_PROFILE).await;
+    let address = listener.addr().to_string();
+    let made_up = MadeUpGame::with_passphrase("LIVE", IN_PROFILE);
+    let reached = || {
+        let counters = listener.counters();
+        counters.list_actions_calls.len() + counters.rejected_calls
+    };
+
+    // The input ends at the first question: setup stops and changes nothing.
+    let mut stage = new_stage(&address, made_up.running_places());
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    assert!(!cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains("Your answer could not be read: no more input. Nothing was changed."),
+        "{printed}"
+    );
+    assert_eq!(stage.settings(), Settings::default());
+    assert_eq!(reached(), 0);
+
+    // An answer that is not a yes is a no: the person types the passphrase or stops.
+    let mut terminal = ScriptedTerminal::new(&[""], &["q"]);
+    assert!(!cli::setup(&mut terminal, &stage.services, false).await);
+    assert!(terminal.printed().contains("No: then you type it"));
+    assert_eq!(stage.settings(), Settings::default());
+    assert_eq!(reached(), 0);
+
+    // The input ends at the question about the test, or the answer is not a yes: the
+    // choice is kept, and nothing is sent.
+    stage.services.game_address_named = true;
+    let answers: [&[&str]; 3] = [&["y"], &["y", "maybe"], &["y", "q"]];
+    for answers in answers {
+        let mut terminal = ScriptedTerminal::new(&[], answers);
+        assert!(cli::setup(&mut terminal, &stage.services, false).await);
+        in_order(
+            &terminal.printed(),
+            &[
+                &format!("Test the passphrase against {address} now? [Y/n]"),
+                "Skipped.",
+                "Done. What to do next:",
+            ],
+        );
+        assert!(stage.settings().passphrase_from_game);
+        assert_eq!(reached(), 0, "{answers:?} sent something to the address");
+    }
     listener.shutdown().await;
 }
 

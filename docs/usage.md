@@ -610,6 +610,11 @@ Step 4 of 4: test it
 In that test a stand-in took the key store's place: nothing was written to a real key
 store while this page was written.
 
+At the question about the test, only Enter, `y` or `yes` sends the passphrase to the
+address in the question. With any other answer nothing is sent, and also when you give no
+answer and press Ctrl-D (on Windows, Ctrl-Z and Enter). If the address is not on this
+computer, setup first says that the connection is not encrypted.
+
 Two things can go wrong at the test:
 
 - `Nothing answers at 127.0.0.1:2942: the game is not running, or its telemetry service is
@@ -636,6 +641,14 @@ write
 
 Where the entry is one command line, write `--live` after the program's path. Then start
 your agent again.
+
+If your game does not listen at the usual address, `127.0.0.1:2942`, and you named its
+address in setup with `--game-address`, name it here too, in place of `HOST:PORT`. Setup
+does not keep it:
+
+```json
+"args": ["--live", "--game-address", "HOST:PORT"]
+```
 
 If you installed SC Blackbox as a plugin of Claude Code or VS Code, or as an extension of
 Gemini CLI, its entry is in the plugin's own files: you cannot add `--live` to it, and an
@@ -778,8 +791,10 @@ without it. Then the action is refused, and the answer says that the server has 
 session and what to do: add `DISPLAY` (or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`) to the
 `"env"` of the server's entry in your agent, with the values that
 `echo $DISPLAY $WAYLAND_DISPLAY $XDG_RUNTIME_DIR` prints in a terminal on your desktop, and
-start the agent again. `sc-blackbox-mcp doctor` on Linux says the same. This was not tried:
-there was no Linux computer where this page was written.
+start the agent again. `sc-blackbox-mcp doctor` on Linux says the same. The values can be
+others after you sign in again: when they lead to no desktop session any more, the action is
+refused too, and the answer says to set them anew. This was not tried: there was no Linux
+computer where this page was written.
 
 ### Switch it all off again
 
@@ -890,11 +905,12 @@ Find what you see in the left column.
 | `The game's passphrase is never a tool argument. Nothing was sent.` | The agent tried to pass a passphrase for your game. | Nothing: it was refused. If the agent asks you for the passphrase, do not give it. Run `sc-blackbox-mcp setup` yourself. |
 | `[FAIL] Game at ...: refused the passphrase` from `doctor --game` | The stored passphrase is not the one the game has now. | Run `sc-blackbox-mcp setup` again. |
 | `Game at 127.0.0.1:2942: nothing answers.` from `doctor --game` | The game is not running, or its telemetry is off. | That is fine if you only use the fake game. Otherwise see [step 1](#1-switch-telemetry-on-in-the-game). |
+| `The server stops at the problem marked [FAIL] above and does not try the next source.` from `doctor` | The text in the environment variable `SC_BLACKBOX_TELEMETRY_PASSPHRASE` cannot be a passphrase, or the settings file cannot be read. The server then does not go on to a passphrase it could still use. | Do what the line under `[FAIL]` says. |
 | `[FAIL] Game: not asked. --game sends the passphrase to the game, so it needs a person at a terminal, and there is none here. Nothing was sent.` | `doctor --game` was started by a program, such as your agent. | Open a terminal yourself and type `sc-blackbox-mcp doctor --game` there. |
 | `error: the following required arguments were not provided: --live` | The entry has `--live-actions` without `--live`. | Write both. |
 | `An https:// address cannot be used: the game's telemetry service does not use encryption` | `--game-address` was given an `https://` address. | Write it as `host:port`, for example `127.0.0.1:2942`. |
 | `This server was started without --live-actions, so it never sends an action to a real game. Nothing was sent.` | The agent tried an action against your game. | Test the action against the fake game, or see [Actions](#actions-and-the-window-that-asks-you). |
-| `The confirmation window could not be shown` | The server has no screen to show it on. On Linux: the agent started the server without your desktop session, or there is no `zenity` owned by root in `/usr/bin` or `/bin`. | Nothing was sent. Do what the rest of the answer says. Without a desktop session, add `DISPLAY` (or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`) to the `"env"` of the server's entry, as [Actions](#actions-and-the-window-that-asks-you) says. `sc-blackbox-mcp doctor` says what the window needs. |
+| `The confirmation window could not be shown` | The server has no screen to show it on. On Linux: the agent started the server without your desktop session, or with the values of an earlier one, or there is no `zenity` owned by root in `/usr/bin` or `/bin`. | Nothing was sent. Do what the rest of the answer says. Without a desktop session, or with an earlier one, set `DISPLAY` (or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`) in the `"env"` of the server's entry, as [Actions](#actions-and-the-window-that-asks-you) says. `sc-blackbox-mcp doctor` says what the window needs. |
 | `... exists already. Nothing was written.` | A capture file of that name is there. | Ask for another name, or say that the file may be replaced. |
 | `... exists and is not a capture, so it was not replaced. Nothing was written.` | The file at that path is not a capture. Only an empty file or an earlier capture is replaced. | Ask for another name. |
 | `... is inside the game's folder ... Nothing was written.` | The agent tried to write a capture into the game's folder. | Ask for a path in your app's own folder, such as `/home/me/app/captures`. |

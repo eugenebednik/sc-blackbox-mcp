@@ -118,6 +118,8 @@ pub struct ArgSpec {
     pub required: bool,
     /// For text: the only values accepted (matched without regard to case).
     pub choices: Vec<&'static str>,
+    /// Whether the value may be a passphrase ([`ArgSpec::secret`]): no error repeats it.
+    pub secret: bool,
 }
 
 impl ArgSpec {
@@ -128,12 +130,21 @@ impl ArgSpec {
             description: description.into(),
             required: false,
             choices: Vec::new(),
+            secret: false,
         }
     }
 
     /// A text argument.
     pub fn string(name: &'static str, description: impl Into<String>) -> Self {
         Self::new(name, ArgType::String, description)
+    }
+
+    /// A text argument that may hold a passphrase: no error repeats its value.
+    pub fn secret(name: &'static str, description: impl Into<String>) -> Self {
+        Self {
+            secret: true,
+            ..Self::string(name, description)
+        }
     }
 
     /// A whole-number argument.
@@ -438,11 +449,19 @@ impl Args {
     }
 
     fn bad(&self, name: &str, expected: &str, got: &Value) -> ToolError {
+        let secret = self
+            .specs
+            .iter()
+            .any(|spec| spec.name == name && spec.secret);
+        let got = if secret {
+            kind(got).to_owned()
+        } else {
+            short(got)
+        };
         ToolError::new(
             format!(
                 "The argument `{name}` of `{}` must be {expected}, but it was {}.",
-                self.tool,
-                short(got)
+                self.tool, got
             ),
             format!("Call `{}` again with `{name}` as {expected}.", self.tool),
         )
@@ -679,6 +698,18 @@ fn whole(value: &Value) -> Option<u64> {
     }
 }
 
+/// What a value is, without the value.
+fn kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "nothing",
+        Value::Bool(_) => "true or false",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a text",
+        Value::Array(_) => "a list",
+        Value::Object(_) => "an object",
+    }
+}
+
 fn short(value: &Value) -> String {
     clip(&value.to_string(), 60)
 }
@@ -803,6 +834,32 @@ mod tests {
         let error = args(json!({"name": "a", "count": "many"})).expect_err("not a number");
         assert!(error.error.contains("whole number"), "{error:?}");
         assert!(error.error.contains("count"), "{error:?}");
+    }
+
+    #[test]
+    fn the_value_of_a_secret_argument_is_never_repeated() {
+        let tool = ToolDef::new("demo_tool", "Demo", "A demo.", |_args| async {
+            Ok(Reply::Json(json!({})))
+        })
+        .arg(ArgSpec::secret("passphrase", "A made-up one."));
+        for (given, kind) in [
+            (json!(["made-up"]), "a list"),
+            (json!({"made-up": 1}), "an object"),
+        ] {
+            let error = tool
+                .check(json!({"passphrase": given}).as_object().cloned())
+                .expect_err("the wrong type");
+            assert_eq!(
+                error.error,
+                format!(
+                    "The argument `passphrase` of `demo_tool` must be text, but it was {kind}."
+                )
+            );
+            assert_eq!(
+                error.next,
+                "Call `demo_tool` again with `passphrase` as text."
+            );
+        }
     }
 
     #[test]

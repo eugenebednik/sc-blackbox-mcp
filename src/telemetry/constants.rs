@@ -348,7 +348,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 move |args| passphrase_check_tool(state.clone(), args),
             )
             .arg(
-                ArgSpec::string("text", "A made-up text to check. Never a real passphrase.")
+                ArgSpec::secret("text", "A made-up text to check. Never a real passphrase.")
                     .required(),
             )
             .read_only()

@@ -14,9 +14,9 @@ use clap::{CommandFactory, Parser};
 use common::{no_network, scratch_settings, MemoryStore, ScriptedConfirm, ScriptedTerminal};
 use sc_blackbox_mcp::{
     cli::{self, build_server, Cli, Command, MockOptions, ServeArgs, Services},
-    env::parse_address,
+    env::{parse_address, Env},
     game_profile::no_places,
-    secrets::Secret,
+    secrets::{game_passphrase, Secret},
     settings::Settings,
 };
 use sc_telemetry_client::{connect, list_triggerable_actions, service_client, Passphrase};
@@ -190,6 +190,39 @@ async fn setup_says_plainly_how_the_test_against_the_game_went() {
     assert!(terminal.printed().contains("Skipped."));
     assert_eq!(game.counters().rejected_calls, 0);
     assert!(game.counters().list_actions_calls.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn setup_sends_a_typed_passphrase_only_after_a_yes() {
+    // The input ends at the question (Ctrl-D), or the answer is not a yes: the passphrase
+    // stays stored, and nothing reaches the address.
+    let game = start_game(PASSPHRASE).await;
+    let answers: [&[&str]; 4] = [&[], &["q"], &["maybe"], &["later"]];
+    for answers in answers {
+        let stage = new_stage(&game.addr().to_string(), None, None);
+        let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], answers);
+        assert!(cli::setup(&mut terminal, &stage.services, false).await);
+        let printed = terminal.printed();
+        assert!(printed.contains("Skipped."), "{answers:?}: {printed}");
+        assert_eq!(stage.store.stored().as_deref(), Some(PASSPHRASE));
+        let counters = game.counters();
+        assert!(
+            counters.list_actions_calls.is_empty() && counters.rejected_calls == 0,
+            "{answers:?} sent something to the address"
+        );
+    }
+
+    // The game is on another computer: before the question, setup says that the
+    // connection is not encrypted.
+    let stage = new_stage("192.0.2.10:2942", None, None);
+    let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], &["n"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    let warning = printed
+        .find("192.0.2.10:2942 is not this computer. The connection is not encrypted")
+        .unwrap_or_else(|| panic!("no warning:\n{printed}"));
+    let question = printed.find("Test the passphrase").expect("the question");
+    assert!(warning < question, "{printed}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -400,6 +433,72 @@ async fn doctor_marks_a_passphrase_that_cannot_be_used_and_ends_with_the_next_st
         result_line(&terminal.printed()),
         "Result: the server works with the fake game. For a real game, run `sc-blackbox-mcp setup` once and start the server with --live."
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn doctor_names_no_source_where_the_server_would_stop() {
+    // The server asks the sources in order, and it stops at a text in the variable that
+    // cannot be a passphrase and at settings that cannot be read. The good passphrase in
+    // the key store is not reached then, so doctor may neither name it nor send it.
+    let game = start_game(PASSPHRASE).await;
+    let bad_variable = new_stage(
+        &game.addr().to_string(),
+        Some(PASSPHRASE),
+        Some("caf\u{e9}-made-up"),
+    );
+    let bad_settings = new_stage(&game.addr().to_string(), Some(PASSPHRASE), None);
+    block_the_settings_file(&bad_settings);
+    for stage in [&bad_variable, &bad_settings] {
+        // What the server itself does with these sources.
+        let env = Env::new(stage.confirm.clone(), stage.store.clone())
+            .with_env_passphrase(stage.services.env_passphrase.clone())
+            .with_game_profile(stage.services.settings.clone(), no_places());
+        assert!(
+            game_passphrase(
+                env.env_passphrase.as_ref(),
+                || env.game_profile("127.0.0.1:2942"),
+                stage.store.as_ref(),
+                &env.redactor,
+            )
+            .is_err(),
+            "the server has a passphrase"
+        );
+
+        let mut terminal = ScriptedTerminal::new(&[], &[]);
+        assert!(cli::doctor(&mut terminal, &stage.services, true).await);
+        let printed = terminal.printed();
+        assert!(printed.contains("[FAIL] "), "{printed}");
+        assert!(
+            printed.contains(
+                "[info] Passphrase in use: none.\n       The server stops at the problem marked [FAIL] above and does not try the next source."
+            ),
+            "{printed}"
+        );
+        assert!(!printed.contains("accepted the passphrase"), "{printed}");
+        // The next step is the one under [FAIL], and no other.
+        assert_eq!(printed.matches("Next: ").count(), 1, "{printed}");
+        assert!(
+            result_line(&printed)
+                .ends_with("For a real game, first fix what is marked [FAIL] above."),
+            "{printed}"
+        );
+    }
+    assert!(
+        game.counters().list_actions_calls.is_empty(),
+        "the stored passphrase was sent"
+    );
+
+    // A good variable comes before the settings: the server does not read them then.
+    let stage = new_stage(&game.addr().to_string(), None, Some(PASSPHRASE));
+    block_the_settings_file(&stage);
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    assert!(cli::doctor(&mut terminal, &stage.services, true).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains("[ok]   Passphrase in use: the one from the environment variable."),
+        "{printed}"
+    );
+    assert!(!printed.contains("The server stops"), "{printed}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -641,6 +740,72 @@ async fn doctor_contacts_no_game_unless_a_person_asks_for_it_at_a_terminal() {
         })
     ));
     game.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_commands_to_run_next_name_the_address_that_was_named() {
+    // setup and doctor asked the game at an address of its own. The server goes to the
+    // usual one unless its command names this one too.
+    let game = start_game(PASSPHRASE).await;
+    let address = game.addr().to_string();
+    let serve = format!("sc-blackbox-mcp serve --live --game-address {address}");
+    let mut stage = new_stage(&address, None, None);
+    stage.services.game_address_named = true;
+    let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], &["y"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(printed.contains(&format!("    {serve}\n")), "{printed}");
+    let mut terminal = ScriptedTerminal::new(&[], &["yes"]);
+    assert!(cli::doctor(&mut terminal, &stage.services, true).await);
+    let printed = terminal.printed();
+    assert!(
+        result_line(&printed).contains(&format!("(`{serve}`)")),
+        "{printed}"
+    );
+
+    // No game there, and a game that refuses the passphrase: the next try goes to the
+    // same address.
+    let mut stage = new_stage(&dead_address(), None, None);
+    stage.services.game_address_named = true;
+    let named = format!("--game-address {}", stage.services.game_address);
+    let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], &["y"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains(&format!(
+            "`sc-blackbox-mcp doctor --game {named}` tests it later."
+        )),
+        "{printed}"
+    );
+    let mut stage = new_stage(&address, Some("another-made-up-one"), None);
+    stage.services.game_address_named = true;
+    let mut terminal = ScriptedTerminal::new(&[], &["yes"]);
+    assert!(cli::doctor(&mut terminal, &stage.services, true).await);
+    let setup = format!("run `sc-blackbox-mcp setup --game-address {address}`");
+    assert!(
+        terminal.printed().contains(&setup),
+        "{}",
+        terminal.printed()
+    );
+    let mut terminal = ScriptedTerminal::new(&["another-made-up-one"], &["yes"]);
+    assert!(!cli::setup(&mut terminal, &stage.services, false).await);
+    assert!(
+        terminal.printed().contains(&setup),
+        "{}",
+        terminal.printed()
+    );
+
+    // The usual address needs no naming, also when it was named.
+    let mut stage = new_stage("127.0.0.1:2942", None, None);
+    stage.services.game_address_named = true;
+    let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], &["n"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains("    sc-blackbox-mcp serve --live\n"),
+        "{printed}"
+    );
+    assert!(!printed.contains("--game-address"), "{printed}");
 }
 
 /// The last line `doctor` printed: what to do next.
