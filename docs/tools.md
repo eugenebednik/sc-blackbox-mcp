@@ -414,6 +414,9 @@ how to check what your app really did. It can also wait until a counter reaches 
 | `count` | whole number | With `wait_for`: the number to reach, counted since the fake game started. Left out, 1. |
 | `timeout_ms` | whole number | With `wait_for`: how long to wait, from 1 to 10000 milliseconds. Left out, 2000. |
 
+The wait ends early when the fake game is stopped meanwhile. The answer then has `running`
+false, and `waited` says why.
+
 ```json
 {"wait_for": "trigger_calls", "count": 2}
 ```

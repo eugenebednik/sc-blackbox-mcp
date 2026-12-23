@@ -482,6 +482,39 @@ async fn a_call_that_fills_in_every_argument_is_the_call_without_them() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_fake_game_that_is_stopped_during_a_wait_is_not_said_to_run() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client.ok("telemetry_mock_start", json!({})).await;
+    let sent = std::time::Instant::now();
+    let waiting = client
+        .start_call(
+            "telemetry_mock_status",
+            json!({"wait_for": "trigger_calls", "count": 5, "timeout_ms": 10_000}),
+        )
+        .await;
+    // Long enough for the wait to begin.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let stopped = client.ok("telemetry_mock_stop", json!({})).await;
+    assert_eq!(stopped["running"], false);
+
+    let answer = client.finish_call(waiting).await.json();
+    assert_eq!(answer["running"], false, "{answer}");
+    let waited = answer["waited"].as_str().expect("waited");
+    assert!(waited.contains("stopped during the wait"), "{waited}");
+    assert!(answer["next"]
+        .as_str()
+        .unwrap()
+        .contains("telemetry_mock_start"));
+    assert!(answer["address"].is_null(), "that port is closed: {answer}");
+    assert!(
+        sent.elapsed() < std::time::Duration::from_secs(8),
+        "the wait ends when the fake game does"
+    );
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn all_readings_gives_every_catalog_field_data_and_the_start_says_so() {
     let mut harness = Harness::start().await;
     let client = &mut harness.client;

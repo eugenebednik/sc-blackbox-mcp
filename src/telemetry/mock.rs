@@ -1195,7 +1195,7 @@ fn panic_text(error: tokio::task::JoinError) -> String {
 
 fn mock_json(running: &RunningMock) -> Value {
     let mut out = Map::new();
-    out.insert("running".into(), json!(true));
+    out.insert("running".into(), json!(running.server().is_some()));
     out.insert("address".into(), json!(running.address.to_string()));
     out.insert(
         "uptime_seconds".into(),
@@ -1278,11 +1278,14 @@ async fn reconfigure(state: Arc<Telemetry>, args: Args) -> ToolResult {
 }
 
 async fn status(state: Arc<Telemetry>, args: Args) -> ToolResult {
-    let Some(running) = state.mock() else {
-        return Ok(Reply::Json(json!({
+    let not_running = || {
+        json!({
             "running": false,
             "next": "Call telemetry_mock_start to start the fake game.",
-        })));
+        })
+    };
+    let Some(running) = state.mock() else {
+        return Ok(Reply::Json(not_running()));
     };
     let mut waited = None;
     if let Some(what) = args.str("wait_for")? {
@@ -1306,7 +1309,7 @@ async fn status(state: Arc<Telemetry>, args: Args) -> ToolResult {
         };
         let deadline = tokio::time::Instant::now() + timeout;
         let mut reached = seen(&server.counters()) >= count;
-        while !reached && tokio::time::Instant::now() < deadline {
+        while !reached && running.server().is_some() && tokio::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(5)).await;
             reached = seen(&server.counters()) >= count;
         }
@@ -1337,6 +1340,8 @@ async fn status(state: Arc<Telemetry>, args: Args) -> ToolResult {
         }
         waited = Some(if reached {
             format!("reached: at least {count} {what}")
+        } else if running.server().is_none() {
+            format!("not reached: the fake game was stopped during the wait, before it saw {count} {what}")
         } else {
             format!(
                 "not reached: fewer than {count} {what} within {} ms",
@@ -1344,7 +1349,12 @@ async fn status(state: Arc<Telemetry>, args: Args) -> ToolResult {
             )
         });
     }
-    let mut out = mock_json(&running);
+    // Another call may have stopped it during the wait: then its address is closed.
+    let mut out = if running.server().is_some() {
+        mock_json(&running)
+    } else {
+        not_running()
+    };
     if let Some(waited) = waited {
         out["waited"] = json!(waited);
     }
