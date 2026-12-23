@@ -23,6 +23,30 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the issue it opens, to add to the fake game, and tests fail until the ones of the schemas
   are there.
 
+### Changed
+
+- The tools that change only the fake game or this server's own connection say so to the
+  AI assistant (`destructiveHint` is false). Codex, by its source code, asked before each
+  start of the fake game, or refused it when it was set never to ask.
+- The descriptions of the fake game's settings are shorter. Codex drops the descriptions
+  of all of a tool's settings when they are too long together, and two tools were over
+  that limit. A test keeps every tool under it.
+
+### Fixed
+
+- An answer has only a whole passphrase removed from it, and any part of one is treated
+  like other text ([docs/security-model.md](docs/security-model.md#what-the-redactor-removes)).
+- The example apps connect to the game itself, also when the computer has a proxy set
+  (`http_proxy` and its like). They would have sent the passphrase through the proxy.
+  [The guide for other languages](guides/telemetry/other-languages.md) shows the setting
+  for Node, Python and C#. If you copied an example before, copy its
+  `src/telemetry-client.ts` again.
+- The phone dashboard asks again, or goes on watching the game's profile, when a second
+  passphrase in a row is refused. `--forget-devices` says so when it could not unpair the
+  devices. Ctrl-C and Ctrl-D at its first questions stop it without an error text. It works
+  at port 80. When too many pages are open, the next one says so and waits. A phone that
+  slept gets the newest values, not all the old ones first.
+
 ## [0.3.4] - 2026-12-21
 
 ### Added
