@@ -23,7 +23,8 @@ issue.
   the mistakes in the documents that this page lists: [pull request #17](https://github.com/eugenebednik/sc-blackbox-mcp/pull/17). It fixes N-5 in part. In 0.3.1, [pull request #26](https://github.com/eugenebednik/sc-blackbox-mcp/pull/26)
   fixes N-1, [pull request #27](https://github.com/eugenebednik/sc-blackbox-mcp/pull/27) fixes N-2,
   [pull request #28](https://github.com/eugenebednik/sc-blackbox-mcp/pull/28) fixes N-6, and
-  [pull request #29](https://github.com/eugenebednik/sc-blackbox-mcp/pull/29) fixes N-3. F-6 and the other notes are open.
+  [pull request #29](https://github.com/eugenebednik/sc-blackbox-mcp/pull/29) fixes N-3. Version 0.4.0 fixes N-5, and N-7 for
+  links. F-6 and N-4 are open.
 
 ## What was reviewed
 
@@ -184,9 +185,9 @@ What each severity means here:
 | N-2 | note | Text from outside reaches the agent as it is. | Say so where the documents say that the agent sees the answers. | fixed in 0.3.1 |
 | N-3 | note | curl and the program that `update` tries get the passphrase's variable. | Remove the variable there, as for the window. | fixed in 0.3.1 |
 | N-4 | note | On Windows, curl's place comes from an environment variable. | Ask the system for its folder, or say so. | open |
-| N-5 | note | Some size limits are checked after the read. | Read with a limit in each place. | partly fixed in 0.3.0: curl's answer is still read whole |
+| N-5 | note | Some size limits are checked after the read. | Read with a limit in each place. | fixed in 0.3.0 and 0.4.0 |
 | N-6 | note | The program cannot tell a person from a program at a terminal. | Say what the check is. | fixed in 0.3.1 |
-| N-7 | note | The check for the game's folder has edges. | Resolve the path first, and refuse the folder above a channel folder too. | open |
+| N-7 | note | The check for the game's folder has edges. | Resolve the path first, and refuse the folder above a channel folder too. | fixed in 0.4.0 for links; the folder above a channel folder stays as it is |
 
 ### F-1. A capture's path can name another computer (medium)
 
@@ -305,6 +306,7 @@ covered.
 
 State: fixed in 0.3.1: [security-model.md](security-model.md#what-the-redactor-removes)
 names the forms that are removed and the ones that are not, [pull request #26](https://github.com/eugenebednik/sc-blackbox-mcp/pull/26).
+Since 0.4.0 only a whole passphrase is removed, and that page says why.
 
 **N-2. Text from outside reaches the agent as it is.** What the game, a capture or a local
 service says becomes part of the agent's conversation: texts in frames, a service's status
@@ -344,6 +346,11 @@ only after the checksum matched. The game's profile is measured and then read wh
 (`read_profile`, `src/game_profile.rs:558`), so a file that grows in between is read whole.
 Read with a limit in each place, and reserve no more than the program's own limit.
 
+State: fixed. Since 0.3.0 the archive and the game's profile are read with a limit. Since
+0.4.0 the program reads no more of curl's answer than the limit and one byte, and then stops
+curl, or two seconds after curl's own time limit. The tests in `src/web.rs` start a stand-in
+for curl that writes too much, and one that hangs.
+
 **N-6. The program cannot tell a person from a program at a terminal.** `setup` and
 `doctor --game` check that input and output are terminals (`StdTerminal::is_interactive`,
 `src/cli.rs:309`). A program that runs as the person can open a terminal of its own and
@@ -362,6 +369,11 @@ path, as it was written. It does not catch the folder above a channel folder, su
 `StarCitizen` above `LIVE`, or a path through a link into a folder inside the game's folder.
 Resolve the path (`canonicalize`) before the check, and refuse a folder that holds a game
 folder too.
+
+State: fixed in 0.4.0 for links: the path is resolved before the check
+(`no_capture_is_written_into_the_game_folder_through_a_link` in `tests/fake_game.rs`). The
+folder above a channel folder is still allowed: the game's folder is the one that holds
+`Bin64` or `Data.p4k`, and a new `.bin` file above it changes no file of the game.
 
 ## What the review found in the documents
 

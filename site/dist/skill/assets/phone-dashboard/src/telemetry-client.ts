@@ -596,6 +596,9 @@ export class TelemetryClient {
       'grpc.max_receive_message_length': MAX_MESSAGE_BYTES,
       // One try is one call. When to try again is decided here, by the SDK's schedule.
       'grpc.enable_retries': 0,
+      // The game is on this PC. A proxy that the environment names (http_proxy and its
+      // like) could not reach it, and would be sent the passphrase.
+      'grpc.enable_http_proxy': 0,
     });
     this.current = { client, stream: null };
 

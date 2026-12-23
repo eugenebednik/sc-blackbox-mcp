@@ -52,7 +52,8 @@ commands in the steps must be exact. Then take the same text as files:
 
 - <{{address}}/skill/references/install.md> is the rules and the seven steps alone, about
   18,500 characters. Start with it.
-- `{{address}}/agents/NAME.md` is the page for one agent. Step 1 has the name for each agent.
+- The page for one agent is in the folder `agents/` of this site, as `NAME.md`. Step 1 links
+  each one.
 - <{{address}}/install.md> is this page as Markdown.
 - <{{address}}/llms.txt> lists the project's documents, each with its address.
 

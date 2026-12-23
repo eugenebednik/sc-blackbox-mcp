@@ -6,8 +6,10 @@ SDK: game telemetry, and game actions the player triggers. Use it when you are a
 build, test or fix an app or tool that reads the game's telemetry or triggers game actions.
 It is not for playing the game. It is unofficial and independent of CIG.
 
-First look at your own tools. When `sdk_overview` is not among them, the server is not
-connected: say so, and offer to install it by the steps at <https://blackbox.development.sc>.
+First find the tool `sdk_overview`. If it is not in your list of tools, search for it: some
+agents load a server's tools only when you ask for them, or put the server's name in front.
+If you cannot find it, the server is not connected: say so, and offer to install it by the
+steps at <https://blackbox.development.sc>.
 
 When the person says "build me an app that ...":
 

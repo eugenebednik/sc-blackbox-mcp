@@ -227,11 +227,11 @@ node site/build.mjs
 ```
 
 ```
-Built site/dist: 97 files, 826 kB. Nothing had changed.
-  index.html  43 kB. Read as text it has 27,351 characters.
-  install.md  28 kB, the same text as Markdown.
-  agents/     12 pages, one for each agent.
-  skill/      the 63 files of the skill as they are, and 15 lists of them.
+Built site/dist: 107 files, 936 kB. Nothing had changed.
+  index.html  44 kB. Read as text it has 28,262 characters.
+  install.md  29 kB, the same text as Markdown.
+  agents/     17 pages, one for each agent.
+  skill/      the 68 files of the skill as they are, and 15 lists of them.
 ```
 
 That run changed nothing. After a change to a document, the first line counts the files
@@ -254,7 +254,7 @@ node scripts/ci/check-site.mjs
 Its last line, when nothing differs:
 
 ```
-site/dist is what the build makes: 97 files, unchanged.
+site/dist is what the build makes: 107 files, unchanged.
 ```
 
 To look at the pages, start the preview and open <http://127.0.0.1:8480> in a browser:

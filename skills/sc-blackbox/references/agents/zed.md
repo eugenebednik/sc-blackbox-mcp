@@ -3,15 +3,22 @@
 How to add the SC Blackbox server and its skill to Zed, see that they are there, and remove
 them again.
 
+This page is for Zed's own agent, the Zed Agent. If you run another agent inside Zed, such as
+Claude or Codex, follow that agent's page: Zed may pass its MCP servers on to it, but not its
+skills.
+
 An MCP server is a helper program that an AI coding assistant starts and talks to. This
 one talks over its standard input and output ("stdio"): the assistant starts it as a local
 program, and no network port is opened.
 
-Checked against the official documentation on 2026-12-18:
+Checked against the official documentation on 2026-12-23:
 
 - MCP servers: <https://zed.dev/docs/ai/mcp>
 - Skills: <https://zed.dev/docs/ai/skills>
 - Instruction files: <https://zed.dev/docs/ai/instructions>
+- Agent profiles: <https://zed.dev/docs/ai/agent-profiles>
+- The buttons in the settings: <https://zed.dev/docs/ai/agent-settings>
+- The settings file: <https://github.com/zed-industries/zed/blob/main/docs/src/configuring-zed.md>
 
 Not run: Zed is not installed on the computer this page was written on, a Mac.
 The steps follow the documentation above. Nothing on this page was tried on Windows.
@@ -50,8 +57,8 @@ on Windows, write each `\` of the path twice:
 3. Give the name `sc-blackbox` and the command `PROGRAM`, with no arguments, and confirm.
 
 Zed writes the entry under `context_servers` in its settings file. The action
-`zed: open settings file` opens that file; the documentation shows it as
-`~/.config/zed/settings.json` and names no path for Windows. The entry is this:
+`zed: open settings file` opens that file. It is `~/.config/zed/settings.json` on macOS and
+Linux, and `%APPDATA%\Zed\settings.json` on Windows. The entry is this:
 
 ```json
 {
@@ -75,6 +82,13 @@ what they do.
 In **Settings**, **AI**, **MCP Servers**, the dot beside `sc-blackbox` is green, and its
 tooltip says "Server is active".
 
+In the Agent Panel, choose the profile **Write**, which is the default. The profiles **Ask**
+and **Minimal** do not have the server's tools, even when the dot is green. In a profile of
+your own, switch them on with **Configure** in the profile selector.
+
+Then ask: "Call sdk_overview from sc-blackbox." Zed asks before it runs a tool of the server,
+and before it uses the skill of step 3: allow it.
+
 ## 3. Add the skill
 
 A skill is a folder of instructions that the agent reads when a task calls for it. This one
@@ -95,12 +109,17 @@ changes nothing until you add `--replace`.
 Zed reads the folder while it runs. The skill is listed under **Settings**, **AI**,
 **Skills**.
 
+If your project is in WSL, on another computer over SSH, or in a dev container, Zed reads
+`~/.agents/skills` there. Copy the folder `sc-blackbox` to that place as well.
+
 ## Remove it again
 
-Delete the entry `sc-blackbox`, and only that entry, from `context_servers` in the settings
-file.
+In **Settings**, **AI**, **MCP Servers**, click the trash button, **Uninstall**, in the row of
+`sc-blackbox`. Or delete the entry `sc-blackbox`, and only that entry, from `context_servers`
+in the settings file.
 
-Delete the skill's folder:
+Delete the skill's folder, with **Delete** in **Settings**, **AI**, **Skills**, or in a
+terminal:
 
 - macOS and Linux: `rm -r "$HOME/.agents/skills/sc-blackbox"`
 - Windows, in PowerShell: `Remove-Item -Recurse "$HOME/.agents/skills/sc-blackbox"`

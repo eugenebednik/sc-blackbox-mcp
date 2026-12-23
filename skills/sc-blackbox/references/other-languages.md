@@ -27,7 +27,9 @@ Nothing was run on Windows or against a real game.
 The numbers are the SDK's own. `telemetry_client_constants` returns them with their places.
 
 1. **No TLS.** The service "doesn't encrypt the connection" (`docs/telemetry-service.md`,
-   line 63). Use a plain channel to `127.0.0.1:2942`.
+   line 63). Use a plain channel to `127.0.0.1:2942`. Tell the library to use no proxy: some
+   send a call to this computer through the proxy that `http_proxy` names, and the proxy
+   would be sent the passphrase. The gRPC libraries for Node and for Python do.
 2. **The passphrase on every call**, as metadata: `authorization: Bearer <passphrase>`.
    "`Bearer ` is case-sensitive." (lines 88 to 94) Check the passphrase first (guide
    `passphrase`), and never take it from the command line.
@@ -88,6 +90,7 @@ const Service = loaded.sc.game.telemetry.v1.GameTelemetryService;
 
 const client = new Service(address, grpc.credentials.createInsecure(), {
   'grpc.max_receive_message_length': 1024 * 1024,
+  'grpc.enable_http_proxy': 0, // the game is on this computer: see rule 1
 });
 
 const metadata = new grpc.Metadata();
@@ -226,6 +229,7 @@ from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc
 channel = grpc.insecure_channel(address, options=[
     ("grpc.max_receive_message_length", 1024 * 1024),
     ("grpc.enable_retries", 0),
+    ("grpc.enable_http_proxy", 0),  # the game is on this computer: see rule 1
 ])
 grpc.channel_ready_future(channel).result(timeout=5)
 client = api_pb2_grpc.GameTelemetryServiceStub(channel)
@@ -262,7 +266,11 @@ using Grpc.Net.Client;
 using Sc.Game.Telemetry.V1;
 
 using var channel = GrpcChannel.ForAddress("http://127.0.0.1:2942",
-    new GrpcChannelOptions { MaxReceiveMessageSize = 1024 * 1024 });
+    new GrpcChannelOptions
+    {
+        MaxReceiveMessageSize = 1024 * 1024,
+        HttpHandler = new SocketsHttpHandler { UseProxy = false }, // see rule 1
+    });
 var client = new GameTelemetryService.GameTelemetryServiceClient(channel);
 var headers = new Metadata { { "authorization", $"Bearer {passphrase}" } };
 

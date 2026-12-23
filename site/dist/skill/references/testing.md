@@ -46,6 +46,32 @@ Stopped. Streams opened: 1, frames sent: 60, actions triggered: 0, calls refused
 The port is a free one, different each time. So the app under test needs a way to be told
 the address, such as `--mock HOST:PORT`.
 
+## When your app cannot reach the fake game
+
+`telemetry_mock_status` says that the fake game runs, and `telemetry_connect` works, but the
+app or the tests that you start get no connection, or may not open a port. Then your agent
+probably runs your commands in a sandbox: a closed-off space, often without network. The
+address `127.0.0.1`, this computer itself, counts as network there. The server runs outside
+the sandbox, so its tools work.
+
+The error can tell the two cases apart. This is what a program in Node got on a Mac, first in
+a sandbox without network, then outside it with nothing at the address:
+
+```
+connect EPERM 127.0.0.1:57164 - Local (0.0.0.0:0)
+connect ECONNREFUSED 127.0.0.1:57164
+```
+
+`EPERM`, "operation not permitted", points to a sandbox. `ECONNREFUSED` points to a wrong
+address, or to a fake game that has stopped.
+
+When it is the sandbox, do not change the app: it is not at fault. Ask the person to allow this command to run
+outside the sandbox, or with network access. If they do not want that, give them the command
+that runs the tests, to type in a terminal of their own, and ask what it prints.
+
+The sandbox above was made with macOS's own `sandbox-exec`. The sandboxes of agents were not
+tried.
+
 ## What it sends
 
 Set `frames` in `telemetry_mock_start`:
@@ -110,9 +136,10 @@ it comes back by itself" shows how it is used.
 
 What `telemetry_mock_reconfigure` changes when:
 
-- `frames`, `interval_ms` and `after_frames` apply to the next stream. An open stream keeps
-  what it started with. To see them on this server's connection, call
-  `telemetry_disconnect`, then `telemetry_connect`.
+- `frames`, `interval_ms`, `after_frames` and `corrupt_frames` apply to the next stream. An
+  open stream keeps what it started with. To see them on this server's connection, call
+  `telemetry_disconnect`, then `telemetry_connect`. To see how your own client takes them,
+  let it open a new stream: start it again, for example.
 - The passphrase, the list of actions and the action statuses apply from the next call.
 - A status set for one action with `trigger_status_for` stays until you name that action
   again.

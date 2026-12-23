@@ -64,7 +64,9 @@ Darwin arm64
 
 That answer is from a Mac with Apple silicon. On Windows, in PowerShell, the line is
 `$env:PROCESSOR_ARCHITECTURE`, and `AMD64` means a 64-bit Intel or AMD processor. The
-Windows line was not tried.
+Windows line was not tried. The Windows lines on this page are for PowerShell. If your
+commands run in the Command Prompt (`cmd.exe`), start each with
+`powershell -NoProfile -Command`.
 
 | `uname -sm` says | System | Ready-made program |
 |---|---|---|
@@ -363,7 +365,7 @@ The command writes into `FOLDER/sc-blackbox` and nowhere else. From a run with t
 
 ```
 Wrote the skill sc-blackbox to skills/sc-blackbox
-  New: 63 files.
+  New: 68 files.
   The skill starts at skills/sc-blackbox/SKILL.md
 An assistant finds the skill when that folder is inside its skills folder. Start a new session in the assistant so that it reads it.
 ```

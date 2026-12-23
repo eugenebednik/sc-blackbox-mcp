@@ -32,8 +32,8 @@ const COOKIE = 'dashboard_key';
 const COOKIE_SECONDS = 365 * 24 * 60 * 60;
 /** A short message is sent this often, so that a device notices when the connection is lost. */
 const HEARTBEAT_MS = 10_000;
-/** More devices than this at once are refused. */
-const MAX_LISTENERS = 16;
+/** More open pages than this at once are refused. */
+export const MAX_LISTENERS = 16;
 
 /** The files of the page. Nothing else on the disk can be asked for. */
 const FILES: Record<string, { file: string; type: string }> = {
@@ -69,16 +69,27 @@ export type WebServerOptions = {
   onPaired?: (from: string) => void;
 };
 
+/**
+ * What a browser puts into its Host and Origin headers for a page at this address. It leaves
+ * the port out when it is 80, the one that http stands for.
+ */
+export function addressInHeaders(host: string, port: number): { host: string; origin: string } {
+  const address = new URL(`http://${host}:${port}/`);
+  return { host: address.host, origin: address.origin };
+}
+
 export class WebServer {
   private readonly server: Server;
   private readonly options: WebServerOptions;
   private readonly files = new Map<string, { body: Buffer; type: string }>();
   private readonly listeners = new Set<ServerResponse>();
+  private readonly expected: { host: string; origin: string };
   private readonly heartbeat: NodeJS.Timeout;
   private modelJson: string | null = null;
 
   constructor(options: WebServerOptions) {
     this.options = options;
+    this.expected = addressInHeaders(options.host, options.port);
     for (const [path, { file, type }] of Object.entries(FILES)) {
       this.files.set(path, { body: readFileSync(join(options.publicDir, file)), type });
     }
@@ -91,7 +102,9 @@ export class WebServer {
     });
     this.heartbeat = setInterval(() => {
       for (const listener of this.listeners) {
-        listener.write('event: beat\ndata: 1\n\n');
+        if (!listener.writableNeedDrain) {
+          listener.write('event: beat\ndata: 1\n\n');
+        }
       }
     }, HEARTBEAT_MS);
     this.heartbeat.unref();
@@ -143,7 +156,9 @@ export class WebServer {
   }
 
   private send(listener: ServerResponse): void {
-    if (this.modelJson !== null) {
+    // A device that does not read, such as a phone that sleeps, gets nothing more until it
+    // has read what is on its way. Then it gets the newest state: see events().
+    if (this.modelJson !== null && !listener.writableNeedDrain) {
       // `now` is this PC's clock, so that the device can count down to `retryAt` with its own.
       listener.write(`event: model\ndata: {"now":${Date.now()},"model":${this.modelJson}}\n\n`);
     }
@@ -156,8 +171,7 @@ export class WebServer {
       return;
     }
     // A request that names another host was not meant for this page.
-    const { host, port } = this.options;
-    if (request.headers.host !== `${host}:${port}`) {
+    if (request.headers.host !== this.expected.host) {
       this.text(response, 421, `Open the page at ${this.url}`);
       return;
     }
@@ -172,7 +186,7 @@ export class WebServer {
       return;
     }
     if (path === '/session') {
-      this.json(response, 200, { paired: this.paired(request) });
+      this.json(response, 200, { paired: this.paired(request), full: this.listeners.size >= MAX_LISTENERS });
       return;
     }
     if (path === '/events') {
@@ -200,7 +214,7 @@ export class WebServer {
 
   private pair(request: IncomingMessage, response: ServerResponse, from: string): void {
     // Only the page itself may send the code: not a page of another site open on the device.
-    if (request.headers.origin !== this.url) {
+    if (request.headers.origin !== this.expected.origin) {
       this.text(response, 403, 'The code must be typed into the page itself.');
       return;
     }
@@ -253,6 +267,7 @@ export class WebServer {
     response.write('retry: 2000\n\n');
     this.listeners.add(response);
     this.send(response);
+    response.on('drain', () => this.send(response));
     response.on('close', () => this.listeners.delete(response));
   }
 

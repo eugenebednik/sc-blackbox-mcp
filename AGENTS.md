@@ -110,7 +110,7 @@ python3 scripts/check-docs.py
 ```
 
 Each ends with a line that says that all is well, such as
-`site/dist is what the build makes: 97 files, unchanged.` They need Node.js 22.18 or newer
+`site/dist is what the build makes: 107 files, unchanged.` They need Node.js 22.18 or newer
 and Python 3.8 or newer, and `check-docs.py` needs the program built. These four lines were
 run on macOS on 2026-12-18.
 

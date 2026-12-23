@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sc-blackbox",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "description": "For developers who build apps and tools for Star Citizen on CIG's SDK: a skill, and the entry for the SC Blackbox MCP server with the API reference, a fake game to test against and tools to inspect telemetry. Unofficial. Not for playing the game. The program sc-blackbox-mcp is installed separately and must be on the PATH.",
   "author": {
     "name": "eugenebednik"

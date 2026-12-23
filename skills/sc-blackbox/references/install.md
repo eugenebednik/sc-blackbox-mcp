@@ -64,7 +64,9 @@ Darwin arm64
 
 That answer is from a Mac with Apple silicon. On Windows, in PowerShell, the line is
 `$env:PROCESSOR_ARCHITECTURE`, and `AMD64` means a 64-bit Intel or AMD processor. The
-Windows line was not tried.
+Windows line was not tried. The Windows lines on this page are for PowerShell. If your
+commands run in the Command Prompt (`cmd.exe`), start each with
+`powershell -NoProfile -Command`.
 
 | `uname -sm` says | System | Ready-made program |
 |---|---|---|
@@ -74,6 +76,11 @@ Windows line was not tried.
 | (Windows, `AMD64`) | Windows, 64-bit Intel or AMD | yes |
 | anything else | | no: build it from source in step 3 |
 
+If the answer starts with `Linux` and the person's PC runs Windows, you run inside WSL,
+the Linux inside Windows. The Linux program is right for building and testing with the
+fake game. Tell the person that by default it cannot reach the game on Windows: for that,
+the server and the finished app must run on Windows. This was not tried.
+
 **The agent.** You know which agent you are. If you do not, ask the person which program
 they are talking to. Find its page:
 
@@ -82,14 +89,19 @@ they are talking to. Find its page:
 | Claude Code | [agents/claude-code.md](agents/claude-code.md) |
 | Claude Desktop | [agents/claude-desktop.md](agents/claude-desktop.md) |
 | Codex (CLI, IDE extension, ChatGPT desktop app) | [agents/codex.md](agents/codex.md) |
-| Cursor | [agents/cursor.md](agents/cursor.md) |
-| VS Code with GitHub Copilot | [agents/vscode-copilot.md](agents/vscode-copilot.md) |
+| Cursor, now Grok Build (the desktop app) | [agents/cursor.md](agents/cursor.md) |
+| Grok Build in a terminal (the command `grok`) | [agents/grok.md](agents/grok.md) |
+| VS Code with GitHub Copilot, GitHub Copilot CLI | [agents/vscode-copilot.md](agents/vscode-copilot.md) |
+| Visual Studio with GitHub Copilot | [agents/visual-studio.md](agents/visual-studio.md) |
+| Google Antigravity (App, CLI, IDE) | [agents/antigravity.md](agents/antigravity.md) |
 | Gemini CLI | [agents/gemini-cli.md](agents/gemini-cli.md) |
 | Windsurf (Devin Desktop) | [agents/windsurf.md](agents/windsurf.md) |
 | Cline | [agents/cline.md](agents/cline.md) |
 | Zed | [agents/zed.md](agents/zed.md) |
 | goose | [agents/goose.md](agents/goose.md) |
-| JetBrains AI Assistant, Junie | [agents/jetbrains.md](agents/jetbrains.md) |
+| JetBrains IDEs: Air, Junie, AI Assistant | [agents/jetbrains.md](agents/jetbrains.md) |
+| Kiro (IDE and CLI) | [agents/kiro.md](agents/kiro.md) |
+| OpenCode | [agents/opencode.md](agents/opencode.md) |
 | Any other agent | [agents/other.md](agents/other.md) |
 
 **Check:** you can name one row of each table.
@@ -328,10 +340,12 @@ printf '%s\n' \
       28
 ```
 
-On Windows that line was not tried. There, the proof is your own list of tools after the
-agent was restarted: it holds `sdk_overview` and 27 more tools of the server `sc-blackbox`.
+On Windows that line was not tried. There, the proof is that you can call the tool
+`sdk_overview` after the agent was restarted. If it is not in your list of tools, search for
+it: some agents load a server's tools only when you ask for them, or put the server's name in
+front, as in `sc-blackbox__sdk_overview`.
 
-**Check:** the count is 28, or `sdk_overview` is in your list of tools.
+**Check:** the count is 28, or `sdk_overview` answered you.
 
 ## Step 6. Put the skill in place
 
@@ -351,7 +365,7 @@ The command writes into `FOLDER/sc-blackbox` and nowhere else. From a run with t
 
 ```
 Wrote the skill sc-blackbox to skills/sc-blackbox
-  New: 63 files.
+  New: 68 files.
   The skill starts at skills/sc-blackbox/SKILL.md
 An assistant finds the skill when that folder is inside its skills folder. Start a new session in the assistant so that it reads it.
 ```
@@ -359,9 +373,9 @@ An assistant finds the skill when that folder is inside its skills folder. Start
 If it answers `Nothing was written` and lists files, an older or changed copy of the skill
 is there. Tell the person, and run the line again with `--replace` only after their yes.
 
-If your agent has no skills folder, as JetBrains AI Assistant has none, skip the line. Its
-page says how the short block from `agents-snippet.md` goes into a rules file of a project
-instead. Offer that, and do it only after a yes.
+If your agent has no skills folder, as the plain Chat mode of JetBrains AI Assistant has
+none, skip the line. Its page says how the short block from `agents-snippet.md` goes into
+a rules file of a project instead. Offer that, and do it only after a yes.
 
 **Check:** the file `SKILL.md` is in `FOLDER/sc-blackbox`. Where your agent's page has the
 person upload the skill, as in Claude Desktop, the check holds when they tell you that

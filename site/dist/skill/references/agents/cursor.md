@@ -1,25 +1,24 @@
-# SC Blackbox in Cursor
+# SC Blackbox in Cursor, now Grok Build
 
-How to add the SC Blackbox server and its skill to Cursor, see that they are there, and
-remove them again.
+How to add the SC Blackbox server and its skill to Cursor, which is now called Grok Build,
+see that they are there, and remove them again.
 
-Cursor's documentation now calls the product Grok Build: on 2026-12-18 the address
-<https://cursor.com/docs/context/mcp> led to <https://docs.grok.com/build/agents-window/mcp>.
-The files keep their names under `.cursor`. This page uses the names of that documentation:
-the "Agents Window" is the editor, the "Terminal UI" is the program `grok`.
+The new name stands at the top of cursor.com, and the documentation is at docs.grok.com. The
+files keep their names under `.cursor`. This page is for the desktop app with the editor,
+which the documentation calls the Agents Window. For the program `grok` in a terminal, read
+[grok.md](grok.md).
 
 An MCP server is a helper program that an AI coding assistant starts and talks to. This
 one talks over its standard input and output ("stdio"): the assistant starts it as a local
 program, and no network port is opened.
 
-Checked against the official documentation on 2026-12-18:
+Checked against the official documentation on 2026-12-23:
 
-- MCP in the Agents Window: <https://docs.grok.com/build/agents-window/mcp>
-- MCP in the Terminal UI: <https://docs.grok.com/build/features/mcp-servers>
+- MCP: <https://docs.grok.com/build/agents-window/mcp>
+- MCP, the help page: <https://docs.grok.com/build/agents-window/help/customization/mcp>
 - Skills: <https://docs.grok.com/build/agents-window/skills>
-- Plugins: <https://docs.grok.com/build/agents-window/plugins>
 
-Not run: Cursor is not installed on the computer this page was written on, a Mac.
+Not run: Grok Build is not installed on the computer this page was written on, a Mac.
 The steps follow the documentation above. Nothing on this page was tried on Windows.
 
 ## Before you start
@@ -37,7 +36,7 @@ sc-blackbox-mcp VERSION
 In place of `VERSION` it shows its version number. If the program is not on this computer, get it first. The steps are in
 `docs/install-for-agents.md` of the repository, and in `references/install.md` of the skill.
 
-Cursor needs the program's full path. This prints it:
+Grok Build needs the program's full path. This prints it:
 
 - macOS and Linux: `command -v sc-blackbox-mcp`
 - Windows, in PowerShell: `(Get-Command sc-blackbox-mcp).Source`
@@ -68,18 +67,17 @@ beside them:
 }
 ```
 
+Save the file and restart Grok Build.
+
 The documentation contradicts itself on `"type"`: its table of the fields of a local
 server marks it as required, with the value `"stdio"`, and its examples leave it out. The
 entry above has it, which fits both.
 
 For one project only, the same content goes into `.cursor/mcp.json` in the project's folder.
 
-In the Terminal UI the same server is added with one command, which writes
-`~/.grok/config.toml`:
-
-```
-grok mcp add sc-blackbox -- PROGRAM
-```
+Start the agent on this computer, not as a Cloud Agent. A Cloud Agent runs on the vendor's
+computers: it reads neither this file nor the skill of step 3, and cannot reach the fake game
+here.
 
 The entry has no `--live`, so the server reaches only the fake game. That is all you need
 to build and test an app. Who may add `--live` or `--live-actions`, and when, is written in
@@ -88,13 +86,13 @@ what they do.
 
 ## 2. See that it is connected
 
-In the Agents Window, open **Customize** in the sidebar. `sc-blackbox` is listed among the
-MCP servers with its switch on, and its tools are under `Available Tools` in a chat. If it
-does not start, open the Output panel (`Cmd+Shift+U` on macOS, `Ctrl+Shift+U` elsewhere) and
-choose "MCP Logs".
+Open **Customize** in the sidebar, then **MCPs**. `sc-blackbox` is listed with its switch on,
+and its tools are under `Available Tools` in a chat. If it does not start, open the Output
+panel (`Cmd+Shift+U` on macOS, `Ctrl+Shift+U` elsewhere) and choose "MCP Logs".
 
-In the Terminal UI: `grok mcp list` shows it, and `grok mcp doctor sc-blackbox` says what is
-wrong when it does not connect.
+The app asks you before it uses a tool of the server, or lets its automatic review decide.
+**Settings**, **Agents**, **Execution and Approvals** says which. An action in a real game
+needs your yes in this server's own window as well.
 
 ## 3. Add the skill
 
@@ -113,14 +111,12 @@ changes nothing until you add `--replace`.
 
 `~/.agents/skills` is a folder that several agents read. The skill is there for all of them.
 
-The documentation calls `~/.agents/skills/` "the only directory both surfaces read", so the
-skill is there in the Agents Window and in the Terminal UI. **Customize**, then **Skills**
-lists it.
+**Customize**, then **Skills** lists it.
 
 ## Remove it again
 
-Delete the entry `sc-blackbox`, and only that entry, from `~/.cursor/mcp.json`. In the
-Terminal UI: `grok mcp remove sc-blackbox`.
+Delete the entry `sc-blackbox`, and only that entry, from `~/.cursor/mcp.json`, and restart
+Grok Build.
 
 Delete the skill's folder:
 

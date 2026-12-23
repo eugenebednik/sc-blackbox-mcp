@@ -8,6 +8,12 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
+If you use the example apps' `telemetry-client.ts` in an app of your own, copy it again: see
+"The example apps" below. If your agent has the skill, `sc-blackbox-mcp update` brings it up
+to date with the program.
+
 ### Added
 
 - The fake game has a new scenario, `all_readings`: every reading of CIG's SDK has data,
@@ -22,6 +28,17 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When CIG releases a new SDK, the weekly check names every new reading, state and action in
   the issue it opens, to add to the fake game, and tests fail until the ones of the schemas
   are there.
+- Pages for five more AI assistants: Grok Build (the command `grok`), Google Antigravity,
+  OpenCode, Kiro, and GitHub Copilot in Visual Studio. [The page for any other MCP
+  client](docs/agents/other.md) says where eight more keep their servers. These assistants
+  were not run: the pages follow the vendors' documentation of 23 December 2026.
+- The page for GitHub Copilot has a part for GitHub Copilot CLI, the one for Codex has the
+  steps for the ChatGPT desktop app, and the one for the JetBrains IDEs has the steps for
+  JetBrains Air.
+- [The testing guide](guides/telemetry/testing.md) says what to do when your app cannot
+  reach the fake game because the agent's sandbox blocks it.
+- `sc-blackbox-mcp update` also brings the skill up to date in the folders of Kiro and
+  Google Antigravity.
 
 ### Changed
 
@@ -31,21 +48,119 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The descriptions of the fake game's settings are shorter. Codex drops the descriptions
   of all of a tool's settings when they are too long together, and two tools were over
   that limit. A test keeps every tool under it.
+- `telemetry_mock_start` and `telemetry_mock_reconfigure` refuse an argument that would do
+  nothing, such as `sample_count` without `frames` set to `sdk_sample`, and say which value
+  it needs. They dropped it without a word. `OK` is no longer a value of `abort_code` and
+  `list_actions_code`, because it is no error.
+- `sdk_describe` shows the full name of an enum value as protobuf has it, such as
+  `sc.game.telemetry.v1.TRIGGER_GAME_ACTION_STATUS_OK`, and takes that name too. The name
+  with the enum in it still works.
+- `sc-blackbox-mcp skill` refuses a folder that starts with `$HOME` or `%USERPROFILE%` as it
+  was typed, and says what to type in your shell. It wrote the skill into a folder really
+  named `$HOME`.
+- The pages for the assistants that were there before follow the vendors' documentation of
+  23 December 2026. Cursor has the product's new name, Grok Build. The page for Claude
+  Desktop says to build an app in the Code tab, which can run it.
 
 ### Fixed
 
+The passphrase:
+
 - An answer has only a whole passphrase removed from it, and any part of one is treated
   like other text ([docs/security-model.md](docs/security-model.md#what-the-redactor-removes)).
-- The example apps connect to the game itself, also when the computer has a proxy set
-  (`http_proxy` and its like). They would have sent the passphrase through the proxy.
-  [The guide for other languages](guides/telemetry/other-languages.md) shows the setting
-  for Node, Python and C#. If you copied an example before, copy its
-  `src/telemetry-client.ts` again.
+- `sc-blackbox-mcp setup` sends the passphrase to test it only after Enter, `y` or `yes`.
+  Ctrl-D at the question counted as yes, and so did any answer that did not start with "n".
+- When the fake game refused a passphrase, the server forgot what your game had refused, and
+  could send that passphrase to your game again within the 30 seconds. Each address now has
+  a refusal of its own.
+- After a game refused the passphrase, `telemetry_reconnect_now` promised to try the same
+  one once more after 30 seconds and never did. Now it does, once.
+- An error about a passphrase argument of the wrong type no longer repeats what was given.
+- `doctor` no longer names the passphrase in the key store as the one in use, and no longer
+  sends it with `--game`, when the server would stop at an unusable
+  `SC_BLACKBOX_TELEMETRY_PASSPHRASE` or an unreadable settings file.
+
+The example apps:
+
+- Both connect to the game itself, also when the computer has a proxy set (`http_proxy` and
+  its like). They would have sent the passphrase through the proxy. [The guide for other
+  languages](guides/telemetry/other-languages.md) shows the setting for Node, Python and C#.
+  If you copied an example before, copy its `src/telemetry-client.ts` again.
 - The phone dashboard asks again, or goes on watching the game's profile, when a second
   passphrase in a row is refused. `--forget-devices` says so when it could not unpair the
   devices. Ctrl-C and Ctrl-D at its first questions stop it without an error text. It works
   at port 80. When too many pages are open, the next one says so and waits. A phone that
   slept gets the newest values, not all the old ones first.
+
+Every assistant:
+
+- The skill, the short block for agents, AGENTS.md and the installation steps no longer take
+  the server for missing when an agent does not list its tools. Some agents load tools only
+  when asked for them, so they say to search first.
+- The page for Windsurf (Devin Desktop) removed the server from the wrong place, so it
+  stayed. The page for Gemini CLI says who can still use it and how to trust a folder so
+  that the server starts there. The pages for goose, Zed, Claude Desktop on Windows and
+  GitHub Copilot name steps and settings that were missing or have changed.
+
+Setup, and a real game:
+
+- `sc-blackbox-mcp setup --game-folder` keeps the full path of the folder. A folder such as
+  `LIVE` or `.` was kept as you typed it, and the server, which your agent starts in another
+  folder, did not find the game's profile there. If you named a folder that way, run the
+  command once more.
+- After `--game-address`, `setup` and `doctor --game` name the address in the commands to
+  run next. Without it the server goes to the game's usual address.
+- On Linux, when the confirmation window cannot open because `DISPLAY` or `WAYLAND_DISPLAY`
+  leads to no desktop session, the answer says so and what to set. It said that you had
+  pressed Cancel. No action was sent in either case.
+
+Reading telemetry:
+
+- `telemetry_sample` says when it leaves changes out: `changes_left_out` is the number of
+  changes after the first 60 of a field. It also ends when its time is over. With a long
+  `interval_ms` it ran up to 5 seconds longer.
+- `telemetry_frame` with `wait_ms` waits for a newer frame. It took the same frame, sent
+  again, for a newer one.
+- `telemetry_events` no longer skips an event that is logged at the moment it answers. With
+  a `since` from an earlier connection it shows the new connection's events and says that
+  the ids started at 1 again.
+- `telemetry_status` no longer says that a new stream has gone silent, or that the service
+  ended it, when it has only just begun. When another program, such as a web server, listens
+  at the address, it and `telemetry_probe` say so. They blamed the schemas.
+
+The fake game and captures:
+
+- `telemetry_mock_reconfigure` says that `corrupt_frames` applies to the next stream. It
+  said the next frame, so a test with a client that was already connected damaged nothing
+  and seemed to pass.
+- The fake game keeps the actions you gave it while its list of actions fails or hangs, and
+  lists them again afterwards. It cuts the blanks around its made-up passphrase, as CIG's
+  client does. A call that fills in every argument, with its default or an empty text, is no
+  longer refused. `telemetry_mock_status` with `wait_for` ends its wait when the fake game
+  is stopped.
+- When the fake game replays a capture file or `frames_json`, no answer calls the data made
+  up any more. The answers say that it must stay on this PC if it came from a real game.
+- A capture with more than 200,000 frames is refused before it is read into memory. A small
+  file filled with zeros could use up the memory.
+- `overwrite` replaces only an earlier capture with something in it, or an empty file. An
+  unfinished new capture is removed. No capture is written into the game's folder through a
+  link that leads there. On Windows, a path through a link that leads to another computer is
+  refused: this was tested with made-up links, not on a Windows computer.
+- `telemetry_capture_record` ends when its time is over, also when the game hangs and does
+  not open the stream. `telemetry_capture_inspect` answers for a damaged capture with very
+  large numbers. `sc-blackbox-mcp mock --capture` refuses a file on another computer.
+
+The reference, and updates:
+
+- `sdk_docs` serves the two sections of CIG's documents whose heading has the word
+  "License". `sdk_reference_search` finds a full name, such as
+  `sc.game.telemetry.v1.VehicleState`, and the gRPC path of a call.
+- `sc-blackbox-mcp update` brings a skill that several skills folders share through a link up
+  to date once, and no longer says that you changed it. The version check and `update` stop
+  curl as soon as an answer is larger than allowed.
+- The documents say which switch of the version check removes `version-check.json`, and that
+  releases stop after a transfer of the repository until the new owner can sign the
+  programs.
 
 ## [0.3.4] - 2026-12-21
 
@@ -221,7 +336,8 @@ The first release.
   the list of the Rust crates the program is built from (an SBOM), and the coverage of
   the tests.
 
-[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.4...HEAD
+[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.1...v0.3.2
