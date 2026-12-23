@@ -62,6 +62,10 @@ const MAX_RECORD_MS: u64 = 30_000;
 /// What every answer about a capture of a real game says.
 pub const CAPTURE_PRIVACY: &str = "This file holds the player's own telemetry from their game. It stays on this PC: do not upload it, send it or commit it to a repository.";
 
+/// What is said about frames that the fake game was given, in a capture file or as
+/// `frames_json`: nobody can tell from the frames whether they were made up.
+pub const REPLAY_PRIVACY: &str = "If those frames came from a real game, they are the player's own data and must stay on this PC.";
+
 /// What every refusal of a path on another computer says next.
 const USE_THIS_COMPUTER: &str = "Give the full path of a file in a folder on this computer, for example /home/me/project/captures/flight.bin or C:\\project\\captures\\flight.bin. To use a capture from another computer, copy it to this computer first.";
 
@@ -385,6 +389,8 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let duration = Duration::from_millis(args.u64_in("duration_ms", 5000, 100, MAX_RECORD_MS)?);
     let link = live_link(&connection)?;
     let target = connection.target;
+    // Asked now: the stream opened below sends the frames that the fake game has now.
+    let made_up = state.mock().is_some_and(|mock| mock.frames_are_made_up());
 
     // A stream of its own, with the generated client: every frame of it is written. (The
     // SDK's frame channel keeps only the newest frame, so it would skip some.)
@@ -504,8 +510,9 @@ async fn record_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     out.insert(
         "privacy".into(),
         json!(match target {
-            Target::Game => CAPTURE_PRIVACY,
-            Target::Mock => "Recorded from the fake game: made-up data. A capture of a real game would hold the player's own data and must stay on this PC.",
+            Target::Game => CAPTURE_PRIVACY.to_owned(),
+            Target::Mock if made_up => "Recorded from the fake game: made-up data. A capture of a real game would hold the player's own data and must stay on this PC.".to_owned(),
+            Target::Mock => format!("Recorded from the fake game, which sent frames it was given. {REPLAY_PRIVACY}"),
         }),
     );
     out.insert(

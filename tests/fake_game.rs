@@ -8,7 +8,8 @@
 
 mod common;
 
-use common::{Client, Harness};
+use common::{Client, Harness, ScriptedTerminal};
+use sc_blackbox_mcp::cli;
 use sc_telemetry_mock::capture;
 use serde_json::{json, Value};
 
@@ -1094,6 +1095,86 @@ async fn a_recording_says_why_it_stopped_and_one_that_gets_nothing_writes_nothin
         .unwrap()
         .contains("Create the folder first"));
     harness.shut_down().await;
+}
+
+/// The fake game may send the frames of a real game again, from a capture or as
+/// frames_json. Nothing may call those made up: an agent would commit them as a fixture.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn frames_given_to_the_fake_game_are_never_called_made_up() {
+    const NOT_KNOWN: &str = "If those frames came from a real game, they are the player's own data and must stay on this PC.";
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let at = |name: &str| path_text(&folder.path().join(name));
+    capture::write_file(at("given.bin"), &sc_telemetry_mock::sample_frames(3)).expect("written");
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let started = client
+        .ok(
+            "telemetry_mock_start",
+            json!({"capture_path": at("given.bin"), "interval_ms": 5}),
+        )
+        .await;
+    let next = started["next"].as_str().unwrap();
+    assert!(next.contains(NOT_KNOWN), "{next}");
+    assert!(!next.contains("made up"), "{next}");
+    client.ok("telemetry_connect", json!({})).await;
+
+    let given = json!({"capture_path": at("given.bin")});
+    let json = json!({"frames_json": "[{\"actor\":{\"vitals\":{\"heart_rate\":72}}}]"});
+    for (frames, made_up) in [
+        (json!({}), false),
+        (json!({"frames": "on_foot"}), true),
+        (given, false),
+        (json!({"frames": "sdk_sample"}), true),
+        (json, false),
+    ] {
+        client
+            .ok("telemetry_mock_reconfigure", frames.clone())
+            .await;
+        let recorded = client
+            .ok(
+                "telemetry_capture_record",
+                json!({"path": at("again.bin"), "frames": 1, "overwrite": true}),
+            )
+            .await;
+        let privacy = recorded["privacy"].as_str().unwrap();
+        assert_eq!(
+            privacy.contains("made-up data"),
+            made_up,
+            "{frames}: {privacy}"
+        );
+        assert_eq!(privacy.contains(NOT_KNOWN), !made_up, "{frames}: {privacy}");
+    }
+    harness.shut_down().await;
+}
+
+/// `sc-blackbox-mcp mock --capture` says it too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_mock_command_does_not_call_a_capture_made_up() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let file = folder.path().join("given.bin");
+    capture::write_file(&file, &sc_telemetry_mock::sample_frames(3)).expect("written");
+    for (capture, made_up) in [(None, true), (Some(file), false)] {
+        let mut terminal = ScriptedTerminal::new(&[], &[]);
+        let options = cli::MockOptions {
+            capture,
+            frames: "flight".to_owned(),
+            passphrase: None,
+            interval_ms: 5,
+        };
+        assert!(cli::mock(&mut terminal, options, async {}).await);
+        let printed = terminal.printed();
+        assert_eq!(
+            printed.contains("one every 5 ms. Every name and number is made up."),
+            made_up,
+            "{printed}"
+        );
+        assert_eq!(
+            printed.contains("one every 5 ms. If those frames came from a real game"),
+            !made_up,
+            "{printed}"
+        );
+    }
 }
 
 /// The disk is full, or as here the system lets the program write only 10 or 20 KB into one

@@ -32,7 +32,7 @@ use serde_json::{json, Map, Value};
 use tonic::Code;
 
 use super::{
-    capture::{check_capture_path, read_capture},
+    capture::{check_capture_path, read_capture, REPLAY_PRIVACY},
     frames, scenario,
     status::{
         code_name, parse_code, parse_trigger_status, trigger_status_name, CODE_NAMES,
@@ -67,6 +67,15 @@ impl RunningMock {
     /// The SDK's server, while it runs.
     pub fn server(&self) -> Option<Arc<MockServer>> {
         lock(&self.server).clone()
+    }
+
+    /// Whether its frames are known to be made up: a scenario, or the SDK's sample. Those of
+    /// a capture file or of `frames_json` may come from a real game.
+    pub fn frames_are_made_up(&self) -> bool {
+        let from = lock(&self.frames_from);
+        ["the made-up scenario ", "the SDK's sample_frames(", "none"]
+            .iter()
+            .any(|made_up| from.starts_with(made_up))
     }
 
     /// The fake game's settings now.
@@ -1146,7 +1155,14 @@ async fn start(state: Arc<Telemetry>, args: Args) -> ToolResult {
         "rust": running.built_with,
         "note": "The same fake game in a test of your own, with the SDK's sc-telemetry-mock crate. telemetry_mock_reconfigure is MockServer::reconfigure there.",
     });
-    let mut next = "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up.".to_owned();
+    let mut next = "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. ".to_owned();
+    if running.frames_are_made_up() {
+        next.push_str("It is a fake: every name and number in its frames is made up.");
+    } else {
+        next.push_str(&format!(
+            "It is a fake that sends the frames you gave it. {REPLAY_PRIVACY}"
+        ));
+    }
     if leaves_out {
         next.push_str(&format!(
             " To see every reading of the SDK with data, use frames \"{}\".",

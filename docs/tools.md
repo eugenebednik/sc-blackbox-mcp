@@ -1069,6 +1069,10 @@ the time you give, whichever comes first. Needs `telemetry_connect` first.
 }
 ```
 
+You can also give the fake game its frames, with `capture_path` or `frames_json`. Those may
+come from your own game, so `privacy` then does not call them made up. It says that they
+must stay on this PC if they came from a real game.
+
 ### `telemetry_capture_inspect`
 
 Says what a capture file holds before it is replayed: how many frames, which parts they
