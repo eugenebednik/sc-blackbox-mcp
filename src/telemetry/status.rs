@@ -146,11 +146,11 @@ fn code_meaning_for(code: Code, target: Target) -> (&'static str, String) {
         ),
         Code::Unknown => (
             "The call broke off without a reason from the service: usually the other side went away in the middle of it.",
-            "Check that the game (or the fake game) is still running. The SDK's task redials by itself.".to_owned(),
+            "Check that the game (or the fake game) is still running, and that the address is right: another program there, such as a web server, can end a call this way too. The SDK's task redials by itself.".to_owned(),
         ),
         Code::Cancelled | Code::Aborted => (
             "The call was cancelled before it finished.",
-            "Try once more.".to_owned(),
+            "Try once more. If it fails again, check the address: another program there, such as a web server, can end a call this way too.".to_owned(),
         ),
         _ => (
             "The service refused the call.",
@@ -163,12 +163,19 @@ fn code_meaning_for(code: Code, target: Target) -> (&'static str, String) {
 /// side did not keep to HTTP/2, the protocol gRPC is built on.
 const NOT_HTTP2: &str = "h2 protocol error";
 
+/// How that message goes on when the call broke off after the service had begun its answer:
+/// it does speak HTTP/2, so it is no web server.
+const BROKE_OFF: &str = "h2 protocol error: error reading a body";
+
 /// What a failed call means, and what to do. `said` is the message of its status, or a
 /// `last_error` text with that message in it: it tells an answer that is no gRPC at all
 /// from one that did not decode, which have the same code.
 pub fn failed_call(code: Code, said: &str, target: Target) -> (&'static str, String) {
     if code != Code::Internal || !said.contains(NOT_HTTP2) {
         return code_meaning(code, target);
+    }
+    if said.contains(BROKE_OFF) {
+        return code_meaning(Code::Unknown, target);
     }
     (
         "Something answers at that address, but it does not keep to HTTP/2, the protocol gRPC is built on. It is probably not the telemetry service: a web server, for example, answers this way.",
@@ -523,6 +530,13 @@ mod tests {
                 .contains("probably not the telemetry service"));
             assert_eq!(described.next, next);
         }
+
+        // A stream that broke off after its first frames came from a service that speaks HTTP/2.
+        let status =
+            tonic::Status::internal("h2 protocol error: error reading a body from connection");
+        let text = ClientError::Rpc(status).to_string();
+        let (meaning, _) = last_error_help(&classify_last_error(&text), &text, Target::Game);
+        assert!(meaning.contains("broke off"), "{meaning}");
 
         // Another INTERNAL is still an answer that could not be read.
         let text = ClientError::Rpc(tonic::Status::internal("made-up failure")).to_string();

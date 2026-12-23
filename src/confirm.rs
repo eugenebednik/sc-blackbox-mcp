@@ -241,7 +241,8 @@ mod platform {
         names could not be opened, so no confirmation window was shown. The values may be from \
         an earlier session. In the \"env\" of the server's entry, set them to what \
         `echo $DISPLAY $WAYLAND_DISPLAY $XDG_RUNTIME_DIR` prints in your terminal now, and \
-        start the agent again.";
+        start the agent again. If they are the same already, add XAUTHORITY too, with what \
+        `echo $XAUTHORITY` prints.";
 
     pub(crate) fn has_display() -> bool {
         names_a_display(std::env::var_os("DISPLAY"))
@@ -498,6 +499,7 @@ mod tests {
             match read_answer(1, message) {
                 Confirmation::Unavailable(reason) => {
                     assert!(reason.contains("$XDG_RUNTIME_DIR"), "{reason}");
+                    assert!(reason.contains("$XAUTHORITY"), "{reason}");
                 }
                 answer => panic!("{message}: {answer:?}"),
             }

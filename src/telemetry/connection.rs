@@ -1366,6 +1366,11 @@ impl Telemetry {
     pub async fn disconnect(&self) -> Option<Arc<Connection>> {
         let _lifecycle = self.lifecycle.lock().await;
         let open = lock(&self.connection).take()?;
+        if open.target == Target::Game {
+            // The passphrase may be on its way: wait for the answer, so that a refusal is
+            // known and the same passphrase is not sent again at once.
+            self.settle(&open, Duration::from_secs(2)).await;
+        }
         self.remember_rejection(&open);
         open.stop();
         for _ in 0..100 {
@@ -1447,7 +1452,7 @@ pub fn status_json(connection: &Connection) -> Value {
             } else {
                 let meaning = "The service answered: the channel is open and the list of actions was fetched. \"connected\" does not mean a frame arrived.".to_owned();
                 let next = if counters.session_frame_ms_ago.is_none() {
-                    "No frame has arrived yet. Call telemetry_frame with wait_ms to wait for one."
+                    "No frame has arrived yet in this session. Call telemetry_frame with wait_ms to wait for one. The game may be in its main menu or loading. If none comes, telemetry_disconnect and telemetry_connect open a new stream."
                         .to_owned()
                 } else {
                     "Read with telemetry_frame, telemetry_fields, telemetry_sample or telemetry_events."

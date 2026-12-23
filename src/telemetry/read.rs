@@ -44,7 +44,7 @@ fn no_frame(connection: &Connection) -> ToolError {
     match status {
         ConnectionStatus::Connected => ToolError::new(
             "The connection is open, but no frame has arrived yet. A game that is not in a session may send few frames.",
-            "Call telemetry_frame with wait_ms set, for example 3000. With the fake game, check telemetry_mock_status: it may have no frames.",
+            "Call telemetry_frame with wait_ms set, for example 3000. With the fake game, check telemetry_mock_status: it may have no frames. If a game stays silent, telemetry_disconnect and telemetry_connect open a new stream.",
         ),
         other => ToolError::new(
             format!(

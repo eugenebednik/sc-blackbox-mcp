@@ -795,6 +795,34 @@ async fn the_commands_to_run_next_name_the_address_that_was_named() {
         terminal.printed()
     );
 
+    // Every other line that names a command, too: no folder to read, no terminal, and three
+    // texts that cannot be a passphrase.
+    let mut stage = new_stage("192.0.2.10:4000", None, None);
+    stage.services.game_address_named = true;
+    let at = "--game-address 192.0.2.10:4000";
+    let too_long = "x".repeat(10_000);
+    let mut terminal = ScriptedTerminal::new(&[&too_long, &too_long, &too_long], &[]);
+    assert!(!cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(printed.contains("Nothing was stored."), "{printed}");
+    for (index, _) in printed.match_indices("sc-blackbox-mcp setup") {
+        let rest = &printed[index..];
+        // The first line of all is the command's own title.
+        assert!(
+            rest.starts_with("sc-blackbox-mcp setup: give")
+                || rest.starts_with(&format!("sc-blackbox-mcp setup {at}")),
+            "{printed}"
+        );
+    }
+    assert!(printed.matches(at).count() >= 2, "{printed}");
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    assert!(cli::doctor(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains(&format!("run `sc-blackbox-mcp setup {at}`")),
+        "{printed}"
+    );
+
     // The usual address needs no naming, also when it was named.
     let mut stage = new_stage("127.0.0.1:2942", None, None);
     stage.services.game_address_named = true;
@@ -806,6 +834,21 @@ async fn the_commands_to_run_next_name_the_address_that_was_named() {
         "{printed}"
     );
     assert!(!printed.contains("--game-address"), "{printed}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn doctor_does_not_say_that_a_passphrase_was_accepted_when_none_was_sent() {
+    let game = MockServer::builder().start().await;
+    let stage = new_stage(&game.addr().to_string(), None, None);
+    let mut terminal = ScriptedTerminal::new(&[], &["yes"]);
+    assert!(cli::doctor(&mut terminal, &stage.services, true).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains("demands no passphrase, so none was sent"),
+        "{printed}"
+    );
+    assert!(!printed.contains("accepted the passphrase"), "{printed}");
+    assert!(!printed.contains("accepts the passphrase."), "{printed}");
 }
 
 /// The last line `doctor` printed: what to do next.
@@ -865,7 +908,7 @@ async fn the_mock_command_runs_the_fake_game_until_it_is_stopped() {
     let actions = list_triggerable_actions(&link)
         .await
         .expect("it lists actions");
-    assert_eq!(actions.len(), 36);
+    assert_eq!(actions.len(), 194);
     let no_passphrase = connect(&address, None).await.expect("it listens");
     assert!(list_triggerable_actions(&no_passphrase).await.is_err());
 

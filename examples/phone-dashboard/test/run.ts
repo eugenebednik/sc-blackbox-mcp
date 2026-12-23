@@ -1149,8 +1149,13 @@ describe('the program and the page, against the fake game of sc-blackbox-mcp', (
       await sleep(3_000);
       const asked = await late.evaluate<number>("performance.getEntriesByType('resource').filter((one) => /session|events/.test(one.name)).length");
       assert.ok(asked <= 6, `it asked ${asked} times in 3 seconds`);
+      // A phone that sleeps and wakes on this page asks at once, beside the next check that
+      // is planned already. Neither may take the page itself for one page too many.
+      await late.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
       open.pop()?.destroy();
       await late.sees('Mock Runner');
+      await sleep(3_000);
+      assert.equal(await late.screen(), 'instruments');
       await late.close();
     } finally {
       open.forEach((one) => one.destroy());

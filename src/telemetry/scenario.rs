@@ -95,6 +95,9 @@ pub fn frames(name: &str, loops: usize) -> Option<Result<Vec<TelemetryStreamResp
                     header.sequence += offset;
                     header.game_time_unix_ms += FRAME_MS * offset as i64;
                 }
+                if let Some(debug) = frame.game.as_mut().and_then(|game| game.debug.as_mut()) {
+                    debug.universe_time_unix_ms += FRAME_MS * offset as i64;
+                }
                 all.push(frame);
             }
         }
@@ -844,6 +847,17 @@ mod tests {
             .all(|pair| pair[1].0 == pair[0].0 + 1 && pair[1].1 == pair[0].1 + FRAME_MS));
         // The second turn carries the same data as the first.
         assert_eq!(twice[0].actor, twice[40].actor);
+
+        // The universe's clock is a reading of its own, and goes on in the same way.
+        let clocks: Vec<i64> = frames("all_readings", 2)
+            .expect("the scenario exists")
+            .expect("every frame matches the schemas")
+            .iter()
+            .filter_map(|frame| frame.game.as_ref()?.debug.as_ref())
+            .map(|debug| debug.universe_time_unix_ms)
+            .collect();
+        assert!(clocks.len() > 200, "both turns have the clock");
+        assert!(clocks.windows(2).all(|pair| pair[0] <= pair[1]));
     }
 
     #[test]
