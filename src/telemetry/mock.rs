@@ -46,6 +46,12 @@ use crate::tool::{clip, ArgSpec, Args, Reply, ToolDef, ToolError, ToolResult};
 /// (The SDK's mock defaults to 20 ms.)
 pub const DEFAULT_INTERVAL: Duration = Duration::from_millis(50);
 
+/// How many times a scenario plays, how many of the SDK's samples are sent, and how many
+/// calls get the list of actions before it fails, when the caller does not say.
+const DEFAULT_LOOPS: u64 = 20;
+const DEFAULT_SAMPLES: u64 = 10;
+const DEFAULT_OK_CALLS: u64 = 1;
+
 /// The longest a tool waits for the fake game's counters.
 const MAX_WAIT: Duration = Duration::from_secs(10);
 
@@ -168,6 +174,33 @@ pub struct MockSettings {
     pub passphrase: Option<Option<String>>,
 }
 
+impl MockSettings {
+    /// Whether the call asked for no change. Every field is named here, so that a new
+    /// setting cannot be forgotten.
+    fn is_empty(&self) -> bool {
+        matches!(
+            self,
+            Self {
+                frames: None,
+                interval: None,
+                after_frames: None,
+                plain_abort: _,
+                corrupt_frames: None,
+                actions: None,
+                list_mode: None,
+                // These belong to list_mode.
+                list_ok_calls: _,
+                list_code: _,
+                list_message: _,
+                trigger_status: None,
+                trigger_status_for: None,
+                trigger_error: None,
+                passphrase: None,
+            }
+        )
+    }
+}
+
 /// Actions that the SDK names and that no field of its catalog is bound to. The first three
 /// are in the comments of the schema files, the other two in those of the catalog's
 /// `fields.toml`. `scripts/ci/sdk-watch.mjs` lists the ones a newer release adds.
@@ -230,6 +263,8 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
         .map(|listed| format!("\"{}\": {}", listed.name, listed.in_short))
         .collect();
     let codes = code_choices();
+    // OK is no error: a stream that ends with it is "end_stream", and a list "ok".
+    let errors: Vec<&str> = codes.iter().copied().filter(|name| *name != "OK").collect();
     let statuses = status_choices();
     // Every text is short on purpose: Codex drops all of a tool's descriptions when its
     // schema is over 5,000 bytes. The guide "testing" and docs/tools.md say more.
@@ -281,7 +316,7 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
             "abort_code",
             "With \"abort\": the gRPC status code. Default UNAVAILABLE.",
         )
-        .choices(&codes),
+        .choices(&errors),
         ArgSpec::string("abort_message", "With \"abort\": the status message."),
         ArgSpec::integer_list(
             "corrupt_frames",
@@ -321,7 +356,7 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
             "list_actions_code",
             "With \"fail\" or \"ok_then_fail\": the gRPC status code. Default UNAVAILABLE.",
         )
-        .choices(&codes),
+        .choices(&errors),
         ArgSpec::string(
             "list_actions_message",
             "With \"fail\" or \"ok_then_fail\": the status message.",
@@ -354,16 +389,38 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
     ]
 }
 
+/// Refuses an argument that does nothing without a certain value of another one.
+fn needs(name: &str, setting: &str, values: &[&str]) -> ToolError {
+    let quoted: Vec<String> = values.iter().map(|value| format!("\"{value}\"")).collect();
+    let values = match quoted.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => quoted.concat(),
+    };
+    ToolError::new(
+        format!("{name} needs {setting} {values}."),
+        format!("Call again with {setting} set to {values}, or leave {name} out."),
+    )
+}
+
+/// Reads the settings of a call.
+///
+/// An argument that would do nothing is refused and not dropped without a word: the caller
+/// would believe that it holds. Blank text and an argument's default count as "not given"
+/// there, because some clients fill in every argument.
 async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolError> {
     let mut settings = MockSettings::default();
+    let given = |name: &str| -> Result<Option<String>, ToolError> {
+        Ok(args.str(name)?.filter(|text| !text.trim().is_empty()))
+    };
+    // UNAVAILABLE is what every place below puts in when there is no code.
+    let error_code = |name: &str| -> Result<Option<Code>, ToolError> {
+        let code = args.str(name)?.map(|text| code_from(&text)).transpose()?;
+        Ok(code.filter(|code| *code != Code::Unavailable))
+    };
 
     // Frames.
-    let capture_path = args
-        .str("capture_path")?
-        .filter(|path| !path.trim().is_empty());
-    let frames_json = args
-        .str("frames_json")?
-        .filter(|text| !text.trim().is_empty());
+    let capture_path = given("capture_path")?;
+    let frames_json = given("frames_json")?;
     let named = args.str("frames")?;
     let source = match named.as_deref() {
         Some(name) => Some(name.to_owned()),
@@ -372,15 +429,32 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
         None if start => Some(scenario::SCENARIOS[0].name.to_owned()),
         None => None,
     };
-    let loops = args.u64_in("loops", 20, 1, 200)? as usize;
+    let loops = args.u64_in("loops", DEFAULT_LOOPS, 1, 200)?;
+    let samples = args.u64_in("sample_count", DEFAULT_SAMPLES, 1, 5000)?;
+    for (name, is_given, sources) in [
+        ("loops", loops != DEFAULT_LOOPS, scenario::names()),
+        (
+            "sample_count",
+            samples != DEFAULT_SAMPLES,
+            vec!["sdk_sample"],
+        ),
+        ("capture_path", capture_path.is_some(), vec!["capture"]),
+        ("frames_json", frames_json.is_some(), vec!["json"]),
+    ] {
+        let is_used = source
+            .as_deref()
+            .is_some_and(|source| sources.contains(&source));
+        if is_given && !is_used {
+            return Err(needs(name, "frames", &sources));
+        }
+    }
     if let Some(source) = source {
         settings.frames = Some(match source.as_str() {
             "none" => FrameSource::Frames(Vec::new(), "none".to_owned()),
             "sdk_sample" => {
-                let count = args.u64_in("sample_count", 10, 1, 5000)? as usize;
                 FrameSource::Frames(
-                    sample_frames(count),
-                    format!("the SDK's sample_frames({count}): only a heart rate, 60 plus the frame index"),
+                    sample_frames(samples as usize),
+                    format!("the SDK's sample_frames({samples}): only a heart rate, 60 plus the frame index"),
                 )
             }
             "capture" => {
@@ -413,7 +487,7 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
                 FrameSource::Frames(parse_frames_json(&text)?, "frames_json".to_owned())
             }
             name => {
-                match scenario::frames(name, loops) {
+                match scenario::frames(name, loops as usize) {
                     Some(Ok(frames)) => FrameSource::Frames(
                         frames,
                         format!("the made-up scenario \"{name}\", played {loops} times in a row"),
@@ -445,14 +519,9 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
     }
 
     // After the last frame.
-    let abort_code = match args.str("abort_code")? {
-        Some(name) => Some(code_from(&name)?),
-        None => None,
-    };
-    let abort_message = args.str("abort_message")?;
+    let abort_code = error_code("abort_code")?;
+    let abort_message = given("abort_message")?;
     let after_frames = args.str("after_frames")?;
-    // Asked before anything is set: with another after_frames they would be dropped
-    // without a word.
     if after_frames.as_deref() != Some("abort") && (abort_code.is_some() || abort_message.is_some())
     {
         return Err(ToolError::new(
@@ -507,14 +576,10 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
         Some("hang") => Some(ListMode::Hang),
         _ => None,
     };
-    if args.has("list_actions_ok_calls") {
-        settings.list_ok_calls =
-            Some(args.u64_in("list_actions_ok_calls", 1, 0, 1_000_000)? as usize);
-    }
-    if let Some(name) = args.str("list_actions_code")? {
-        settings.list_code = Some(code_from(&name)?);
-    }
-    settings.list_message = args.str("list_actions_message")?;
+    let ok_calls = args.u64_in("list_actions_ok_calls", DEFAULT_OK_CALLS, 0, 1_000_000)?;
+    settings.list_ok_calls = (ok_calls != DEFAULT_OK_CALLS).then_some(ok_calls as usize);
+    settings.list_code = error_code("list_actions_code")?;
+    settings.list_message = given("list_actions_message")?;
     let list_extras = settings.list_ok_calls.is_some()
         || settings.list_code.is_some()
         || settings.list_message.is_some();
@@ -527,6 +592,13 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
         return Err(ToolError::new(
             "list_actions_ok_calls, list_actions_code and list_actions_message need list_actions \"fail\" or \"ok_then_fail\".",
             "Call again with list_actions set.",
+        ));
+    }
+    if settings.list_ok_calls.is_some() && settings.list_mode != Some(ListMode::OkThenFail) {
+        return Err(needs(
+            "list_actions_ok_calls",
+            "list_actions",
+            &["ok_then_fail"],
         ));
     }
 
@@ -544,10 +616,16 @@ async fn parse_settings(args: &Args, start: bool) -> Result<MockSettings, ToolEr
         }
         settings.trigger_status_for = Some(statuses);
     }
-    let trigger_message = args.str("trigger_error_message")?;
+    let trigger_message = given("trigger_error_message")?;
     match args.str("trigger_error_code")? {
         Some(name) => {
             let code = code_from(&name)?;
+            if code == Code::Ok && trigger_message.is_some() {
+                return Err(ToolError::new(
+                    "trigger_error_message needs an error, and trigger_error_code \"OK\" removes it.",
+                    "Call again with another trigger_error_code, or leave trigger_error_message out.",
+                ));
+            }
             settings.trigger_error = Some(if code == Code::Ok {
                 None
             } else {
@@ -733,7 +811,7 @@ fn build(settings: MockSettings) -> (MockServerBuilder, String) {
             builder.fail_list_actions(code, message)
         }
         ListMode::OkThenFail if plain && code.is_none() && message.is_none() => {
-            let calls_ok = settings.list_ok_calls.unwrap_or(1);
+            let calls_ok = settings.list_ok_calls.unwrap_or(DEFAULT_OK_CALLS as usize);
             calls.push(format!(
                 ".fail_list_actions_after({calls_ok}, <{count} (action_name, category) pairs>)"
             ));
@@ -746,7 +824,7 @@ fn build(settings: MockSettings) -> (MockServerBuilder, String) {
             )
         }
         ListMode::OkThenFail => {
-            let calls_ok = settings.list_ok_calls.unwrap_or(1);
+            let calls_ok = settings.list_ok_calls.unwrap_or(DEFAULT_OK_CALLS as usize);
             let code = code.unwrap_or(Code::Unavailable);
             let message = message.unwrap_or_else(|| "mock server is no longer the game".to_owned());
             calls.push(format!(
@@ -834,7 +912,7 @@ fn apply(
                     .unwrap_or_else(|| "mock server refuses to list the actions".to_owned()),
             },
             ListMode::OkThenFail => ListActions::OkThenFail {
-                calls_ok: settings.list_ok_calls.unwrap_or(1),
+                calls_ok: settings.list_ok_calls.unwrap_or(DEFAULT_OK_CALLS as usize),
                 actions,
                 code,
                 message: settings
@@ -1180,6 +1258,7 @@ async fn reconfigure(state: Arc<Telemetry>, args: Args) -> ToolResult {
         }
     };
     let server = running.server().ok_or_else(no_mock)?;
+    let changes_nothing = frames_in.is_none() && settings.is_empty();
     let changes_streams = frames_in.is_some()
         || settings.interval.is_some()
         || settings.after_frames.is_some()
@@ -1188,7 +1267,9 @@ async fn reconfigure(state: Arc<Telemetry>, args: Args) -> ToolResult {
         apply(behaviour, settings, frames_in, &mut lock(&running.actions));
     });
     let mut out = mock_json(&running);
-    out["next"] = json!(if changes_streams {
+    out["next"] = json!(if changes_nothing {
+        "Nothing changed: the call sets nothing. An argument that belongs to another one, such as loops to frames, counts only together with it."
+    } else if changes_streams {
         "Frames, interval, after_frames and corrupt_frames apply to the next stream: an open stream keeps the ones it started with. To see them on this server's connection, make the stream start again (telemetry_disconnect, then telemetry_connect). Everything else applies from the next call or frame."
     } else {
         "The change applies from the next call or frame. Call telemetry_status to see how the connection reacts."

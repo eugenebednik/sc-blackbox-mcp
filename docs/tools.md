@@ -292,19 +292,35 @@ fail can be switched on here.
 | `frames_json` | text | For `json`: a JSON array of frames, written as text, each in the shape `telemetry_frame` returns. At most 2000 frames. |
 | `interval_ms` | whole number | Milliseconds between two frames, from 1 to 60000. Left out, 50, which is the game's own pace. |
 | `after_frames` | text | What a stream does after its last frame. `freeze` (when left out): sends the last frame again and again. `end_stream`: ends normally. `abort`: ends with an error. `hang`: stays open and sends nothing. |
-| `abort_code` | text | For `abort`: the gRPC status code the stream ends with, such as `UNAVAILABLE` (when left out) or `RESOURCE_EXHAUSTED`. |
+| `abort_code` | text | For `abort`: the gRPC status code the stream ends with, such as `UNAVAILABLE` (when left out) or `RESOURCE_EXHAUSTED`. Not `OK`, which is no error: that end is `end_stream`. |
 | `abort_message` | text | For `abort`: the message that goes with the code. |
 | `corrupt_frames` | list of whole numbers | Which messages of each stream to damage so that a client cannot decode them, counted from 0. |
 | `passphrase` | text | A made-up passphrase the fake game demands, without the blanks before and after it. Left out, it demands none. Never the real game's passphrase. |
 | `actions` | list of objects | The actions the fake game lists. Each has an `action_name`, and may have a `category` and `holdable` (true or false). Left out: the 36 actions that the SDK names. A real game may list more. |
 | `list_actions` | text | How the call that lists the actions answers. `ok` (when left out). `fail`: an error every time. `ok_then_fail`: the list at first, then an error, as when the game exits. `hang`: never answers. |
 | `list_actions_ok_calls` | whole number | For `ok_then_fail`: how many calls get the list. Left out, 1. |
-| `list_actions_code` | text | For `fail` and `ok_then_fail`: the gRPC status code of the error. Left out, `UNAVAILABLE`. |
+| `list_actions_code` | text | For `fail` and `ok_then_fail`: the gRPC status code of the error, any but `OK`. Left out, `UNAVAILABLE`. |
 | `list_actions_message` | text | For `fail` and `ok_then_fail`: the message that goes with the code. |
 | `trigger_status` | text | The status every triggered action gets: `OK` (when left out), `UNKNOWN_ACTION`, `MAP_INACTIVE`, `RATE_LIMITED`, `FAILED`, `HOLD_NOT_ALLOWED`, `FILTERED` or `UNSPECIFIED`. |
 | `trigger_status_for` | list of objects | The status of single actions: each entry has an `action_name` and a `status`. It wins over `trigger_status` for those actions. |
 | `trigger_error_code` | text | Makes every triggered action fail with this gRPC status code instead of answering with a status. `OK` takes the error away again. |
 | `trigger_error_message` | text | The message that goes with `trigger_error_code`. |
+
+Some arguments work only with a certain value of another one: the table says "For" and
+names that value. Without it they would do nothing, so the call is refused and nothing
+starts. An empty text, or the value that counts when the argument is left out, is taken as
+not given.
+
+```json
+{"sample_count": 100}
+```
+
+```json
+{
+  "error": "sample_count needs frames \"sdk_sample\".",
+  "next": "Call again with frames set to \"sdk_sample\", or leave sample_count out."
+}
+```
 
 Called with no arguments:
 

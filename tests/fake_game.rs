@@ -319,6 +319,169 @@ async fn a_made_up_passphrase_with_blanks_around_it_is_the_one_a_client_sends() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_argument_that_would_do_nothing_is_refused_and_the_answer_says_what_it_needs() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    let scenarios = "frames \"flight\", \"on_foot\" or \"all_readings\"";
+    let cases = [
+        (
+            json!({"frames": "sdk_sample", "loops": 3}),
+            "loops",
+            scenarios,
+        ),
+        (
+            json!({"sample_count": 100}),
+            "sample_count",
+            "frames \"sdk_sample\"",
+        ),
+        (
+            json!({"frames": "flight", "capture_path": "/made-up/x.bin"}),
+            "capture_path",
+            "frames \"capture\"",
+        ),
+        (
+            json!({"frames": "none", "frames_json": "[{}]"}),
+            "frames_json",
+            "frames \"json\"",
+        ),
+        // The file alone chooses "capture": then the frames given as text do nothing.
+        (
+            json!({"capture_path": "/made-up/x.bin", "frames_json": "[{}]"}),
+            "frames_json",
+            "frames \"json\"",
+        ),
+        (
+            json!({"list_actions": "fail", "list_actions_ok_calls": 3}),
+            "list_actions_ok_calls",
+            "list_actions \"ok_then_fail\"",
+        ),
+    ];
+    for (arguments, name, needs) in &cases {
+        let refused = client.err("telemetry_mock_start", arguments.clone()).await;
+        assert_eq!(
+            refused["error"],
+            format!("{name} needs {needs}."),
+            "{arguments}"
+        );
+        let next = refused["next"].as_str().expect("next");
+        assert!(
+            next.ends_with(&format!(", or leave {name} out.")),
+            "{arguments}: {next}"
+        );
+    }
+    // A message for an error that the same call takes away.
+    let refused = client
+        .err(
+            "telemetry_mock_start",
+            json!({"trigger_error_code": "OK", "trigger_error_message": "made-up"}),
+        )
+        .await;
+    assert!(
+        refused["error"]
+            .as_str()
+            .unwrap()
+            .contains("needs an error"),
+        "{refused}"
+    );
+    // OK is no error: a stream that ends with it is "end_stream", a list "ok".
+    for arguments in [
+        json!({"after_frames": "abort", "abort_code": "OK"}),
+        json!({"list_actions": "fail", "list_actions_code": "OK"}),
+    ] {
+        let refused = client.err("telemetry_mock_start", arguments.clone()).await;
+        assert!(
+            refused["error"].as_str().unwrap().contains("\"OK\""),
+            "{arguments}: {refused}"
+        );
+        assert!(
+            refused["next"].as_str().unwrap().contains("UNAVAILABLE"),
+            "{arguments}: {refused}"
+        );
+    }
+    let status = client.ok("telemetry_mock_status", json!({})).await;
+    assert_eq!(status["running"], false, "none of them started: {status}");
+
+    // The same for a fake game that runs, where no frames are named.
+    client.ok("telemetry_mock_start", json!({})).await;
+    let before = client.ok("telemetry_mock_status", json!({})).await;
+    for arguments in [json!({"loops": 3}), json!({"sample_count": 77})] {
+        let refused = client
+            .err("telemetry_mock_reconfigure", arguments.clone())
+            .await;
+        assert!(
+            refused["error"].as_str().unwrap().contains("needs frames"),
+            "{arguments}: {refused}"
+        );
+    }
+    let after = client.ok("telemetry_mock_status", json!({})).await;
+    assert_eq!(before["settings"], after["settings"]);
+
+    // A call that sets nothing says so, and does not promise a change.
+    for arguments in [json!({}), json!({"loops": 20, "capture_path": ""})] {
+        let same = client
+            .ok("telemetry_mock_reconfigure", arguments.clone())
+            .await;
+        assert!(
+            same["next"]
+                .as_str()
+                .unwrap()
+                .starts_with("Nothing changed"),
+            "{arguments}: {same}"
+        );
+        assert_eq!(before["settings"], same["settings"]);
+    }
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_call_that_fills_in_every_argument_is_the_call_without_them() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    let plain = client.ok("telemetry_mock_start", json!({})).await;
+    client.ok("telemetry_mock_stop", json!({})).await;
+
+    // Some clients send every argument of a tool: with its default, or with an empty text
+    // or null for the ones they leave out.
+    let defaults = json!({
+        "frames": "flight", "loops": 20, "sample_count": 10, "capture_path": "",
+        "frames_json": "", "interval_ms": 50, "after_frames": "freeze",
+        "abort_code": "UNAVAILABLE", "abort_message": "", "corrupt_frames": [],
+        "passphrase": "", "actions": null, "list_actions": "ok", "list_actions_ok_calls": 1,
+        "list_actions_code": "UNAVAILABLE", "list_actions_message": "", "trigger_status": "OK",
+        "trigger_status_for": [], "trigger_error_code": "OK", "trigger_error_message": ""
+    });
+    let blanks = json!({
+        "frames": "", "loops": null, "sample_count": null, "capture_path": " ",
+        "frames_json": " ", "interval_ms": null, "after_frames": "", "abort_code": "",
+        "abort_message": " ", "corrupt_frames": null, "passphrase": " ", "actions": null,
+        "list_actions": "", "list_actions_ok_calls": null, "list_actions_code": "",
+        "list_actions_message": " ", "trigger_status": "", "trigger_status_for": null,
+        "trigger_error_code": "", "trigger_error_message": " "
+    });
+    let tools = client.tools().await;
+    let schema = tools
+        .iter()
+        .find(|tool| tool["name"] == "telemetry_mock_start")
+        .expect("the tool")["inputSchema"]["properties"]
+        .as_object()
+        .expect("the arguments")
+        .clone();
+    for filled in [defaults, blanks] {
+        for name in schema.keys() {
+            assert!(filled.get(name).is_some(), "add {name} to this test");
+        }
+        let started = client.ok("telemetry_mock_start", filled.clone()).await;
+        assert_eq!(started["settings"], plain["settings"], "{filled}");
+        assert_eq!(started["frames_from"], plain["frames_from"], "{filled}");
+        // On a fake game that runs, the same call is taken as well.
+        let same = client.ok("telemetry_mock_reconfigure", filled).await;
+        assert_eq!(same["settings"], plain["settings"]);
+        client.ok("telemetry_mock_stop", json!({})).await;
+    }
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn all_readings_gives_every_catalog_field_data_and_the_start_says_so() {
     let mut harness = Harness::start().await;
     let client = &mut harness.client;
