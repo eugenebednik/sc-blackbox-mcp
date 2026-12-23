@@ -21,7 +21,7 @@
 //!   is said.
 //! - **What it keeps.** [`RECORD_FILE`], beside the settings file: when it last asked, and
 //!   the newest version the site named. `sc-blackbox-mcp setup --forget` removes it, and so
-//!   does switching the check off.
+//!   does `setup --version-check off`. With the environment variable it stays.
 //!
 //! The check never changes the program. Only `sc-blackbox-mcp update`, typed by a person
 //! or by their agent after the person said yes, does that ([`crate::update`]).

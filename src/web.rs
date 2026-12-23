@@ -20,16 +20,20 @@
 //!
 //! Every request is the same: `GET` over https only, also after a redirect, TLS 1.2 or
 //! newer, the header `User-Agent: sc-blackbox-mcp/<version>` and an `Accept` header,
-//! nothing else about the sender, a time limit and a size limit. curl's own settings file
+//! nothing else about the sender, a time limit and a size limit. curl is stopped when it
+//! does not keep to them. curl's own settings file
 //! (`.curlrc`) is not read, so nothing there can add a header, a cookie or switch the
 //! certificate check off. A proxy that the environment names for curl
 //! (`HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`) is used.
 
 use std::{
     fmt,
+    io::{self, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::Duration,
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
 };
 
 use crate::VERSION;
@@ -104,16 +108,79 @@ impl Fetch for SystemCurl {
             return Err(FetchError::NotHttps);
         }
         let curl = curl().ok_or(FetchError::NoCurl)?;
-        let output = curl_command(&curl, url, accept, limits)
-            .output()
-            .map_err(|error| FetchError::Unreachable(format!("curl did not start ({error})")))?;
-        let said = String::from_utf8_lossy(&output.stderr);
-        match output.status.code() {
-            Some(0) if output.stdout.len() as u64 > limits.max_bytes => Err(FetchError::TooLarge),
-            Some(0) => Ok(output.stdout),
-            code => Err(failure(code, &said)),
-        }
+        run(curl_command(&curl, url, accept, limits), limits)
     }
+}
+
+/// How much longer than its own time limit curl may take before it is stopped.
+const GRACE: Duration = Duration::from_secs(2);
+
+/// The most that is kept of what curl says when it fails. One line of it is used.
+const SAID_LIMIT: u64 = 16 * 1024;
+
+/// Runs curl with [`curl_command`], reads its answer and waits for its end.
+///
+/// curl keeps to both limits itself, with two gaps: before version 8.4 it does not stop at
+/// a size that the site did not name beforehand, and a curl that hangs keeps to nothing. So
+/// it is stopped here as soon as more than `max_bytes` have come, or [`GRACE`] after its
+/// time.
+fn run(mut command: Command, limits: Limits) -> Result<Vec<u8>, FetchError> {
+    let failed =
+        |what: &str, error: io::Error| FetchError::Unreachable(format!("curl {what} ({error})"));
+    let mut curl = command
+        .spawn()
+        .map_err(|error| failed("did not start", error))?;
+    let end = Instant::now() + limits.timeout + GRACE;
+    let answer = read_beside(curl.stdout.take(), limits.max_bytes.saturating_add(1));
+    let said = read_beside(curl.stderr.take(), SAID_LIMIT);
+    let result = (|| {
+        let time_left = || end.saturating_duration_since(Instant::now());
+        let answer = answer
+            .recv_timeout(time_left())
+            .map_err(|_| FetchError::TimedOut)?
+            .map_err(|error| failed("gave an answer that could not be read", error))?;
+        if answer.len() as u64 > limits.max_bytes {
+            return Err(FetchError::TooLarge);
+        }
+        // The answer is over, so curl ends now. Rust has no wait with a time limit.
+        let status = loop {
+            match curl.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if time_left().is_zero() => return Err(FetchError::TimedOut),
+                Ok(None) => thread::sleep(Duration::from_millis(5)),
+                Err(error) => return Err(failed("did not end as it should", error)),
+            }
+        };
+        if status.success() {
+            return Ok(answer);
+        }
+        let said = said.recv_timeout(time_left());
+        let said = said.ok().and_then(Result::ok).unwrap_or_default();
+        Err(failure(status.code(), &String::from_utf8_lossy(&said)))
+    })();
+    // Where curl has ended already, neither does anything.
+    let _ = curl.kill();
+    let _ = curl.wait();
+    result
+}
+
+/// Reads `pipe` in a thread of its own and hands over its first `limit` bytes as soon as
+/// they are there. What comes after them is read too and dropped, so that curl never waits
+/// for room in the pipe.
+fn read_beside(
+    pipe: Option<impl Read + Send + 'static>,
+    limit: u64,
+) -> mpsc::Receiver<io::Result<Vec<u8>>> {
+    let (sender, receiver) = mpsc::channel();
+    if let Some(mut pipe) = pipe {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let read = pipe.by_ref().take(limit).read_to_end(&mut bytes);
+            let _ = sender.send(read.map(|_| bytes));
+            let _ = io::copy(&mut pipe, &mut io::sink());
+        });
+    }
+    receiver
 }
 
 /// The command that starts `curl` for one request: its input closed, what it prints kept,
@@ -341,6 +408,61 @@ mod tests {
         };
         assert_eq!(why, "(6) Could not resolve host: x");
         assert!(FetchError::NoCurl.to_string().contains("curl"));
+    }
+
+    /// Runs a script in curl's place, with these limits, and says how long it took.
+    #[cfg(unix)]
+    fn run_in_curls_place(
+        script: &str,
+        seconds: u64,
+        max_bytes: u64,
+    ) -> (Result<Vec<u8>, FetchError>, Duration) {
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let timeout = Duration::from_secs(seconds);
+        let start = Instant::now();
+        let answer = run(command, Limits { timeout, max_bytes });
+        (answer, start.elapsed())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn curl_is_stopped_as_soon_as_its_answer_is_too_large() {
+        // As a curl before 8.4 does when the site does not say the size: it goes on.
+        let (answer, took) = run_in_curls_place("printf 12345; exec sleep 30", 60, 4);
+        assert_eq!(answer, Err(FetchError::TooLarge));
+        assert!(
+            took < Duration::from_secs(20),
+            "it was not stopped: {took:?}"
+        );
+        let (answer, _) = run_in_curls_place("printf 1234", 60, 4);
+        assert_eq!(answer, Ok(b"1234".to_vec()), "the limit itself is allowed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn curl_is_stopped_when_it_goes_on_after_its_time() {
+        for script in ["exec sleep 30", "exec sleep 30 >&- 2>&-"] {
+            let (answer, took) = run_in_curls_place(script, 0, 4);
+            assert_eq!(answer, Err(FetchError::TimedOut), "{script}");
+            assert!(took < Duration::from_secs(20), "{script}: {took:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn however_much_curl_says_its_answer_and_its_reason_are_read() {
+        // More on standard error than a pipe holds, before and after the answer.
+        let much = "head -c 200000 /dev/zero >&2";
+        let (answer, _) = run_in_curls_place(&format!("{much}; printf 1234; {much}"), 60, 4);
+        assert_eq!(answer, Ok(b"1234".to_vec()));
+        let refused = "echo 'curl: (22) The requested URL returned error: 404' >&2";
+        let (answer, _) = run_in_curls_place(&format!("{refused}; {much}; exit 22"), 60, 4);
+        assert_eq!(answer, Err(FetchError::Status(404)));
     }
 
     #[test]

@@ -545,8 +545,10 @@ agent again.
   ```
 
   or the environment variable `SC_BLACKBOX_VERSION_CHECK=off` where your agent starts the
-  server. Off, the program asks no site and removes `version-check.json`.
-  `sc-blackbox-mcp setup --version-check on` switches it on again.
+  server. Off, the program asks no site. The command also removes `version-check.json`.
+  With the variable that file stays, until you run the command or
+  `sc-blackbox-mcp setup --forget`.
+  `sc-blackbox-mcp setup --version-check on` switches the check on again.
 
 `sc-blackbox-mcp update` is not part of the check: it reaches GitHub (`api.github.com`
 and `github.com`) only when it is typed.

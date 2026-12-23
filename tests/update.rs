@@ -249,6 +249,150 @@ fn a_newer_release_replaces_the_program_and_brings_an_unchanged_skill_up_to_date
     assert!(skill_file("SKILL.md").is_some());
 }
 
+/// The updater of `place`, whose new program writes a skill that differs from this
+/// program's, as the skill of every newer version does.
+#[cfg(unix)]
+fn updater_with_a_newer_skill(place: &Place) -> Updater {
+    let mut updater = place.updater(github_with_a_good_release(), "sc-blackbox-mcp 9.0.0");
+    let write = updater.run.clone();
+    updater.run = Arc::new(move |program: &Path, arguments: &[&str]| {
+        let ran = write(program, arguments)?;
+        if let ["skill", folder, "--replace"] = arguments {
+            let copy = Path::new(folder).join(SKILL_NAME);
+            fs::write(copy.join("SKILL.md"), NEW_SKILL)?;
+        }
+        Ok(ran)
+    });
+    updater
+}
+
+/// What the new version's `SKILL.md` holds in [`updater_with_a_newer_skill`].
+#[cfg(unix)]
+const NEW_SKILL: &str = "the skill of version 9.0.0";
+
+#[cfg(unix)]
+#[test]
+fn a_skill_that_two_folders_share_through_a_link_is_brought_up_to_date_once() {
+    use std::os::unix::fs::symlink;
+
+    // The link is the skill's folder, in the folder that is looked at last and in the one
+    // that is looked at first, or it is the whole skills folder.
+    for (real, linked, whole_folder) in [
+        (".agents/skills", ".claude/skills", false),
+        (".claude/skills", ".agents/skills", false),
+        (".agents/skills", ".claude/skills", true),
+    ] {
+        let place = Place::new();
+        let (real, linked) = (place.home.join(real), place.home.join(linked));
+        write_skill(&real, false).expect("written");
+        if whole_folder {
+            fs::create_dir_all(linked.parent().expect("a folder")).expect("a folder");
+            symlink(&real, &linked).expect("a link");
+        } else {
+            fs::create_dir_all(&linked).expect("a folder");
+            symlink(real.join(SKILL_NAME), linked.join(SKILL_NAME)).expect("a link");
+        }
+
+        let mut terminal = ScriptedTerminal::new(&[], &[]);
+        assert!(update(&mut terminal, &updater_with_a_newer_skill(&place)));
+
+        let ran = place.ran.lock().expect("lock").clone();
+        assert_eq!(ran.len(), 2, "--version, then the skill once: {ran:?}");
+        assert_eq!(ran[1].1, ["skill", &real.to_string_lossy(), "--replace"]);
+        let read = fs::read_to_string(real.join(SKILL_NAME).join("SKILL.md"));
+        assert_eq!(read.expect("read"), NEW_SKILL);
+        let printed = terminal.printed();
+        for line in [
+            format!("  {}: brought up to date.", real.join(SKILL_NAME).display()),
+            format!(
+                "  {}: the same folder as {}.",
+                linked.join(SKILL_NAME).display(),
+                real.join(SKILL_NAME).display()
+            ),
+        ] {
+            assert!(printed.contains(&line), "{line:?} is not in:\n{printed}");
+        }
+        for wrong in ["left alone", "could not be written"] {
+            assert!(!printed.contains(wrong), "{wrong:?} is in:\n{printed}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_skill_that_is_only_a_link_is_left_and_the_command_for_its_real_folder_is_named() {
+    use std::os::unix::fs::symlink;
+
+    for own_changes in [false, true] {
+        let place = Place::new();
+        let real = place.home.join("dotfiles");
+        write_skill(&real, false).expect("written");
+        let real = fs::canonicalize(real.join(SKILL_NAME)).expect("there");
+        if own_changes {
+            fs::write(real.join("SKILL.md"), "my own notes").expect("written");
+        }
+        let linked = place.home.join(".claude").join("skills");
+        fs::create_dir_all(&linked).expect("a folder");
+        symlink(&real, linked.join(SKILL_NAME)).expect("a link");
+
+        let mut terminal = ScriptedTerminal::new(&[], &[]);
+        assert!(update(&mut terminal, &updater_with_a_newer_skill(&place)));
+
+        let ran = place.ran.lock().expect("lock").clone();
+        assert_eq!(ran.len(), 1, "only --version: {ran:?}");
+        let printed = terminal.printed();
+        let command = format!("sc-blackbox-mcp skill \"{}\" --replace", real.display());
+        assert!(printed.contains(&command), "{printed}");
+        assert_eq!(
+            printed.contains("left alone, because 1 file differs"),
+            own_changes,
+            "{printed}"
+        );
+        assert_eq!(
+            printed.contains(&format!("is a link to {}", real.display())),
+            !own_changes,
+            "{printed}"
+        );
+        // The command that is named does what it says.
+        let written = write_skill(&real, true).expect("written through no link");
+        assert_eq!(written.folder, real);
+    }
+}
+
+#[test]
+fn the_skill_in_kiros_folder_is_brought_up_to_date() {
+    let place = Place::new();
+    let kiro = place.home.join(".kiro").join("skills");
+    write_skill(&kiro, false).expect("written");
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    let updater = place.updater(github_with_a_good_release(), "sc-blackbox-mcp 9.0.0");
+    assert!(update(&mut terminal, &updater));
+    let line = format!("  {}: brought up to date.", kiro.join(SKILL_NAME).display());
+    assert!(terminal.printed().contains(&line), "{}", terminal.printed());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_folder_of_another_name_is_to_be_removed_first() {
+    // `skill FOLDER` would make a folder `sc-blackbox` inside the one the link leads to.
+    let place = Place::new();
+    let real = place.home.join("my-copy");
+    let written = write_skill(&place.home, false).expect("written").folder;
+    fs::rename(written, &real).expect("renamed");
+    let linked = place.home.join(".claude").join("skills");
+    fs::create_dir_all(&linked).expect("a folder");
+    std::os::unix::fs::symlink(&real, linked.join(SKILL_NAME)).expect("a link");
+
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    assert!(update(&mut terminal, &updater_with_a_newer_skill(&place)));
+    let printed = terminal.printed();
+    let step = format!(
+        "remove the link, then run sc-blackbox-mcp skill \"{}\"\n",
+        linked.display()
+    );
+    assert!(printed.contains(&step), "{printed}");
+}
+
 #[test]
 fn a_download_that_does_not_match_its_checksum_is_refused_and_nothing_changes() {
     let place = Place::new();
@@ -461,6 +605,9 @@ fn the_skills_folders_are_the_ones_the_agents_pages_name() {
             }
         }
     }
+    // Kiro's folder for a person's own skills, as https://kiro.dev/docs/skills/ says, whether
+    // or not a page names it.
+    named.push(".kiro/skills".to_owned());
     named.sort();
     named.dedup();
     let mut known: Vec<String> = SKILLS_FOLDERS.iter().map(|f| (*f).to_owned()).collect();

@@ -20,7 +20,8 @@
 //! 6. It lets the new program write its skill again into each skills folder of
 //!    [`SKILLS_FOLDERS`] that holds an unchanged copy of this version's skill, as
 //!    `sc-blackbox-mcp skill FOLDER --replace` does. A copy with changes is left alone,
-//!    and the person is given the line that replaces it.
+//!    and the person is given the line that replaces it. A copy that several folders share
+//!    through a link is written once, and none is written through a link.
 //!
 //! A program that cargo built from source is not replaced ([`built_from_source`]): the
 //! person is told the `git pull` and `cargo install` steps instead.
@@ -39,7 +40,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     cli::Terminal,
-    skill::{skill_file, skill_files, SKILL_NAME},
+    skill::{skill_file, skill_files, skill_folder, SKILL_NAME},
     version::{day_of_text, Version},
     web::{no_window, Fetch, FetchError, Limits},
 };
@@ -63,15 +64,16 @@ const CLAUDE_DESKTOP: &str =
 /// Where a problem is reported.
 const ISSUES: &str = "https://github.com/eugenebednik/sc-blackbox-mcp/issues";
 
-/// The skills folders, below the home folder, that the pages in `docs/agents/` name. A
-/// test compares the two.
-pub const SKILLS_FOLDERS: [&str; 6] = [
+/// The skills folders, below the home folder, that the pages in `docs/agents/` name, and
+/// the one of Kiro. A test compares them with the pages.
+pub const SKILLS_FOLDERS: [&str; 7] = [
     ".agents/skills",
     ".claude/skills",
     ".cline/skills",
     ".copilot/skills",
     ".gemini/skills",
     ".junie/skills",
+    ".kiro/skills",
 ];
 
 /// The largest archive that is downloaded, and the largest program taken out of it.
@@ -768,20 +770,71 @@ fn write_program(path: &Path, bytes: &[u8], like: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// A copy of the skill that was found in one of the [`SKILLS_FOLDERS`].
+struct FoundCopy {
+    /// The skills folder.
+    folder: PathBuf,
+    /// The skill's own folder in it.
+    copy: PathBuf,
+    /// The same folder with every link followed: two copies that have it in common are one.
+    real: PathBuf,
+    /// Whether the skill's own folder is a link. The skill is written through none.
+    is_link: bool,
+    /// How it compares with the skill of this program, the old one.
+    state: SkillCopy,
+}
+
+impl FoundCopy {
+    /// The copy in `folder`, if there is one.
+    fn look(folder: PathBuf) -> Option<Self> {
+        let copy = folder.join(SKILL_NAME);
+        copy.join("SKILL.md").is_file().then(|| FoundCopy {
+            real: fs::canonicalize(&copy).unwrap_or_else(|_| copy.clone()),
+            is_link: fs::symlink_metadata(&copy).is_ok_and(|at| at.file_type().is_symlink()),
+            state: compare_skill(&copy),
+            folder,
+            copy,
+        })
+    }
+
+    /// What the person types to replace this copy with the skill of the new program.
+    fn command(&self) -> String {
+        if !self.is_link {
+            format!(
+                "sc-blackbox-mcp skill \"{}\" --replace",
+                self.folder.display()
+            )
+        } else if skill_folder(&self.real) == self.real {
+            format!(
+                "sc-blackbox-mcp skill \"{}\" --replace",
+                self.real.display()
+            )
+        } else {
+            // The command would make a folder `sc-blackbox` inside the one the link leads to.
+            format!(
+                "remove the link, then run sc-blackbox-mcp skill \"{}\"",
+                self.folder.display()
+            )
+        }
+    }
+}
+
 /// Brings each unchanged copy of the skill up to date, with the new program at `program`.
 fn refresh_skills(terminal: &mut dyn Terminal, updater: &Updater, program: &Path) {
     let Some(home) = &updater.home else {
         terminal.say("The skill: the home folder is not known, so no copy was looked for. Run the line that adds the skill, from your agent's page, once more with --replace at the end.");
         return;
     };
-    let found: Vec<PathBuf> = SKILLS_FOLDERS
+    // Every copy is compared before the first one is written: through a link, two of them
+    // can be the same folder.
+    let found: Vec<FoundCopy> = SKILLS_FOLDERS
         .iter()
         .map(|folder| {
             folder
                 .split('/')
                 .fold(home.clone(), |path, part| path.join(part))
         })
-        .filter(|folder| folder.join(SKILL_NAME).join("SKILL.md").is_file())
+        .filter_map(FoundCopy::look)
         .collect();
     let desktop = format!(
         "  If you uploaded the skill into Claude Desktop, upload the new one as step 3 of {CLAUDE_DESKTOP} says."
@@ -792,12 +845,30 @@ fn refresh_skills(terminal: &mut dyn Terminal, updater: &Updater, program: &Path
         return;
     }
     terminal.say("The skill:");
-    for folder in found {
-        let copy = folder.join(SKILL_NAME);
-        let line = format!("sc-blackbox-mcp skill \"{}\" --replace", folder.display());
-        match compare_skill(&copy) {
+    for this in &found {
+        let copy = &this.copy;
+        // Of the paths that lead to one folder, the first that is no link stands for all.
+        let first = found
+            .iter()
+            .filter(|other| other.real == this.real)
+            .min_by_key(|other| other.is_link);
+        if let Some(first) = first.filter(|first| first.copy != *copy) {
+            terminal.say(&format!(
+                "  {}: the same folder as {}.",
+                copy.display(),
+                first.copy.display()
+            ));
+            continue;
+        }
+        let line = this.command();
+        match &this.state {
+            SkillCopy::Unchanged if this.is_link => terminal.say(&format!(
+                "  {}: not brought up to date, because it is a link to {}, and the skill is written through no link. To bring it up to date: {line}",
+                copy.display(),
+                this.real.display()
+            )),
             SkillCopy::Unchanged => {
-                let folder_text = folder.to_string_lossy().into_owned();
+                let folder_text = this.folder.to_string_lossy().into_owned();
                 match (updater.run)(program, &["skill", &folder_text, "--replace"]) {
                     Ok(ran) if ran.success => {
                         terminal.say(&format!("  {}: brought up to date.", copy.display()));
