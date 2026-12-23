@@ -14,8 +14,9 @@ Checked against the official documentation on 2026-12-23:
 - Skills: <https://opencode.ai/docs/skills/>
 - Permissions: <https://opencode.ai/docs/permissions/>
 
-Not run: OpenCode is not installed on the computer this page was written on, a Mac.
-The steps follow the documentation above. Nothing on this page was tried on Windows.
+The commands `opencode mcp add` and `opencode mcp list` were run on a Mac on 2026-12-23 with
+OpenCode 2.6.7. Nothing else was: no conversation, and nothing on Windows. The rest follows
+the documentation above.
 What the command in step 1 writes, and where, was read in the source of OpenCode 2.6.7.
 
 ## Before you start
@@ -51,7 +52,7 @@ version 1 the entry looks different: <https://opencode.ai/v1/docs/mcp-servers/>.
 ## 1. Add the server
 
 ```
-opencode mcp add sc-blackbox --global -- PROGRAM
+opencode mcp add sc-blackbox --global -- "PROGRAM"
 ```
 
 `--global` makes the server available in all your projects. OpenCode writes the entry into
@@ -84,8 +85,9 @@ what they do.
 opencode mcp list
 ```
 
-`sc-blackbox` is in the list, with the word `connected`. Inside OpenCode, `/mcps` shows the
-same.
+`sc-blackbox` is in the list, with the word `connected`. The first time in a folder it takes
+some seconds: if it says `No MCP servers configured` or `pending`, wait five seconds and run it
+again. Inside OpenCode, `/mcps` shows the same.
 
 OpenCode does not show the server's tools one by one in the agent's own list: the agent calls
 them through a tool named `execute`. If it says that it has no tool `sdk_overview`, ask:

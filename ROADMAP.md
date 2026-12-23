@@ -11,8 +11,7 @@ To suggest something, open an issue of the kind "Feature or new API" at
 
 ## What the project means to do
 
-**Tell you when a new version is out.** This is built for the next release (the part
-"Unreleased" of [CHANGELOG.md](CHANGELOG.md)):
+**Tell you when a new version is out.** This is built, and stays:
 
 - A check for a new version, once a day at most. It asks the project's site,
   blackbox.development.sc, for one small file, `latest.json`, and sends nothing about you.
@@ -24,7 +23,9 @@ To suggest something, open an issue of the kind "Feature or new API" at
   only when you type it, or your agent does after your yes.
 
 **Keep up with CIG's SDK.** Each Monday a check compares CIG's newest SDK release with the
-one this project is built on, and opens an issue when CIG's is newer. The project then moves
+one this project is built on, and opens an issue when CIG's is newer. The issue names every
+new reading, state and action, because each belongs in the fake game. A second check does the
+same for the list of the game's actions that CIG publishes. The project then moves
 to the new release, as [guides/general/updating-the-sdk.md](guides/general/updating-the-sdk.md)
 says, and makes a new release of the program. When CIG adds an API to the SDK, the project
 adds it as a module of its own, as

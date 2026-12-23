@@ -56,7 +56,7 @@ on Windows, write each `\` of the path twice:
 With the Cline CLI:
 
 ```
-cline mcp add sc-blackbox --yes -- PROGRAM
+cline mcp add sc-blackbox --yes -- "PROGRAM"
 ```
 
 It writes the entry into `cline_mcp_settings.json` in the folder `.cline/data/settings` of

@@ -17,13 +17,15 @@ made them.
 ## CIG's files: the Star Citizen Developer Terms and Licence
 
 Some files are unchanged copies from the Star Citizen SDK by Cloud Imperium Games (CIG),
-release `sc-5.0.4` of <https://github.com/cig-oss/starcitizen-sdk>. They are CIG's. CIG's
-licence, the Star Citizen Developer Terms and Licence, and CIG's notice cover them, and
+release `sc-5.0.4` of <https://github.com/cig-oss/starcitizen-sdk>. One more is from CIG's
+Stream Deck plugin StarDeck, release `v1.0.1` of
+<https://github.com/cig-oss/sc-stardeck-plugin>. They are CIG's. CIG's licence, the Star Citizen Developer Terms and Licence, and CIG's notice cover them, and
 both lie unchanged beside each set of copies.
 
 | Folder | CIG's files in it | CIG's licence and notice |
 |---|---|---|
 | `sdk/sc-5.0.4/` | Every file but `PROVENANCE.md`: CIG's documents, the two schema files `api.proto` and `types.proto`, and CIG's trademark page. | `sdk/sc-5.0.4/LICENSE` and `NOTICE` |
+| `sdk/stardeck-v1.0.1/` | Every file but `PROVENANCE.md`: `actions.toml`, CIG's list of the game's actions. | `sdk/stardeck-v1.0.1/LICENSE` and `NOTICE` |
 | `skills/sc-blackbox/references/sdk/` | Every file but `README.md`: the two schema files. | `LICENSE` and `NOTICE` in that folder |
 | `examples/typescript/sdk/sc-5.0.4/` | Every file but `PROVENANCE.md`: the two schema files. | `LICENSE` and `NOTICE` in that folder |
 | `examples/phone-dashboard/sdk/sc-5.0.4/` | Every file but `PROVENANCE.md`: the two schema files. | `LICENSE` and `NOTICE` in that folder |
@@ -36,7 +38,7 @@ comes from. Tests fail when a copy differs from CIG's file.
 No generated code is kept in this repository. It is made when something is built or run:
 
 - The build of the program compiles the two schema files into a description of the API
-  and puts it, with CIG's documents, into the program. The build also fetches CIG's four
+  and puts it, with CIG's documents and CIG's list of actions, into the program. The build also fetches CIG's four
   Rust crates from CIG's repository and compiles them in.
 - The two examples read the schema files when they start. They write no generated code.
 

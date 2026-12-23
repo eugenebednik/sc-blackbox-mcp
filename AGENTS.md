@@ -124,7 +124,7 @@ examples' tests and the site. [CONTRIBUTING.md](CONTRIBUTING.md) says how a chan
 | `src/` | The program: one binary, `sc-blackbox-mcp`. `src/lib.rs` says how it is put together. |
 | `tests/` | The tests. `tests/common/mod.rs` has the stand-ins they share. |
 | `guides/` | The guides the server gives through `sdk_guide`. Adding a guide is adding a file. |
-| `sdk/` | Unchanged copies of CIG's SDK files for one release, with CIG's licence. |
+| `sdk/` | Unchanged copies of CIG's files, with CIG's licence: the SDK's for one release, and the list of the game's actions from CIG's Stream Deck plugin. |
 | `skills/sc-blackbox/` | The skill. All but `SKILL.md` and one note are copies: see below. |
 | `docs/` | The documents for people, and under `docs/agents/` one page for each agent. |
 | `docs/architecture.md`, `docs/security-model.md` | How the program is put together; what it promises about security, and why the promises hold. Change them with the code they describe. |
@@ -206,7 +206,10 @@ does not.
 Each Monday the workflow `.github/workflows/sdk-watch.yml` compares CIG's newest release
 with `Cargo.toml` and opens an issue with the steps as a checklist. The issue names each
 new reading, state and action. To make the same
-comparison yourself, run `node scripts/ci/sdk-watch.mjs`.
+comparison yourself, run `node scripts/ci/sdk-watch.mjs`. It also compares the list of the
+game's actions in `sdk/` with the newest one that CIG publishes; by hand that is
+`node scripts/ci/actions-watch.mjs`. The last part of the first guide says how to take over a
+new list.
 
 ## The pointer files
 

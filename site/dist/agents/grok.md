@@ -19,8 +19,9 @@ Checked against the official documentation on 2026-12-23:
 - The commands: <https://docs.grok.com/build/cli/reference>
 - The published source and its user guide, older than version 2.0: <https://github.com/xai-org/grok-build>
 
-Not run: Grok Build is not installed on the computer this page was written on, a Mac.
-The steps follow the documentation above. Nothing on this page was tried on Windows.
+The commands `grok mcp add`, `grok mcp doctor`, `grok mcp remove` and the one of step 3 were
+run on a Mac on 2026-12-23 with Grok Build 2.0.25, and with 1.0.116. Nothing else was: no
+conversation, and nothing on Windows. The rest follows the documentation above.
 Which entry comes first when two files have one is from the user guide in the source.
 
 ## Before you start
@@ -49,14 +50,13 @@ this project's steps, it is the file `.local/bin/sc-blackbox-mcp` in your home f
 Below, `PROGRAM` stands for the full path. Write the real path in its place.
 
 The steps are for Grok Build 2.0 and later: `grok --version` shows a number that starts with
-`2.`. If you have the older Grok CLI, its documentation says to run
-`grok update --channel unified`. The community project grok-cli (the package `grok-dev`) also
+`2.`. The commands on this page also work in 1.0.116. The community project grok-cli (the package `grok-dev`) also
 has the command `grok`, and is another program: for that one, read [other.md](https://blackbox.development.sc/agents/other.md).
 
 ## 1. Add the server
 
 ```
-grok mcp add sc-blackbox -- PROGRAM
+grok mcp add sc-blackbox -- "PROGRAM"
 ```
 
 Grok writes the entry into `~/.grok/config.toml`, the file `config.toml` in the folder
@@ -65,6 +65,8 @@ Grok writes the entry into `~/.grok/config.toml`, the file `config.toml` in the 
 ```toml
 [mcp_servers.sc-blackbox]
 command = "PROGRAM"
+args = []
+enabled = true
 ```
 
 If you write the entry by hand on Windows, put the path between single quotes
@@ -86,8 +88,8 @@ what they do.
 grok mcp doctor sc-blackbox
 ```
 
-It tests the entry and the connection, and says what is wrong when the server does not
-connect. What the program itself wrote is then in
+It tests the entry and the connection. All is well when it says `28 tools discovered` and
+`Found 1 healthy, 0 failing.` Otherwise it says what is wrong. What the program itself wrote is then in
 `~/.grok/logs/mcp/sc-blackbox.stderr.log`. Inside Grok, `/mcps` lists the server with its
 switch.
 

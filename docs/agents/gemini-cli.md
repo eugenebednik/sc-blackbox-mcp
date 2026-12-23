@@ -22,8 +22,10 @@ Checked against the official documentation on 2026-12-23:
 - Extensions: <https://geminicli.com/docs/extensions/reference/>
 - Who can use Gemini CLI: <https://github.com/google-gemini/gemini-cli>
 
-Not run: Gemini CLI is not installed on the computer this page was written on, a Mac.
-The steps follow the documentation above. Nothing on this page was tried on Windows.
+The commands `gemini mcp add` and `gemini mcp list`, the second in a folder that was not
+trusted, were run on a Mac on 2026-12-23 with Gemini CLI 0.74.1, and `gemini skills list` found
+the skill of step 3. Nothing else was: no conversation, and nothing on Windows. The rest
+follows the documentation above.
 Step 2 follows the source of Gemini CLI 0.74.1 where the documentation says something else.
 
 ## Before you start
@@ -54,7 +56,7 @@ Below, `PROGRAM` stands for the full path. Write the real path in its place.
 ## 1. Add the server
 
 ```
-gemini mcp add --scope user sc-blackbox PROGRAM
+gemini mcp add --scope user sc-blackbox "PROGRAM"
 ```
 
 `--scope user` makes the server available in all your projects. Without it, Gemini CLI adds

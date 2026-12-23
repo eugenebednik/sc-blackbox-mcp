@@ -18,6 +18,7 @@ Checked against the official documentation on 2026-12-23:
 
 - Air in the IDEs: <https://www.jetbrains.com/help/air/air-in-ides-overview.html>
 - MCP and skills in Air: <https://www.jetbrains.com/help/air/air-in-ides-extend-agent-capabilities.html>
+- Moving from AI Assistant to Air: <https://www.jetbrains.com/help/ai-assistant/switch-to-air.html>
 - Junie in Air: <https://junie.jetbrains.com/docs/junie-in-air.html>
 - The old Junie plugin: <https://plugins.jetbrains.com/plugin/26104-junie-the-ai-coding-agent-by-jetbrains>
 - MCP in Junie: <https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html>
@@ -67,7 +68,8 @@ always apply"; `sc-blackbox-mcp --help` says what they do.
 
 ### JetBrains Air
 
-1. Open **Settings**, then **AI**, then **Air**, then **MCP Servers**.
+1. Open **Settings**, then **AI**, then **Air**, then **MCP Servers**. In version 2026.2,
+   **Air** is under **Other Settings** instead of **AI**.
 2. Click **Edit MCPs**. That opens the file `mcp.json` in the folder `.jetbrains/mcp` of your
    home folder (`~/.jetbrains/mcp/mcp.json`).
 3. Add the entry `sc-blackbox` to `mcpServers`. If the file is empty, this is the whole file.

@@ -83,7 +83,7 @@ If you have the program `devin` (Devin CLI, which most people install separately
 command writes the same entry. `--scope user` makes it count in all your projects:
 
 ```
-devin mcp add --scope user sc-blackbox -- PROGRAM
+devin mcp add --scope user sc-blackbox -- "PROGRAM"
 ```
 
 An older Windsurf keeps its servers in `~/.codeium/windsurf/mcp_config.json`, in the same

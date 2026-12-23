@@ -378,11 +378,11 @@ jobs:
       - name: The site is what its build makes from the documents
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-site.mjs
-      # The weekly workflow sdk-watch runs this script. Its tests also keep the checklist in
+      # The weekly workflow sdk-watch runs both scripts. The tests also keep the checklist in
       # .github/ISSUE_TEMPLATE/sdk-release.md in step with the guide updating-the-sdk.
-      - name: The weekly check for a new SDK release works, and its checklist is the guide's
+      - name: The weekly checks for a new SDK release and a new list of actions work
         if: ${{ !cancelled() }}
-        run: node --test scripts/ci/sdk-watch.test.mjs
+        run: node --test scripts/ci/sdk-watch.test.mjs scripts/ci/actions-watch.test.mjs
       - name: Install Rust (stable)
         if: ${{ !cancelled() }}
         run: |

@@ -19,7 +19,7 @@ answers with the address:
 ```
 "address": "127.0.0.1:63750",
 "frames_from": "the made-up scenario \"flight\", played 20 times in a row",
-"settings": { "frames": 1200, "interval_ms": 50, ... "actions_listed": 36 }
+"settings": { "frames": 1200, "interval_ms": 50, ... "actions_listed": 194 }
 ```
 
 **From the person or a test script, as a command:**
@@ -91,9 +91,12 @@ word for every state. It is no real situation: a turret, the pilot's seat and a 
 screen come within ten seconds, and nothing is ever absent. So test with the flight and on
 foot as well: they show what your app does when a reading is missing.
 
-The fake game lists 36 actions: every one that CIG's SDK names. The SDK has no full list of
-the game's actions. Only a running game has it, and it may list more, so read the list at run
-time. To test with other actions, give them in `actions`.
+The fake game lists 194 actions: every one that CIG publishes, with its category and whether
+it can be held. 193 are on the list of CIG's Stream Deck plugin
+(<https://github.com/cig-oss/sc-stardeck-plugin>, release v1.0.1, file `actions.toml`), which
+CIG calls "A snapshot of the game's triggerable-action list". The one more,
+`v_master_mode_set_stealth`, only the SDK names. A running game may list others, so read the
+list at run time. To test with other actions, give them in `actions`.
 
 Every stream starts the frames from the beginning. `interval_ms` sets the time between two
 frames; the default is 50, the game's own default.
@@ -225,7 +228,7 @@ In a Rust project, the tests can use the SDK's mock directly. `telemetry_mock_st
 the builder calls that make the same fake game:
 
 ```
-MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<36 actions>)).start().await
+MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<194 actions>)).start().await
 ```
 
 ## What the fake game cannot tell you

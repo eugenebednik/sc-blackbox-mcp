@@ -235,6 +235,7 @@ When there are no instruments to show, the page says why, and what to do.
 | The game is not running, or its telemetry is off | Nothing answers on the PC. The page says where to switch telemetry on. | [picture](screenshots/19-game-not-running-real-game.png) |
 | The game refused the passphrase | The passphrase is wrong, or you clicked Regenerate in the game. | [picture](screenshots/18-passphrase-refused-real-game.png) |
 | This device lost the dashboard program | The program on the PC stopped, or the phone left the Wi-Fi. The page comes back by itself. | [picture](screenshots/17-program-stopped.png) |
+| Too many pages are open | The dashboard is open on 16 pages already. Close one: this page then opens by itself. | no picture |
 
 With the fake game the page says "the fake game" where this table says "the game".
 
@@ -378,9 +379,9 @@ npm test
 The last lines of the answer:
 
 ```
-ℹ tests 37
+ℹ tests 42
 ℹ suites 2
-ℹ pass 37
+ℹ pass 42
 ℹ fail 0
 ```
 

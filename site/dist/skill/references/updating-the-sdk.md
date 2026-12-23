@@ -88,7 +88,8 @@ Three ways, from the least work to the most:
   When CIG's release is newer, the last lines start with `To do:` and name this guide. They
   also name every reading, every value of a state and every action that the new release adds,
   each of which step 6 adds to the fake game. The issue of the weekly check lists the same
-  names.
+  names. CIG's full list of actions comes from elsewhere: see
+  [the last part of this guide](#when-only-cigs-list-of-actions-is-new).
 - **CIG's own list.** The releases are at
   <https://github.com/cig-oss/starcitizen-sdk/releases>. The tags, with no browser:
 
@@ -427,10 +428,11 @@ in the game. Step 1 listed the names:
   `src/telemetry/scenario.rs`. That scenario carries everything that the schemas define. A
   test walks the schemas and names each one that is missing. When a flight or a person on
   foot would have it too, add it to those scenarios as well.
-- **An action** that no field of the catalog is bound to: add its name to `NAMED_ACTIONS` in
-  `src/telemetry/mock.rs`. A test names the ones from the schema files. The ones in the
-  comments of `fields.toml` are only in the list of step 1, because the program does not
-  carry that file.
+- **An action**: look for it in `sdk/stardeck-<tag>/actions.toml`, CIG's list of actions. The
+  fake game has every action of that file already. One that is not there goes into
+  `NAMED_ACTIONS` in `src/telemetry/mock.rs`. A test names the ones from the schema files and
+  from the field catalog. The ones in the comments of `fields.toml` are only in the list of
+  step 1, because the program does not carry that file.
 
 ```
 cargo test --lib telemetry::
@@ -523,7 +525,7 @@ Some things change with the SDK without naming its tag. Look at them for each fi
   ```
 
 - **Counts.** The documents say how many values the field catalog has (138) and how many
-  actions the fake game lists (36). If step 3 showed `fields.toml` or the mock changed, ask
+  actions the fake game lists (194). If step 3 showed `fields.toml` or the mock changed, ask
   the server in step 10 and correct each count.
 - **Sentences about what the SDK does.** `src/telemetry/constants.rs` and the guides
   `connection`, `passphrase` and `fields` describe the client's behaviour, checked against
@@ -729,3 +731,61 @@ The weekly check names a crate or a schema package that the server does not cove
 step 3 shows it. Finish this move first, with nothing of the new API in it. Then follow the
 guide `adding-an-api`, in a new pull request. Its step 1 copies the new API's files into the
 same `sdk/<tag>/` folder that this guide made.
+
+## When only CIG's list of actions is new
+
+The SDK names a few of the game's actions. CIG's longer list is a file of its Stream Deck
+plugin, StarDeck, which has releases of its own: `actions.toml` in
+<https://github.com/cig-oss/sc-stardeck-plugin>. The folder `sdk/stardeck-<tag>/` has an
+unchanged copy of it, with CIG's licence and notice. The fake game lists every action in it,
+and `sdk_reference_search` finds them.
+
+Each Monday the same workflow compares the copy with the newest release of StarDeck. When the
+list has changed, it opens an issue titled `New list of actions: StarDeck v1.0.2` that names
+every new action. The same check by hand:
+
+```
+node scripts/ci/actions-watch.mjs
+```
+
+```
+The fake game lists the 193 actions of StarDeck v1.0.1.
+CIG's newest release of StarDeck is v1.0.1.
+Nothing to do: this project has CIG's newest list of actions.
+```
+
+To take over a new list, start on a branch of its own. Type the new tag for `NEW`:
+
+```
+OLD="$(ls sdk | sed -n 's/^stardeck-//p')"
+NEW=v1.0.2
+git mv "sdk/stardeck-$OLD" "sdk/stardeck-$NEW"
+for file in actions.toml LICENSE NOTICE; do
+  curl -fsSL -o "sdk/stardeck-$NEW/$file" "https://raw.githubusercontent.com/cig-oss/sc-stardeck-plugin/$NEW/$file"
+done
+git diff --stat HEAD -M -- sdk
+(cd "sdk/stardeck-$NEW" && shasum -a 256 actions.toml LICENSE NOTICE)
+```
+
+The last two commands print what changed and the three new hashes. Then:
+
+1. Write the tag and the hashes into `sdk/stardeck-<tag>/PROVENANCE.md`.
+2. Change the tag in `src/telemetry/published.rs`, `tests/sdk_copies.rs` and `LICENSING.md`.
+3. When `LICENSE` or `NOTICE` changed, read it, and do what step 8 says about CIG's licence.
+4. Run `cargo test`. The tests that count the actions fail with the new number: correct them.
+   Another one names each action of `NAMED_ACTIONS` that CIG's list has now: take it out
+   there.
+5. Correct the number in the documents too: `git grep -n -w 194 -- docs guides examples`
+   finds it. It is the number on CIG's list and one more, `v_master_mode_set_stealth`, which
+   only the SDK names.
+6. Do steps 9 to 11 above.
+
+The commands and points 1, 2 and 4 were tried on macOS on 2026-12-23 in a throwaway copy,
+back to `v1.0.0`, the release before. Its list is the same, so two made-up lines were added
+to see which tests fail.
+
+GitHub switches the weekly checks off when nothing has happened in the repository for 60
+days: "In a public repository, scheduled workflows are automatically disabled when no
+repository activity has occurred in 60 days." ([GitHub's
+documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule))
+After such a pause, look whether the workflow **SDK watch** is still switched on.

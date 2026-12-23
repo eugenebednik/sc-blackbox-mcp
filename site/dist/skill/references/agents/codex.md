@@ -16,8 +16,9 @@ Checked against the official documentation on 2026-12-23:
 - `AGENTS.md`: <https://learn.chatgpt.com/docs/agent-configuration/agents-md>
 - Approvals and the sandbox: <https://learn.chatgpt.com/docs/agent-approvals-security>
 
-Not run: Codex is not installed on the computer this page was written on, a Mac.
-The steps follow the documentation above. Nothing on this page was tried on Windows.
+The commands `codex mcp add`, `codex mcp list` and the one of step 3 were run on a Mac on
+2026-12-23 with Codex 0.180.0. Nothing else was: no conversation, not the ChatGPT desktop app,
+not the IDE extension, and nothing on Windows. The rest follows the documentation above.
 When Codex asks, which variables it hands on, and that its sandbox also blocks connections
 inside your own computer (on macOS and Linux) was read in the source of Codex 0.180.0.
 The addresses under developers.openai.com/codex lead to these pages now.
@@ -50,7 +51,7 @@ Below, `PROGRAM` stands for the full path. Write the real path in its place.
 ## 1. Add the server
 
 ```
-codex mcp add sc-blackbox -- PROGRAM
+codex mcp add sc-blackbox -- "PROGRAM"
 ```
 
 Codex writes the entry into `~/.codex/config.toml`, the file `config.toml` in the folder

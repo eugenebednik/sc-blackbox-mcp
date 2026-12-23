@@ -307,7 +307,9 @@ function listen() {
 
 /** Asks the program whether this device is paired, and goes to the right screen. */
 async function check() {
-  if (checking) {
+  // Nothing to ask when an earlier check has opened the stream already: this page would
+  // then count itself among the pages that are open.
+  if (checking || source !== null) {
     return;
   }
   checking = true;

@@ -545,8 +545,9 @@ both;</li>
 skill over an unchanged copy of the old one in your agent's skills folder.</li>
 </ul>
 <p>One more small file comes by itself: <code>version-check.json</code>, beside the settings file, where
-the version check notes when it last asked and the newest version it heard of. Switching
-the check off removes it, and so does <code>sc-blackbox-mcp setup --forget</code>.</p>
+the version check notes when it last asked and the newest version it heard of.
+<code>sc-blackbox-mcp setup --version-check off</code> removes it, and so does
+<code>sc-blackbox-mcp setup --forget</code>. With the environment variable alone it stays.</p>
 <p>It writes no log file, and no other cache. It reads your game's files only in <code>setup</code>, and later
 only if you said yes there: then it reads the passphrase from your game's profile, and on
 Windows it looks at the list of running programs to find the game's folder. It never

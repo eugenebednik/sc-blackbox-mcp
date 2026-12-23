@@ -14,6 +14,7 @@ Checked against the official documentation on 2026-12-23:
 - MCP servers: <https://learn.microsoft.com/en-us/visualstudio/ide/mcp-servers?view=visualstudio>
 - A server's entry with `stdio`: <https://learn.microsoft.com/en-us/dotnet/ai/quickstarts/build-mcp-server>
 - Skills: <https://learn.microsoft.com/en-us/visualstudio/ide/copilot-agent-skills?view=visualstudio>
+- Who may use MCP servers: <https://docs.github.com/en/copilot/concepts/customizations/mcp>
 - Instructions: <https://learn.microsoft.com/en-us/visualstudio/ide/copilot-chat-context?view=visualstudio>
 
 Not run: this page was written on a Mac, and Visual Studio runs on Windows only. The steps
@@ -22,6 +23,10 @@ follow the documentation above.
 ## Before you start
 
 You need Visual Studio 2026, or Visual Studio 2022 version 17.14.
+
+If your Copilot comes from a company or an organization (Copilot Business or Enterprise), its
+administrator must have switched on the policy "MCP servers in Copilot". It is off by
+default.
 
 The program `sc-blackbox-mcp` must be on this computer. Check it in PowerShell:
 

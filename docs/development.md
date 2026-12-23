@@ -127,8 +127,8 @@ npm run typecheck
 npm test
 ```
 
-The last line of each run names the numbers. Here they were `pass 28` and `fail 0` for
-`examples/typescript`, and `pass 37` and `fail 0` for `examples/phone-dashboard`.
+The last line of each run names the numbers. Here they were `pass 29` and `fail 0` for
+`examples/typescript`, and `pass 42` and `fail 0` for `examples/phone-dashboard`.
 
 ## Check the documents
 
@@ -200,10 +200,11 @@ repository, the block of `docs/agents-snippet.md` between its two marker lines. 
 extension loads that file into every session of the people who install it, so it holds the
 short guidance for building apps, and not `AGENTS.md`, which is for those who work here.
 
-The files under `sdk/` are unchanged copies of CIG's files for one SDK release, all but
-`PROVENANCE.md`, which says where each comes from. Never change a copy.
+The files under `sdk/` are unchanged copies of CIG's files, all but `PROVENANCE.md`, which
+says where each comes from: one folder for a release of the SDK, and one for the list of the
+game's actions from CIG's Stream Deck plugin. Never change a copy.
 `tests/sdk_copies.rs` fails when one no longer has the checksum written in
-`sdk/<release>/PROVENANCE.md`. [LICENSING.md](../LICENSING.md) says which licence covers
+the `PROVENANCE.md` beside it. [LICENSING.md](../LICENSING.md) says which licence covers
 them.
 
 ## The site
@@ -227,8 +228,8 @@ node site/build.mjs
 ```
 
 ```
-Built site/dist: 107 files, 936 kB. Nothing had changed.
-  index.html  44 kB. Read as text it has 28,262 characters.
+Built site/dist: 107 files, 942 kB. Nothing had changed.
+  index.html  44 kB. Read as text it has 28,314 characters.
   install.md  29 kB, the same text as Markdown.
   agents/     17 pages, one for each agent.
   skill/      the 68 files of the skill as they are, and 15 lists of them.

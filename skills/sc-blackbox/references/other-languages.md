@@ -113,7 +113,7 @@ Run against `sc-blackbox-mcp mock --passphrase test-passphrase`, a script with t
 printed:
 
 ```
-actions: 36 can be triggered
+actions: 194 can be triggered
 frame 1000 | speed 0.0 m/s | altitude 190 m
 frame 1020 | speed 73.3 m/s | altitude 24714 m
 frame 1040 | speed 220.0 m/s | altitude no data
@@ -151,7 +151,7 @@ gives an action another answer (guide `testing`).
 
 `src/telemetry-client.ts` of `examples/phone-dashboard` is the full client: the timeouts,
 the waits, the stop after a refusal, the contract kept between frames. The same file is the
-client of the repository's smaller example, `examples/typescript`, whose 28 tests run it
+client of the repository's smaller example, `examples/typescript`, whose 29 tests run it
 against the fake game.
 
 ## Go (run)
@@ -301,7 +301,7 @@ Here `http://` only says "no TLS" to the library; the game's address is still
 Whatever the language, do not trust the lines above until your own client passed these:
 
 1. `telemetry_mock_start` with `passphrase: "test-passphrase"`. Point the client at the
-   address. It must list 36 actions and read frames.
+   address. It must list 194 actions and read frames.
 2. Read the same values with `telemetry_fields` and compare.
 3. Wait two seconds: the altitude becomes absent. The client must show "no data", not 0.
 4. Start the client with a wrong passphrase. It must stop after the first refusal:

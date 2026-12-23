@@ -192,7 +192,7 @@ npm test
 The last lines of the tests must be:
 
 ```
-ℹ pass 37
+ℹ pass 42
 ℹ fail 0
 ```
 

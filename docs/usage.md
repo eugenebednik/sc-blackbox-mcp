@@ -21,7 +21,8 @@ Everything up to [Your own game](#your-own-game) needs no game, no account and n
 passphrase.
 
 The answers on this page were copied from real calls to the server, made on macOS on
-2026-12-18 with version 0.1.0. They are laid out for reading, and `...` stands where a part
+2026-12-18 with version 0.1.0. Some are newer, such as those with 194 actions: they are from
+version 0.4.0, on 2026-12-23. They are laid out for reading, and `...` stands where a part
 was left out. The calls were made directly, not through an agent, so no agent's own words
 are shown: your agent asks and answers in its own way.
 
@@ -230,13 +231,13 @@ node src/main.ts --mock 127.0.0.1:50577 --passphrase test-passphrase --seconds 2
 ```
 Schemas: CIG's SDK release sc-5.0.4, loaded from sdk/sc-5.0.4/
 status: connecting to the fake game
-actions: 36 can be triggered, 1 of them can be held (v_invoke_ping)
-  v_flight_advanced_hud_toggle  [mock]
-  v_ifcs_command_toggle  [mock]
-  v_ifcs_core_toggle  [mock]
-  v_ifcs_gravity_compensation_toggle  [mock]
-  v_ifcs_proximity_assist_toggle  [mock]
-  ... and 31 more
+actions: 194 can be triggered, 7 of them can be held (foip_pushtotalk, foip_pushtotalk_proximity, foip_viewownplayer, v_ifcs_speed_limiter_down, v_ifcs_speed_limiter_up, v_invoke_ping, v_scanning_trigger_scan)
+  v_lights  [lights_controller]
+  v_lights_off  [lights_controller]
+  v_lights_on  [lights_controller]
+  mobiglas  [player]
+  toggleEquipHelmet  [player]
+  ... and 189 more
 status: connected
 event: GAME_EVENT_TYPE_ACTOR_SPAWN (frame 1000)
 event: GAME_EVENT_TYPE_ACTOR_ENTER_SEAT (frame 1002)
@@ -465,15 +466,25 @@ The agent calls `telemetry_actions` with the query "landing":
 {
   "from": "mock",
   ...
-  "total": 36,
-  "matching": 1,
+  "total": 194,
+  "matching": 3,
   ...
   "actions": [
     {
       "action_name": "v_toggle_landing_system",
-      "category": "mock",
+      "category": "spaceship_movement",
       "holdable": false,
       "changes_catalog_fields": ["gear"]
+    },
+    {
+      "action_name": "v_deploy_landing_system",
+      "category": "spaceship_movement",
+      "holdable": false
+    },
+    {
+      "action_name": "v_retract_landing_system",
+      "category": "spaceship_movement",
+      "holdable": false
     }
   ],
   ...
@@ -570,7 +581,7 @@ First it looks for the passphrase in the game's own profile on this computer.
   No passphrase was stored. The choice is kept in <the settings file> (the choice and the game's folder, never the passphrase).
 
 Testing it against the game at 127.0.0.1:49527
-  The game accepted the passphrase. It lists 36 actions.
+  The game accepted the passphrase. It lists 194 actions.
 
 Done. What to do next:
   In your MCP client's configuration, start the server with --live, so that it may connect to your game:
@@ -604,7 +615,7 @@ Step 3 of 4: store it
 
 Step 4 of 4: test it
   Is the game running? Test the passphrase against 127.0.0.1:49532 now? [Y/n]
-  The game accepted the passphrase. It lists 36 actions.
+  The game accepted the passphrase. It lists 194 actions.
 ```
 
 In that test a stand-in took the key store's place: nothing was written to a real key
@@ -650,11 +661,12 @@ does not keep it:
 "args": ["--live", "--game-address", "HOST:PORT"]
 ```
 
-If you installed SC Blackbox as a plugin of Claude Code or VS Code, or as an extension of
-Gemini CLI, its entry is in the plugin's own files: you cannot add `--live` to it, and an
-update would write it again. Remove the plugin, add the server by the steps on your agent's
-page, and change that entry. The part "The same as a plugin" or "The same as an extension"
-of the page says so too.
+If you installed SC Blackbox as a plugin of Claude Code or VS Code, its entry is in the
+plugin's own files: you cannot add `--live` to it, and an update would write it again. Remove
+the plugin, add the server by the steps on your agent's page, and change that entry. The part
+"The same as a plugin" of the page says so too. If you installed it as an extension of Gemini
+CLI, keep the extension and add an entry of your own with `--live`: the part "The same as an
+extension" of [its page](agents/gemini-cli.md#the-same-as-an-extension) says how.
 
 To see that it worked, ask:
 
@@ -834,7 +846,7 @@ that made the setup run above, they read:
 
 ```
 [ok]   Passphrase in use: the one from the game's own profile (LIVE).
-[ok]   Game at 127.0.0.1:49527: accepted the passphrase from the game's own profile (LIVE). It lists 36 actions.
+[ok]   Game at 127.0.0.1:49527: accepted the passphrase from the game's own profile (LIVE). It lists 194 actions.
 
 Result: the server works with the fake game. Your game accepts the passphrase. To use it, start the server with --live in your MCP client's configuration (`sc-blackbox-mcp serve --live`).
 ```
@@ -899,7 +911,7 @@ Find what you see in the left column.
 | What you see | Why | What to do |
 |---|---|---|
 | `command not found: sc-blackbox-mcp`, or on Windows that the name is not recognized | Your terminal does not look into the folder the program is in. | The fix is at the step "See that it runs" in [install.md](install.md). |
-| Your agent has no tools named `sdk_...` or `telemetry_...` | The agent did not start the server. | Run `sc-blackbox-mcp doctor`. If it ends with "the server works with the fake game", the entry in the agent is the problem: go through your agent's page again, and start the agent again. |
+| Your agent has no tools named `sdk_...` or `telemetry_...` | The agent loads a server's tools only when they are asked for, or it did not start the server. | Ask it: "Call sdk_overview from sc-blackbox." If it cannot, run `sc-blackbox-mcp doctor`. If it ends with "the server works with the fake game", the entry in the agent is the problem: go through your agent's page again, and start the agent again. |
 | `There is no connection.` | The agent tried to read before it connected. | Ask it to start the fake game and connect. It calls `telemetry_mock_start`, then `telemetry_connect`. |
 | `No fake game is running, so there is nothing to connect to.` | The fake game was stopped, or the agent's session is a new one. | Ask it to start the fake game again. A new fake game has a new address. |
 | `There is no frame, because the connection is "disconnected".` | The connection was lost. | Ask "what is the status?". `telemetry_status` says why and what to do. |

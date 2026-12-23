@@ -67,7 +67,7 @@ the game's profile is.
 | Tools | `src/tool.rs` | What a tool is: a name, a description, the schema of its arguments and a handler. It checks the arguments before the handler sees them. |
 | APIs | `src/api.rs` | One module for each API of CIG's SDK, and the registry that holds them. Telemetry is the only API today. A new one is one more module. |
 | The `sdk_` tools | `src/generic.rs`, `src/reference.rs`, `src/docs.rs` | `sdk_overview`, `sdk_reference_search`, `sdk_describe`, `sdk_docs` and `sdk_guide`. They answer from the schemas, CIG's documents and the guides that the build put into the program. |
-| Telemetry | `src/telemetry/` | The telemetry API: the fake game (`mock.rs`, `scenario.rs`), the connection (`connection.rs`), reading frames, fields and events (`read.rs`, `frames.rs`), actions (`actions.rs`), capture files (`capture.rs`), the client's numbers (`constants.rs`), and what each status means (`status.rs`). |
+| Telemetry | `src/telemetry/` | The telemetry API: the fake game (`mock.rs`, `scenario.rs`), the actions that CIG publishes (`published.rs`), the connection (`connection.rs`), reading frames, fields and events (`read.rs`, `frames.rs`), actions (`actions.rs`), capture files (`capture.rs`), the client's numbers (`constants.rs`), and what each status means (`status.rs`). |
 | Frames as JSON | `src/dynjson.rs` | Turns a message of the schema into JSON with the schema's own names, so that nothing is mapped by hand. |
 | Switches | `src/env.rs` | `--live`, `--live-actions` and `--game-address`, fixed for the life of the process, and the rule for which address may get the passphrase. |
 | Passphrase | `src/secrets.rs`, `src/game_profile.rs`, `src/settings.rs` | Where the passphrase comes from: the environment variable, the game's own profile or the key store. The settings file keeps the person's choice, never the passphrase. |
@@ -201,7 +201,8 @@ up to 256 MiB and 200,000 frames.
 3. It puts every file of the skill under `skills/sc-blackbox/` into the program, for the
    command `skill`.
 
-CIG's documents in `sdk/` are put in unchanged, for `sdk_docs`. So one program file holds
+CIG's documents in `sdk/` are put in unchanged, for `sdk_docs`, and so is CIG's list of the
+game's actions, for the fake game and the reference tools. So one program file holds
 everything the server says, and it fits the program's version.
 
 ## The site

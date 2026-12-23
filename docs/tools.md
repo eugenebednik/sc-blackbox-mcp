@@ -10,7 +10,9 @@ For how to use them in practice, read [usage.md](usage.md).
 ## How to read this page
 
 Each tool has its arguments and one call with its answer. The calls were made against the
-fake game on macOS on 2026-12-18, with version 0.1.0. The refusals of a capture's path and
+fake game on macOS on 2026-12-18, with version 0.1.0. Some answers are newer,
+such as the 194 actions and the refusal of `sample_count`: they are from version 0.4.0, on
+2026-12-23. The refusals of a capture's path and
 name in [Capture files](#capture-files) were made on 2026-12-19, with the change that
 brought them. Nothing here was run against a real game.
 
@@ -114,8 +116,9 @@ It takes no arguments.
 
 ### `sdk_reference_search`
 
-Finds a message, a field, an enum value or a call when the agent knows a word and not the
-exact name. It searches the names and the comments of CIG's schema files.
+Finds a message, a field, an enum value, a call or an action of the game when the agent knows
+a word and not the exact name. It searches the names and the comments of CIG's schema files,
+and the names and categories of the actions that CIG publishes.
 
 | Argument | Type | What it does |
 |---|---|---|
@@ -130,8 +133,8 @@ exact name. It searches the names and the comments of CIG's schema files.
 ```json
 {
   "query": "landing gear",
-  "total": 2,
-  "shown": 2,
+  "total": 3,
+  "shown": 3,
   "results": [
     {
       "api": "telemetry",
@@ -146,6 +149,12 @@ exact name. It searches the names and the comments of CIG's schema files.
       "name": "VehicleFlightSettings.ifcs_proximity_assist_landing",
       "is": "Availability",
       "comment": "Proximity assist (landing).\nactive: slows down the ship when potential collision dangers have been detected, but only when landing gear is extended.\ninactive: no landing-specific collision avoidance."
+    },
+    {
+      "api": "telemetry",
+      "kind": "action",
+      "name": "v_toggle_landing_system",
+      "is": "game action, category spaceship_movement, changes the catalog field gear"
     }
   ],
   "next": "Call sdk_describe with a name for its full definition."
@@ -156,11 +165,12 @@ exact name. It searches the names and the comments of CIG's schema files.
 
 Gives the exact definition of one thing in the API. For a message: every field with its
 number, its type, whether it can be absent, and CIG's comment. For an enum: every value. For
-a service: every call. The agent reads this before it writes code against the API.
+a service: every call. For an action of the game: its category and whether it can be held. The
+agent reads this before it writes code against the API.
 
 | Argument | Type | What it does |
 |---|---|---|
-| `name` | text, required | A message, enum, service, call, field or enum value. Short ("FrameHeader", "Gauge.max") or full ("sc.game.telemetry.v1.FrameHeader"). An enum value may have its enum in front ("TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK") or not. |
+| `name` | text, required | A message, enum, service, call, field, enum value or action of the game. Short ("FrameHeader", "Gauge.max") or full ("sc.game.telemetry.v1.FrameHeader"). An enum value may have its enum in front ("TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK") or not. |
 | `api` | text | Look in one API only, by its id. Left out, every API. |
 
 ```json
@@ -280,7 +290,7 @@ Called with no arguments:
 
 Starts the fake game on a free port of this computer and says at which address it listens.
 Your own app can connect to that address as it would to the game. Without arguments it
-sends a made-up flight, lists 36 actions and demands no passphrase. Every way the game can
+sends a made-up flight, lists 194 actions and demands no passphrase. Every way the game can
 fail can be switched on here.
 
 | Argument | Type | What it does |
@@ -296,7 +306,7 @@ fail can be switched on here.
 | `abort_message` | text | For `abort`: the message that goes with the code. |
 | `corrupt_frames` | list of whole numbers | Which messages of each stream to damage so that a client cannot decode them, counted from 0. |
 | `passphrase` | text | A made-up passphrase the fake game demands, without the blanks before and after it. Left out, it demands none. Never the real game's passphrase. |
-| `actions` | list of objects | The actions the fake game lists. Each has an `action_name`, and may have a `category` and `holdable` (true or false). Left out: the 36 actions that the SDK names. A real game may list more. |
+| `actions` | list of objects | The actions the fake game lists. Each has an `action_name`, and may have a `category` and `holdable` (true or false). Left out: 194 actions, every one that CIG publishes, with its category and whether it can be held. The list is the file `actions.toml` of CIG's Stream Deck plugin StarDeck, and one name more that only the SDK has. A real game may list others. |
 | `list_actions` | text | How the call that lists the actions answers. `ok` (when left out). `fail`: an error every time. `ok_then_fail`: the list at first, then an error, as when the game exits. `hang`: never answers. |
 | `list_actions_ok_calls` | whole number | For `ok_then_fail`: how many calls get the list. Left out, 1. |
 | `list_actions_code` | text | For `fail` and `ok_then_fail`: the gRPC status code of the error, any but `OK`. Left out, `UNAVAILABLE`. |
@@ -308,8 +318,8 @@ fail can be switched on here.
 
 Some arguments work only with a certain value of another one: the table says "For" and
 names that value. Without it they would do nothing, so the call is refused and nothing
-starts. An empty text, or the value that counts when the argument is left out, is taken as
-not given.
+starts. The value that counts when the argument is left out is taken as not given, and so
+is an empty text for an argument of the type text.
 
 ```json
 {"sample_count": 100}
@@ -337,14 +347,22 @@ Called with no arguments:
     "corrupt_frames": [],
     "passphrase": "none: every call is accepted",
     "list_actions": "ok",
-    "actions_listed": 36,
-    "holdable_actions": ["v_invoke_ping"],
+    "actions_listed": 194,
+    "holdable_actions": [
+      "foip_pushtotalk",
+      "foip_pushtotalk_proximity",
+      "foip_viewownplayer",
+      "v_ifcs_speed_limiter_down",
+      "v_ifcs_speed_limiter_up",
+      "v_invoke_ping",
+      "v_scanning_trigger_scan"
+    ],
     "trigger_status": "OK"
   },
   "uri": "http://127.0.0.1:50046",
   ...
   "sdk_builder": {
-    "rust": "MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<36 actions>)).start().await",
+    "rust": "MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).list_actions(ListActions::Ok(<194 actions>)).start().await",
     "note": "The same fake game in a test of your own, with the SDK's sc-telemetry-mock crate. telemetry_mock_reconfigure is MockServer::reconfigure there."
   },
   "next": "Call telemetry_connect with target \"mock\" to read it with this server's tools. Your own client can connect to the address directly. It is a fake: every name and number in its frames is made up. To see every reading of the SDK with data, use frames \"all_readings\"."
@@ -492,7 +510,7 @@ Called with no arguments while the fake game runs:
   "passphrase_sent": false,
   "telemetry_service": true,
   "needs_passphrase": false,
-  "result": "A telemetry service answers and demands no passphrase. It lists 36 actions.",
+  "result": "A telemetry service answers and demands no passphrase. It lists 194 actions.",
   "next": "Call telemetry_connect with target \"mock\"."
 }
 ```
@@ -550,7 +568,7 @@ needs this first.
   "frames_received": 1,
   "last_frame_ms_ago": 7,
   "sessions": 1,
-  "actions_listed": 36,
+  "actions_listed": 194,
   "life_events": {"count": 1, "last": "revived"},
   "contract_tracked": false,
   "latest_event_id": 4
@@ -614,7 +632,7 @@ After the fake game's passphrase was changed, which had ended the stream:
   "frames_received": 2,
   "last_frame_ms_ago": 7,
   "sessions": 2,
-  "actions_listed": 36,
+  "actions_listed": 194,
   ...
   "after_rejection": "The passphrase was refused on the last dial to this address, so the SDK's task waited one second before its first call (Dial::after_rejection, AUTH_RETRY_GAP).",
   "did": "The SDK's task had stopped for good (the passphrase was refused, or the task ended), so it was aborted and a new one was spawned with the passphrase read again. The SDK waits one second before its first call after a refusal."
@@ -937,6 +955,9 @@ the catalog fields it changes. Needs `telemetry_connect` first.
 | `query` | text | Only actions whose name or category holds this text, such as "landing". |
 | `limit` | whole number | The most actions, from 1 to 2000. Left out, 100. |
 
+`categories` counts every action that matches, also the ones that `limit` leaves out. Ask with
+a category as the `query` to see its actions.
+
 ```json
 {"query": "landing"}
 ```
@@ -945,15 +966,26 @@ the catalog fields it changes. Needs `telemetry_connect` first.
 {
   "from": "mock",
   "source": "the list the SDK's task fetched when the session opened",
-  "total": 36,
-  "matching": 1,
-  "shown": 1,
+  "total": 194,
+  "matching": 3,
+  "shown": 3,
+  "categories": {"spaceship_movement": 3},
   "actions": [
     {
       "action_name": "v_toggle_landing_system",
-      "category": "mock",
+      "category": "spaceship_movement",
       "holdable": false,
       "changes_catalog_fields": ["gear"]
+    },
+    {
+      "action_name": "v_deploy_landing_system",
+      "category": "spaceship_movement",
+      "holdable": false
+    },
+    {
+      "action_name": "v_retract_landing_system",
+      "category": "spaceship_movement",
+      "holdable": false
     }
   ],
   "note": "The list is the game's allowlist: only these can be triggered, and it changes between game patches, so read it at run time and never hard-code it."

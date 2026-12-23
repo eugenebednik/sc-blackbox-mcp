@@ -52,7 +52,7 @@ Below, `PROGRAM` stands for the full path. Write the real path in its place.
 ## 1. Add the server
 
 ```
-claude mcp add --scope user sc-blackbox -- PROGRAM
+claude mcp add --scope user sc-blackbox -- "PROGRAM"
 ```
 
 Claude Code prints a line that starts with `Added`. `--scope user` makes the server

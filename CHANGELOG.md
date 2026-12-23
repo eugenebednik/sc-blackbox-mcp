@@ -21,17 +21,23 @@ to date with the program.
   Use it to see every part of an app filled. It is there in `telemetry_mock_start`, in
   `telemetry_capture_write_sample` and in a terminal, as
   `sc-blackbox-mcp mock --frames all_readings`. The flight stays the default.
-- The fake game lists every action that CIG's SDK names: 36, up from 31. New are
-  `v_flight_advanced_hud_toggle`, `v_ifcs_reset_gmeter_max`, `v_master_mode_set_scm`,
-  `v_master_mode_set_stealth` and `v_operator_mode_cycle_forward`. A running game may list
-  more: only the game has the full list.
+- The fake game lists every action that CIG publishes: 194, up from 31. Each has the category
+  the game lists it under, and seven can be held. 193 are from the list in CIG's Stream Deck
+  plugin StarDeck. One more, `v_master_mode_set_stealth`, only the SDK names. A running game
+  may list others: its own list is the one that counts.
+- `sdk_reference_search` and `sdk_describe` find these actions by a word of the name or by the
+  category, with no fake game started.
+- `telemetry_actions` counts the actions of each category, so that you see what there is when
+  the list is longer than the answer.
 - When CIG releases a new SDK, the weekly check names every new reading, state and action in
   the issue it opens, to add to the fake game, and tests fail until the ones of the schemas
-  are there.
+  are there. A second weekly check does the same for CIG's list of actions.
 - Pages for five more AI assistants: Grok Build (the command `grok`), Google Antigravity,
   OpenCode, Kiro, and GitHub Copilot in Visual Studio. [The page for any other MCP
-  client](docs/agents/other.md) says where eight more keep their servers. These assistants
-  were not run: the pages follow the vendors' documentation of 23 December 2026.
+  client](docs/agents/other.md) says where eight more keep their servers. The pages follow the
+  vendors' documentation of 23 December 2026. The commands that add the server were run on a
+  Mac with Codex, Grok Build, Gemini CLI and OpenCode, and no conversation was tried. Each
+  page says what was run.
 - The page for GitHub Copilot has a part for GitHub Copilot CLI, the one for Codex has the
   steps for the ChatGPT desktop app, and the one for the JetBrains IDEs has the steps for
   JetBrains Air.
@@ -74,7 +80,9 @@ The passphrase:
   could send that passphrase to your game again within the 30 seconds. Each address now has
   a refusal of its own.
 - After a game refused the passphrase, `telemetry_reconnect_now` promised to try the same
-  one once more after 30 seconds and never did. Now it does, once.
+  one once more after 30 seconds and never did. Now it does, once. Closing a
+  connection to a game while the passphrase is on its way waits up to 2 seconds for the
+  answer, so that a refusal counts there too.
 - An error about a passphrase argument of the wrong type no longer repeats what was given.
 - `doctor` no longer names the passphrase in the key store as the one in use, and no longer
   sends it with `--game`, when the server would stop at an unusable
@@ -88,9 +96,9 @@ The example apps:
   If you copied an example before, copy its `src/telemetry-client.ts` again.
 - The phone dashboard asks again, or goes on watching the game's profile, when a second
   passphrase in a row is refused. `--forget-devices` says so when it could not unpair the
-  devices. Ctrl-C and Ctrl-D at its first questions stop it without an error text. It works
-  at port 80. When too many pages are open, the next one says so and waits. A phone that
-  slept gets the newest values, not all the old ones first.
+  devices. Ctrl-C at its first questions, and Ctrl-D at "Press Enter to start", stop it
+  without an error text. It works at port 80. When too many pages are open, the next one says
+  so and waits. A phone that slept gets the newest values, not all the old ones first.
 
 Every assistant:
 
@@ -110,6 +118,8 @@ Setup, and a real game:
   command once more.
 - After `--game-address`, `setup` and `doctor --game` name the address in the commands to
   run next. Without it the server goes to the game's usual address.
+- `doctor --game` says so when the service demands no passphrase and none was sent. It said
+  that the passphrase was accepted.
 - On Linux, when the confirmation window cannot open because `DISPLAY` or `WAYLAND_DISPLAY`
   leads to no desktop session, the answer says so and what to set. It said that you had
   pressed Cancel. No action was sent in either case.
@@ -122,8 +132,8 @@ Reading telemetry:
 - `telemetry_frame` with `wait_ms` waits for a newer frame. It took the same frame, sent
   again, for a newer one.
 - `telemetry_events` no longer skips an event that is logged at the moment it answers. With
-  a `since` from an earlier connection it shows the new connection's events and says that
-  the ids started at 1 again.
+  a `since` higher than every id of the new connection, it shows that connection's events and
+  says that the ids started at 1 again. Leave `since` out after a new `telemetry_connect`.
 - `telemetry_status` no longer says that a new stream has gone silent, or that the service
   ended it, when it has only just begun. When another program, such as a web server, listens
   at the address, it and `telemetry_probe` say so. They blamed the schemas.
@@ -135,8 +145,8 @@ The fake game and captures:
   and seemed to pass.
 - The fake game keeps the actions you gave it while its list of actions fails or hangs, and
   lists them again afterwards. It cuts the blanks around its made-up passphrase, as CIG's
-  client does. A call that fills in every argument, with its default or an empty text, is no
-  longer refused. `telemetry_mock_status` with `wait_for` ends its wait when the fake game
+  client does. A call that fills in every argument with its default, or a text argument with
+  an empty text, is no longer refused. `telemetry_mock_status` with `wait_for` ends its wait when the fake game
   is stopped.
 - When the fake game replays a capture file or `frames_json`, no answer calls the data made
   up any more. The answers say that it must stay on this PC if it came from a real game.

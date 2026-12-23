@@ -95,7 +95,7 @@ Use it to try a program of your own without the game. It prints the address it l
 at, on this computer only: point your program at that address. Without --capture it
 sends a made-up flight of one minute and then repeats its last frame. With
 --frames all_readings every reading of the SDK has data and every state takes each of its
-values, so that you can see all of your screen. It lists every action that the SDK names
+values, so that you can see all of your screen. It lists every action that CIG publishes
 and answers OK to each one; nothing happens in any game.
 
 Examples:
