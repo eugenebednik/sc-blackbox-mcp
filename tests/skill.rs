@@ -167,6 +167,9 @@ fn the_main_file_names_no_product_and_no_model() {
         "junie",
         "jetbrains",
         "grok",
+        "opencode",
+        "kiro",
+        "antigravity",
     ] {
         let found = text
             .split(|c: char| !c.is_ascii_alphanumeric())

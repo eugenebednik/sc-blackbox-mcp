@@ -100,6 +100,9 @@ The check is only that: a program that runs as you could open a terminal of its 
 pass it. Programs that run as you are beyond what this program can protect you from, as
 [security-model.md](security-model.md#what-you-cannot-expect) says.
 
+`setup` asks before it sends the passphrase to an address that you named. Only Enter, `y` or
+`yes` sends it. With any other answer, or with none, nothing is sent.
+
 If you name another address with `doctor --game --game-address HOST:PORT`, it asks you
 first, and only `yes` or `y` sends the passphrase there, in capitals or not. Anything else,
 or Enter alone, sends nothing:

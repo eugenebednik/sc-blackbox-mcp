@@ -849,9 +849,12 @@ Fake game listening at 127.0.0.1:49401
   Point your client at that address. Press Ctrl-C to stop.
 ```
 
-It takes three options. `--passphrase TEXT` makes it demand a made-up passphrase.
-`--capture FILE` replays a capture file in place of the made-up flight. `--interval-ms N`
-sets the time between two frames; 50 is the game's own pace.
+It takes four options. `--passphrase TEXT` makes it demand a made-up passphrase.
+`--frames NAME` plays another made-up scenario than the flight: `on_foot`, or
+`all_readings`, where every reading has data and every state takes each of its values.
+`--capture FILE` replays a capture file instead. A file on another computer is refused: copy
+it to this one first. `--interval-ms N` sets the time between two frames; 50 is the game's
+own pace.
 
 `sc-blackbox-mcp setup` gives the server your game's passphrase, and
 `sc-blackbox-mcp setup --forget` removes it again. Both are described under

@@ -47,9 +47,9 @@ pub struct Telemetry {
     mock_starts: tokio::sync::watch::Sender<u64>,
     connection: Mutex<Option<Arc<connection::Connection>>>,
     next_connection_id: Mutex<u64>,
-    /// The last refusal of a passphrase: where, what was sent, and when. Kept in memory
-    /// only, so that the same passphrase is not sent to the same address again at once.
-    rejected: Mutex<Option<connection::Refusal>>,
+    /// The last refusal of a passphrase by each address: what was sent, and when. Kept in
+    /// memory only, so that the same passphrase is not sent to the same address again at once.
+    rejected: Mutex<Option<connection::Refusals>>,
     /// One confirmation window at a time.
     confirm_gate: tokio::sync::Mutex<()>,
     /// When the last probe of a game ended. Probes of a game go one at a time, with the

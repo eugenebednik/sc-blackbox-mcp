@@ -1551,11 +1551,14 @@ pub async fn mock(
         .frames(frames)
         .interval(Duration::from_millis(options.interval_ms))
         .list_actions(ListActions::Ok(default_actions()));
-    let demands = options
+    // Without the blanks around it: the SDK's client cuts them off what it sends.
+    let passphrase = options
         .passphrase
         .as_deref()
-        .is_some_and(|passphrase| !passphrase.trim().is_empty());
-    if let Some(passphrase) = options.passphrase.filter(|_| demands) {
+        .map(str::trim)
+        .filter(|passphrase| !passphrase.is_empty());
+    let demands = passphrase.is_some();
+    if let Some(passphrase) = passphrase {
         builder = builder.passphrase(passphrase);
     }
     let server = match tokio::spawn(builder.start()).await {
@@ -1831,12 +1834,12 @@ pub fn skill(terminal: &mut dyn Terminal, folder: &Path, replace: bool) -> bool 
         }
         Err(SkillError::Io { path, error }) => {
             terminal.say(&format!(
-                "The skill could not be written. The system refused {}: {error}",
+                "The skill could not be written to {}: {error}",
                 path.display()
             ));
             terminal.say(
-                "  Next: name a folder you may write to, and run the command again. It is \
-                 safe to run twice.",
+                "  Next: correct that, or name a folder you may write to, and run the command \
+                 again. It is safe to run twice.",
             );
             false
         }

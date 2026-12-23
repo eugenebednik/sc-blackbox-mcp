@@ -74,7 +74,7 @@ the game's profile is.
 | Redactor | `src/redact.rs` | Removes every passphrase the process knows from every answer and every log line. |
 | Confirmation window | `src/confirm.rs` | The window on the person's screen that asks about one action. |
 | Skill | `src/skill.rs` | The skill for agents, put into the program by the build, and the code that writes it into a folder. |
-| Files | `src/files.rs` | How a file that a caller names is made or replaced without following a link: a new file only where nothing is, a replacement as a new file renamed over the old one. And how a path on another computer is told: two slashes or backslashes in front, a network drive, a file system mounted from the network. |
+| Files | `src/files.rs` | How a file that a caller names is made or replaced without following a link: a new file only where nothing is, a replacement as a new file renamed over the old one. And how a path on another computer is told: two slashes or backslashes in front, a network drive, a file system mounted from the network, or on Windows a link that leads to another computer. |
 | Version check | `src/version.rs` | Once a day at most, at the start of the server and in a thread of its own, asks the project's site for the newest version and keeps the answer in `version-check.json`. When a newer one is out, the next tool answer carries one more line for the agent, once in a session. Off with `SC_BLACKBOX_VERSION_CHECK=off` or `setup --version-check off`. |
 | Update | `src/update.rs` | `sc-blackbox-mcp update`: the newest release's archive for this system, checked against its `SHA256SUMS`, unpacked, tried, and put in the program's place (on Windows by renaming the running program first); then the skill. |
 | Web | `src/web.rs` | The one way to a web address: the system's curl at its fixed place, https only. Tests put a stand-in in its place. |
@@ -188,7 +188,7 @@ fake game can replay one. A capture is written
 only at the full path the agent names. It is never written inside the game's folder, it
 replaces no file unless the agent asks for that, and then only an earlier capture or an
 empty file. One recording holds at most 20,000 frames or 30 seconds, and a file is read only
-up to 256 MiB.
+up to 256 MiB and 200,000 frames.
 
 ## What the build puts into the program
 

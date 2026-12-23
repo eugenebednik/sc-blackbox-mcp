@@ -476,7 +476,7 @@ fn turn<'a>(index: usize, values: &[&'a str]) -> &'a str {
 /// A switch that is on for one step and off for the next. Switches with another `place`
 /// change at another moment, so that a developer can tell neighbours apart.
 fn switch(index: usize, place: usize) -> bool {
-    ((index + place * 4) / CARD_STEP) % 2 == 0
+    ((index + place * 4) / CARD_STEP).is_multiple_of(2)
 }
 
 /// The three states of a setting that a ship may lack: not installed, off and on.
@@ -532,7 +532,7 @@ fn all_readings_frame(index: usize) -> Value {
     let revision = index / 50 + 1;
     let contract = json!({
         "revision": revision,
-        "details": if index % 50 == 0 {
+        "details": if index.is_multiple_of(50) {
             json!({
                 "contract_id": "mock_test_card_contract",
                 "title": "Mock Test Card",

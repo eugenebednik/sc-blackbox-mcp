@@ -9,7 +9,7 @@ mod common;
 
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -630,10 +630,20 @@ fn a_program_that_runs_is_replaced_and_what_is_left_goes_at_the_next_start() {
     let mut running = std::process::Command::new(&program)
         .env("SC_BLACKBOX_VERSION_CHECK", "off")
         .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .spawn()
         .expect("the copy starts");
+    // It answers, so it has started: a file replaced while the system still loads the
+    // program can stop it before it begins.
+    let ask = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}"#;
+    let mut input = running.stdin.take().expect("its input");
+    writeln!(input, "{ask}").expect("asked");
+    let mut answer = String::new();
+    BufReader::new(running.stdout.take().expect("its output"))
+        .read_line(&mut answer)
+        .expect("it answers");
+    assert!(answer.contains("serverInfo"), "{answer}");
 
     let new = scratch.path().join(format!("sc-blackbox-mcp.new{exe}"));
     fs::write(&new, NEW_PROGRAM).expect("written");
@@ -652,7 +662,7 @@ fn a_program_that_runs_is_replaced_and_what_is_left_goes_at_the_next_start() {
     }
 
     // The old program ends; the next start removes what is left of it.
-    drop(running.stdin.take());
+    drop(input);
     running.wait().expect("it ends");
     remove_left_over(&program);
     let left: Vec<String> = fs::read_dir(scratch.path())

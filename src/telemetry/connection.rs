@@ -41,7 +41,7 @@
 //!
 //! CIG's rust-crates.md says: "When the game rejects the passphrase, a retry with the same
 //! passphrase can only fail again." So the server remembers, in memory, what an address
-//! refused ([`Refusal`]). A later `telemetry_reconnect_now` or `telemetry_connect` to
+//! refused ([`Refusals`]). A later `telemetry_reconnect_now` or `telemetry_connect` to
 //! that game reads the passphrase again, and when it is still the refused one, it sends
 //! nothing and says what the person has to do. The game at an address can be another one
 //! later (the player started another install), so a refusal holds only for
@@ -352,19 +352,7 @@ impl Log {
         }
     }
 
-    /// The entries with an id above `since`, oldest first, at most `limit`.
-    pub fn entries_since(&self, since: u64, limit: usize) -> (Vec<Entry>, usize) {
-        let inner = lock(&self.inner);
-        let newer: Vec<&Entry> = inner
-            .entries
-            .iter()
-            .filter(|entry| entry.id > since)
-            .collect();
-        let total = newer.len();
-        (newer.into_iter().take(limit).cloned().collect(), total)
-    }
-
-    /// The entries with an id above `since`, at most `limit`, with the numbers that belong
+    /// The entries with an id above `since`, oldest first, at most `limit`, with the numbers that belong
     /// to them. The lock is taken once: an entry logged a moment later is in none of them,
     /// so `latest_id` never points past an entry that this page does not count.
     pub fn page_since(&self, since: u64, limit: usize) -> LogPage {
@@ -377,14 +365,6 @@ impl Log {
             oldest_id: inner.entries.front().map_or(0, |entry| entry.id),
             dropped: inner.dropped,
         }
-    }
-
-    /// The oldest id still in the log, or 0 when it is empty.
-    pub fn oldest_id(&self) -> u64 {
-        lock(&self.inner)
-            .entries
-            .front()
-            .map_or(0, |entry| entry.id)
     }
 
     /// A receiver that changes with every frame taken in.
@@ -456,11 +436,11 @@ struct Refused {
 /// its text nowhere (neither `Debug` nor `Display`); here it is compared with the next
 /// one, and nothing else.
 #[derive(Default)]
-pub struct Refusal {
+pub struct Refusals {
     by_address: HashMap<String, Refused>,
 }
 
-impl Refusal {
+impl Refusals {
     /// Remembers that `address` refused what `connection` sent. A connection is refused
     /// once, so looking at the same one again changes nothing: the hold gets no longer.
     fn remember(&mut self, address: &str, connection: u64, sent: Option<&Passphrase>, at: Instant) {
@@ -2034,9 +2014,9 @@ mod tests {
             .expect("it is not blank");
         let other = Passphrase::parse("another-made-up-one").expect("it parses");
         let at = Instant::now();
-        let mut refusal = Refusal::default();
+        let mut refusal = Refusals::default();
         refusal.remember("127.0.0.1:2942", 1, Some(&refused), at);
-        let held = |refusal: &Refusal, address: &str, sent, after: Duration| {
+        let held = |refusal: &Refusals, address: &str, sent, after: Duration| {
             refusal.holds(address, sent, at + after)
         };
         let the_same = Some(&refused);
@@ -2082,7 +2062,7 @@ mod tests {
     fn each_address_has_a_refusal_of_its_own() {
         let refused = Passphrase::parse("made-up-and-refused").expect("it parses");
         let now = Instant::now();
-        let mut refusal = Refusal::default();
+        let mut refusal = Refusals::default();
         refusal.remember("127.0.0.1:2942", 1, refused.as_ref(), now);
         refusal.remember("127.0.0.1:2943", 2, refused.as_ref(), now);
         for address in ["127.0.0.1:2942", "127.0.0.1:2943"] {
@@ -2231,7 +2211,7 @@ mod tests {
         log.absorb_frame(&frame(7, &[GameEventType::ActorDead]));
         log.absorb_frame(&frame(7, &[GameEventType::ActorDead]));
         log.absorb_frame(&frame(7, &[GameEventType::ActorDead]));
-        let (entries, total) = log.entries_since(0, 10);
+        let LogPage { entries, total, .. } = log.page_since(0, 10);
         assert_eq!(total, 1, "the same frame again carries the same event");
         assert_eq!(
             entries[0].kind,
@@ -2276,7 +2256,7 @@ mod tests {
         let counters = log.counters();
         assert_eq!(counters.repeated_frames, 0);
         assert_eq!(counters.frames_missed, 0);
-        assert_eq!(log.entries_since(0, 10).1, 2);
+        assert_eq!(log.page_since(0, 10).total, 2);
     }
 
     #[test]
@@ -2288,7 +2268,7 @@ mod tests {
         log.absorb_status(&ConnectionStatus::Disconnected {
             last_error: Some("gone".to_owned()),
         });
-        let (entries, _) = log.entries_since(0, 10);
+        let entries = log.page_since(0, 10).entries;
         let statuses: Vec<String> = entries
             .iter()
             .map(|entry| match &entry.kind {
@@ -2308,7 +2288,7 @@ mod tests {
         }
         let counters = log.counters();
         assert_eq!(counters.dropped, 20);
-        assert_eq!(log.oldest_id(), 21);
+        assert_eq!(log.page_since(0, 1).oldest_id, 21);
         assert_eq!(counters.latest_id, LOG_CAPACITY as u64 + 20);
     }
 }

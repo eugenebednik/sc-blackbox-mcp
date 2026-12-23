@@ -66,11 +66,12 @@ const ISSUES: &str = "https://github.com/eugenebednik/sc-blackbox-mcp/issues";
 
 /// The skills folders, below the home folder, that the pages in `docs/agents/` name, and
 /// the one of Kiro. A test compares them with the pages.
-pub const SKILLS_FOLDERS: [&str; 7] = [
+pub const SKILLS_FOLDERS: [&str; 8] = [
     ".agents/skills",
     ".claude/skills",
     ".cline/skills",
     ".copilot/skills",
+    ".gemini/config/skills",
     ".gemini/skills",
     ".junie/skills",
     ".kiro/skills",
