@@ -35,6 +35,9 @@ use crate::tool::{clip, ArgSpec, Args, Reply, ToolDef, ToolError, ToolResult};
 /// The longest a reading tool waits or samples.
 const MAX_WAIT_MS: u64 = 10_000;
 
+/// The most changes `telemetry_sample` lists for one field. It counts the ones after.
+const MAX_CHANGES: usize = 60;
+
 /// Why there is no frame, as an error with its next step.
 fn no_frame(connection: &Connection) -> ToolError {
     let status = connection.status();
@@ -784,6 +787,7 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     struct Track {
         last_digest: Option<String>,
         changes: Vec<Value>,
+        changes_left_out: u32,
         min: Option<f64>,
         max: Option<f64>,
         no_data_samples: u32,
@@ -793,6 +797,7 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         .map(|_| Track {
             last_digest: None,
             changes: Vec::new(),
+            changes_left_out: 0,
             min: None,
             max: None,
             no_data_samples: 0,
@@ -807,17 +812,23 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let mut without_frame = 0u32;
     let mut sequences: (Option<u64>, Option<u64>) = (None, None);
     loop {
-        ticker.tick().await;
         let at = match started {
-            Some(started) => started.elapsed(),
+            Some(started) => {
+                // The end of the time ends the wait too: the next reading may be due long
+                // after it. One that was due in time counts, also when it comes a
+                // millisecond late.
+                let end = started + duration;
+                match tokio::time::timeout_at(end, ticker.tick()).await {
+                    Ok(due) if due <= end => started.elapsed(),
+                    _ => break,
+                }
+            }
             None => {
+                ticker.tick().await;
                 started = Some(tokio::time::Instant::now());
                 Duration::ZERO
             }
         };
-        if at > duration {
-            break;
-        }
         samples += 1;
         let Some(frame) = connection.frame() else {
             without_frame += 1;
@@ -843,14 +854,24 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
                 }
             }
             if track.last_digest.as_deref() != Some(shown.as_str()) {
-                if track.changes.len() < 60 {
+                if track.changes.len() < MAX_CHANGES {
                     track.changes.push(json!([at.as_millis() as u64, shown]));
+                } else {
+                    track.changes_left_out += 1;
                 }
                 track.last_digest = Some(shown);
             }
         }
     }
 
+    let mut reading = format!(
+        "changes lists [milliseconds since the start, text] each time the text on this surface changed; the first entry is the text at the start. \"{NO_DATA}\" is no data. min and max are in the unit shown."
+    );
+    if tracks.iter().any(|track| track.changes_left_out > 0) {
+        reading.push_str(&format!(
+            " Only the first {MAX_CHANGES} changes of a field are listed: changes_left_out counts the ones after them, which min and max include. To see them all, sample for a shorter time."
+        ));
+    }
     let mut fields_out = Map::new();
     for (def, track) in defs.iter().zip(tracks) {
         let mut entry = Map::new();
@@ -858,6 +879,9 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
             entry.insert("unit".into(), json!(unit));
         }
         entry.insert("changes".into(), Value::Array(track.changes));
+        if track.changes_left_out > 0 {
+            entry.insert("changes_left_out".into(), json!(track.changes_left_out));
+        }
         if let (Some(min), Some(max)) = (track.min, track.max) {
             entry.insert("min".into(), number(tidy(min)));
             entry.insert("max".into(), number(tidy(max)));
@@ -885,12 +909,7 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         );
     }
     out.insert("fields".into(), Value::Object(fields_out));
-    out.insert(
-        "reading".into(),
-        json!(format!(
-            "changes lists [milliseconds since the start, text] each time the text on this surface changed; the first entry is the text at the start. \"{NO_DATA}\" is no data. min and max are in the unit shown."
-        )),
-    );
+    out.insert("reading".into(), json!(reading));
     if connection.target == super::status::Target::Game {
         out.insert("privacy".into(), json!(PRIVACY));
     }
@@ -1126,8 +1145,9 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "Watch catalog fields for a few seconds",
                 "Use this to see how values change over time, for example while testing how \
                  often a display must update. Reads the given fields at an interval for up to 10 \
-                 seconds and returns, for each field, every change of its text with the time, \
-                 and the lowest and highest number. Needs telemetry_connect first.",
+                 seconds and returns, for each field, every change of its text with the time (the \
+                 first 60 are listed, the ones after are counted), and the lowest and highest \
+                 number. Needs telemetry_connect first.",
                 move |args| sample_tool(state.clone(), args),
             )
             .arg(

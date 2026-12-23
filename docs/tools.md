@@ -762,6 +762,11 @@ often a display has to update.
 | `interval_ms` | whole number | Milliseconds between two readings, from 20 to 5000. Left out, 200. |
 | `surface` | text | As for `telemetry_fields`: `title` (when left out), `touch` or `key`. |
 
+The answer lists the first 60 changes of each field. When there were more, the field also has
+`changes_left_out`, the number of changes that came after those 60. `min` and `max` are the
+lowest and the highest of all readings, listed or not. To see every change, watch for a
+shorter time.
+
 ```json
 {"ids": ["speed", "alt"], "duration_ms": 2500, "interval_ms": 250}
 ```

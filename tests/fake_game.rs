@@ -473,6 +473,88 @@ async fn samples_events_and_the_contract_follow_the_stream() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sample_lists_the_first_60_changes_and_counts_the_ones_after() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    // A heart rate that is another one in every frame, for 15 seconds.
+    let rising: Vec<Value> = (0..1500)
+        .map(|index| {
+            json!({
+                "header": {"sequence": index + 1},
+                "actor": {"vitals": {"heart_rate": 60 + index}}
+            })
+        })
+        .collect();
+    client
+        .ok(
+            "telemetry_mock_start",
+            json!({"frames": "json", "frames_json": json!(rising).to_string(), "interval_ms": 10}),
+        )
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+
+    // A short sample lists every change, and says nothing of any left out.
+    let short = client
+        .ok(
+            "telemetry_sample",
+            json!({"ids": ["heart_rate"], "duration_ms": 200, "interval_ms": 20}),
+        )
+        .await;
+    let heart_rate = &short["fields"]["heart_rate"];
+    assert!(heart_rate["changes"].as_array().unwrap().len() >= 2);
+    assert!(heart_rate["changes_left_out"].is_null(), "{short}");
+    assert!(
+        !short["reading"].as_str().unwrap().contains("left_out"),
+        "{short}"
+    );
+
+    // A long one stops listing at 60. It says how many came after, so that nobody takes
+    // the last one listed for the moment the value froze.
+    let long = client
+        .ok(
+            "telemetry_sample",
+            json!({"ids": ["heart_rate", "speed"], "duration_ms": 4000, "interval_ms": 20}),
+        )
+        .await;
+    let heart_rate = &long["fields"]["heart_rate"];
+    assert_eq!(heart_rate["changes"].as_array().unwrap().len(), 60);
+    let left_out = heart_rate["changes_left_out"].as_u64().unwrap_or(0);
+    assert!(left_out > 0, "{long}");
+    assert!(60 + left_out <= long["samples"].as_u64().unwrap(), "{long}");
+    assert!(
+        long["reading"]
+            .as_str()
+            .unwrap()
+            .contains("changes_left_out counts"),
+        "{long}"
+    );
+    // A field beside it that did not change has nothing left out.
+    assert_eq!(long["fields"]["speed"]["changes"], json!([[0, "\u{2014}"]]));
+    assert!(long["fields"]["speed"]["changes_left_out"].is_null());
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sample_ends_on_time_although_its_next_reading_is_due_later() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client.ok("telemetry_mock_start", json!({})).await;
+    client.ok("telemetry_connect", json!({})).await;
+    let started = std::time::Instant::now();
+    let sample = client
+        .ok(
+            "telemetry_sample",
+            json!({"ids": ["speed"], "duration_ms": 100, "interval_ms": 5000}),
+        )
+        .await;
+    let took = started.elapsed();
+    assert_eq!(sample["samples"], 1, "{sample}");
+    // The second reading would be due after 5 seconds.
+    assert!(took < std::time::Duration::from_secs(3), "it took {took:?}");
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_reading_tools_say_which_id_or_query_is_wrong_and_what_comes_close() {
     let mut harness = Harness::start().await;
     let client = &mut harness.client;
