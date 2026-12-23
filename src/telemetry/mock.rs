@@ -53,6 +53,9 @@ const MAX_WAIT: Duration = Duration::from_secs(10);
 pub struct RunningMock {
     server: Mutex<Option<Arc<MockServer>>>,
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
+    /// The actions it lists while the list answers. The SDK's settings hold no actions
+    /// while the list fails or hangs, so they are kept here for when it answers again.
+    actions: Mutex<Vec<TriggerableAction>>,
     /// Where it listens.
     pub address: SocketAddr,
     /// When it started.
@@ -788,11 +791,12 @@ fn build(settings: MockSettings) -> (MockServerBuilder, String) {
     (builder, calls.concat())
 }
 
-/// Changes the settings of a running fake game.
+/// Changes the settings of a running fake game. `listed` is [`RunningMock::actions`].
 fn apply(
     behaviour: &mut Behaviour,
     settings: MockSettings,
     frames_in: Option<Vec<TelemetryStreamResponse>>,
+    listed: &mut Vec<TriggerableAction>,
 ) {
     if let Some(frames_in) = frames_in {
         behaviour.frames = frames_in;
@@ -810,18 +814,17 @@ fn apply(
         behaviour.passphrase = passphrase;
     }
 
-    let current_actions = match &behaviour.list_actions {
-        ListActions::Ok(actions) | ListActions::OkThenFail { actions, .. } => actions.clone(),
-        ListActions::Fail { .. } | ListActions::Hang => default_actions(),
-    };
-    if settings.actions.is_some() || settings.list_mode.is_some() {
-        let actions = settings.actions.unwrap_or(current_actions);
-        let mode = settings.list_mode.unwrap_or(match behaviour.list_actions {
-            ListActions::Ok(_) => ListMode::Ok,
-            ListActions::Fail { .. } => ListMode::Fail,
-            ListActions::OkThenFail { .. } => ListMode::OkThenFail,
-            ListActions::Hang => ListMode::Hang,
-        });
+    if let Some(new) = settings.actions {
+        // Only the actions change: how the call answers is a setting of its own.
+        if let ListActions::Ok(actions) | ListActions::OkThenFail { actions, .. } =
+            &mut behaviour.list_actions
+        {
+            actions.clone_from(&new);
+        }
+        *listed = new;
+    }
+    if let Some(mode) = settings.list_mode {
+        let actions = listed.clone();
         let code = settings.list_code.unwrap_or(Code::Unavailable);
         behaviour.list_actions = match mode {
             ListMode::Ok => ListActions::Ok(actions),
@@ -1026,6 +1029,7 @@ impl Telemetry {
             }
             None => "none".to_owned(),
         };
+        let actions = settings.actions.clone().unwrap_or_else(default_actions);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .thread_name("sc-blackbox-mock")
@@ -1060,6 +1064,7 @@ impl Telemetry {
             address: server.addr(),
             server: Mutex::new(Some(Arc::new(server))),
             runtime: Mutex::new(Some(runtime)),
+            actions: Mutex::new(actions),
             started: Instant::now(),
             frames_from: Mutex::new(frames_from),
             built_with,
@@ -1180,7 +1185,9 @@ async fn reconfigure(state: Arc<Telemetry>, args: Args) -> ToolResult {
         || settings.interval.is_some()
         || settings.after_frames.is_some()
         || settings.corrupt_frames.is_some();
-    server.reconfigure(move |behaviour| apply(behaviour, settings, frames_in));
+    server.reconfigure(|behaviour| {
+        apply(behaviour, settings, frames_in, &mut lock(&running.actions));
+    });
     let mut out = mock_json(&running);
     out["next"] = json!(if changes_streams {
         "Frames, interval, after_frames and corrupt_frames apply to the next stream: an open stream keeps the ones it started with. To see them on this server's connection, make the stream start again (telemetry_disconnect, then telemetry_connect). Everything else applies from the next call or frame."

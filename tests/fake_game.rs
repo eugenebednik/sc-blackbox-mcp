@@ -211,6 +211,89 @@ async fn damaged_frames_set_while_a_stream_is_open_apply_to_the_next_stream_and_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_actions_a_caller_gave_come_back_after_a_list_that_failed_or_hung() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    let own = json!([{"action_name": "my_only_action", "holdable": true}]);
+
+    // The list fails or hangs from the start, or later, and then answers again.
+    for broken in ["fail", "hang"] {
+        for from_the_start in [true, false] {
+            let mut arguments = json!({"actions": own});
+            if from_the_start {
+                arguments["list_actions"] = json!(broken);
+            }
+            client.ok("telemetry_mock_start", arguments).await;
+            client
+                .ok(
+                    "telemetry_mock_reconfigure",
+                    json!({"list_actions": broken}),
+                )
+                .await;
+            let healed = client
+                .ok("telemetry_mock_reconfigure", json!({"list_actions": "ok"}))
+                .await;
+            assert_eq!(
+                healed["settings"]["holdable_actions"],
+                json!(["my_only_action"]),
+                "{broken}, from the start: {from_the_start}: {healed}"
+            );
+            assert_eq!(healed["settings"]["actions_listed"], 1);
+            client.ok("telemetry_mock_stop", json!({})).await;
+        }
+    }
+
+    // Actions given while the list fails are the ones it has when it answers again.
+    client
+        .ok("telemetry_mock_start", json!({"list_actions": "fail"}))
+        .await;
+    client
+        .ok("telemetry_mock_reconfigure", json!({"actions": own}))
+        .await;
+    client
+        .ok("telemetry_mock_reconfigure", json!({"list_actions": "ok"}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    let listed = client.ok("telemetry_actions", json!({})).await;
+    assert_eq!(listed["actions"].as_array().expect("actions").len(), 1);
+    assert_eq!(listed["actions"][0]["action_name"], "my_only_action");
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn other_actions_leave_the_way_the_list_answers_as_it_is() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    for (arguments, expected) in [
+        (
+            json!({
+                "list_actions": "ok_then_fail", "list_actions_ok_calls": 5,
+                "list_actions_code": "INTERNAL", "list_actions_message": "made-up failure"
+            }),
+            "ok_then_fail: the first 5 calls succeed, then INTERNAL \"made-up failure\"",
+        ),
+        (
+            json!({
+                "list_actions": "fail",
+                "list_actions_code": "INTERNAL", "list_actions_message": "made-up failure"
+            }),
+            "fail: INTERNAL \"made-up failure\"",
+        ),
+    ] {
+        client.ok("telemetry_mock_start", arguments).await;
+        let changed = client
+            .ok(
+                "telemetry_mock_reconfigure",
+                json!({"actions": [{"action_name": "my_only_action"}]}),
+            )
+            .await;
+        assert_eq!(changed["settings"]["list_actions"], expected);
+        client.ok("telemetry_mock_stop", json!({})).await;
+    }
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn all_readings_gives_every_catalog_field_data_and_the_start_says_so() {
     let mut harness = Harness::start().await;
     let client = &mut harness.client;

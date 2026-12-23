@@ -357,6 +357,10 @@ differs:
 - `frames`, `interval_ms`, `after_frames` and `corrupt_frames` apply to the next stream. A
   stream that is open keeps what it started with, so a client that is connected gets no
   damaged frame until it opens a new stream.
+- `actions` changes only the list: the way the call answers stays. The list also stays while
+  the call fails or hangs, and is back with `list_actions` set to `ok`.
+- `list_actions` and `after_frames` take their code and message from the same call. Left out
+  there, they are the ones of a new fake game again.
 - A new `passphrase` ends the open streams that sent another one, as the game does. An empty
   text takes the passphrase away.
 - A status set earlier with `trigger_status_for` stays until that action is named again.
