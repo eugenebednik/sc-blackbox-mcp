@@ -640,6 +640,10 @@ schema. A frame is one message of the telemetry stream; the game sends about 20 
 | `sections` | list of texts | The parts to return: `header`, `vehicle`, `weapons`, `events`, `actor`, `force_feedback`, `turret`, `game`, or a path into the frame such as `vehicle.state.flight.instruments`. Left out, the whole frame, which is large. |
 | `wait_ms` | whole number | Wait up to this many milliseconds for a frame newer than the last one, from 0 to 10000. Left out, it answers at once. |
 
+With `wait_ms`, the answer has `waited`, which says whether a newer frame arrived. The game
+can send the same frame again, with the same sequence number. That is not a newer frame, so
+the tool goes on waiting.
+
 ```json
 {"sections": ["header", "vehicle.state.flight.instruments"]}
 ```
@@ -763,6 +767,11 @@ often a display has to update.
 | `interval_ms` | whole number | Milliseconds between two readings, from 20 to 5000. Left out, 200. |
 | `surface` | text | As for `telemetry_fields`: `title` (when left out), `touch` or `key`. |
 
+The answer lists the first 60 changes of each field. When there were more, the field also has
+`changes_left_out`, the number of changes that came after those 60. `min` and `max` are the
+lowest and the highest of all readings, listed or not. To see every change, watch for a
+shorter time.
+
 ```json
 {"ids": ["speed", "alt"], "duration_ms": 2500, "interval_ms": 250}
 ```
@@ -819,6 +828,10 @@ frames arrive, so nothing is lost between two calls.
 |---|---|---|
 | `since` | whole number | Only entries with an id above this one. Left out, from the oldest entry kept. |
 | `limit` | whole number | The most entries, from 1 to 500. Left out, 50. |
+
+The server keeps the newest 500 entries. Their ids start at 1 again with each
+`telemetry_connect`, so leave `since` out after one. If `since` is higher than every id of
+this connection, the answer starts with the oldest entry kept, and `next` says so.
 
 ```json
 {"limit": 5}

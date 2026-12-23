@@ -201,6 +201,56 @@ async fn a_new_stream_is_not_called_silent_because_the_one_before_it_ended_long_
     assert!(
         text(&open, "next").contains("No frame has arrived yet"),
         "{open}"
+async fn the_same_frame_sent_again_is_not_a_newer_frame() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    let wait = |milliseconds: u64| json!({"sections": ["header"], "wait_ms": milliseconds});
+
+    // After its last frame the fake game sends that frame again and again. The first has a
+    // sequence number. The second has no header, so only its content tells.
+    let with_a_header = json!([{"header": {"sequence": 7}}]);
+    let without = json!([{"actor": {"vitals": {"heart_rate": 61.0}}}]);
+    client
+        .ok(
+            "telemetry_mock_start",
+            json!({"frames": "json", "frames_json": with_a_header.to_string(), "interval_ms": 10}),
+        )
+        .await;
+    for (frames, sequence) in [(&with_a_header, json!(7)), (&without, Value::Null)] {
+        client
+            .ok(
+                "telemetry_mock_reconfigure",
+                json!({"frames": "json", "frames_json": frames.to_string()}),
+            )
+            .await;
+        new_stream(client).await;
+        // With no frame yet, this waits for the first one.
+        client.ok("telemetry_frame", json!({})).await;
+        let frozen = client.ok("telemetry_frame", wait(300)).await;
+        assert!(
+            text(&frozen, "waited").contains("no newer frame"),
+            "{frozen}"
+        );
+        assert_eq!(frozen["sequence"], sequence);
+        // The repeats did arrive while it waited.
+        let status = client.ok("telemetry_status", json!({})).await;
+        assert!(status["repeated_frames"].as_u64().unwrap() >= 1, "{status}");
+    }
+
+    // A stream that moves on has a newer frame, with another sequence number.
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"frames": "on_foot", "interval_ms": 50}),
+        )
+        .await;
+    new_stream(client).await;
+    let first = client.ok("telemetry_frame", json!({})).await;
+    let second = client.ok("telemetry_frame", wait(5000)).await;
+    assert_eq!(second["waited"], "a newer frame arrived");
+    assert!(
+        second["sequence"].as_u64().unwrap() > first["sequence"].as_u64().unwrap(),
+        "{first} then {second}"
     );
     harness.shut_down().await;
 }

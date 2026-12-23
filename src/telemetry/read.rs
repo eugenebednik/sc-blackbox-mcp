@@ -35,6 +35,9 @@ use crate::tool::{clip, ArgSpec, Args, Reply, ToolDef, ToolError, ToolResult};
 /// The longest a reading tool waits or samples.
 const MAX_WAIT_MS: u64 = 10_000;
 
+/// The most changes `telemetry_sample` lists for one field. It counts the ones after.
+const MAX_CHANGES: usize = 60;
+
 /// Why there is no frame, as an error with its next step.
 fn no_frame(connection: &Connection) -> ToolError {
     let status = connection.status();
@@ -58,15 +61,24 @@ fn newest_frame(connection: &Connection) -> Result<TelemetryStreamResponse, Tool
     connection.frame().ok_or_else(|| no_frame(connection))
 }
 
-/// Waits up to `wait` for a frame that is newer than the one there now. With `wait` zero
-/// and no frame yet, waits up to two seconds for the first one.
+/// Whether `frame` is `before`, sent again: it has the same sequence number (the schema says
+/// so) or, when neither has a header, the same content.
+fn sent_again(before: &TelemetryStreamResponse, frame: &TelemetryStreamResponse) -> bool {
+    match (frames::sequence(before), frames::sequence(frame)) {
+        (None, None) => before == frame,
+        (before, now) => before == now,
+    }
+}
+
+/// Waits up to `wait` for a frame that is newer than the one there now: the same frame sent
+/// again is not. With `wait` zero and no frame yet, waits up to two seconds for the first one.
 async fn wait_for_frame(
     connection: &Connection,
     wait: Duration,
 ) -> Result<(TelemetryStreamResponse, bool), ToolError> {
     let mut receiver = connection.receivers.frames.clone();
-    let have = receiver.borrow_and_update().is_some();
-    let wait = if wait.is_zero() && !have {
+    let mut before = receiver.borrow_and_update().clone();
+    let wait = if wait.is_zero() && before.is_none() {
         Duration::from_secs(2)
     } else {
         wait
@@ -79,8 +91,11 @@ async fn wait_for_frame(
             if receiver.changed().await.is_err() {
                 return false;
             }
-            if receiver.borrow_and_update().is_some() {
-                return true;
+            match (&before, &*receiver.borrow_and_update()) {
+                (Some(before), Some(frame)) if sent_again(before, frame) => {}
+                (_, Some(_)) => return true,
+                // The session ended: whatever the next one sends is new.
+                (_, None) => before = None,
             }
         }
     };
@@ -772,6 +787,7 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     struct Track {
         last_digest: Option<String>,
         changes: Vec<Value>,
+        changes_left_out: u32,
         min: Option<f64>,
         max: Option<f64>,
         no_data_samples: u32,
@@ -781,6 +797,7 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         .map(|_| Track {
             last_digest: None,
             changes: Vec::new(),
+            changes_left_out: 0,
             min: None,
             max: None,
             no_data_samples: 0,
@@ -795,17 +812,23 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let mut without_frame = 0u32;
     let mut sequences: (Option<u64>, Option<u64>) = (None, None);
     loop {
-        ticker.tick().await;
         let at = match started {
-            Some(started) => started.elapsed(),
+            Some(started) => {
+                // The end of the time ends the wait too: the next reading may be due long
+                // after it. One that was due in time counts, also when it comes a
+                // millisecond late.
+                let end = started + duration;
+                match tokio::time::timeout_at(end, ticker.tick()).await {
+                    Ok(due) if due <= end => started.elapsed(),
+                    _ => break,
+                }
+            }
             None => {
+                ticker.tick().await;
                 started = Some(tokio::time::Instant::now());
                 Duration::ZERO
             }
         };
-        if at > duration {
-            break;
-        }
         samples += 1;
         let Some(frame) = connection.frame() else {
             without_frame += 1;
@@ -831,14 +854,24 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
                 }
             }
             if track.last_digest.as_deref() != Some(shown.as_str()) {
-                if track.changes.len() < 60 {
+                if track.changes.len() < MAX_CHANGES {
                     track.changes.push(json!([at.as_millis() as u64, shown]));
+                } else {
+                    track.changes_left_out += 1;
                 }
                 track.last_digest = Some(shown);
             }
         }
     }
 
+    let mut reading = format!(
+        "changes lists [milliseconds since the start, text] each time the text on this surface changed; the first entry is the text at the start. \"{NO_DATA}\" is no data. min and max are in the unit shown."
+    );
+    if tracks.iter().any(|track| track.changes_left_out > 0) {
+        reading.push_str(&format!(
+            " Only the first {MAX_CHANGES} changes of a field are listed: changes_left_out counts the ones after them, which min and max include. To see them all, sample for a shorter time."
+        ));
+    }
     let mut fields_out = Map::new();
     for (def, track) in defs.iter().zip(tracks) {
         let mut entry = Map::new();
@@ -846,6 +879,9 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
             entry.insert("unit".into(), json!(unit));
         }
         entry.insert("changes".into(), Value::Array(track.changes));
+        if track.changes_left_out > 0 {
+            entry.insert("changes_left_out".into(), json!(track.changes_left_out));
+        }
         if let (Some(min), Some(max)) = (track.min, track.max) {
             entry.insert("min".into(), number(tidy(min)));
             entry.insert("max".into(), number(tidy(max)));
@@ -873,12 +909,7 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
         );
     }
     out.insert("fields".into(), Value::Object(fields_out));
-    out.insert(
-        "reading".into(),
-        json!(format!(
-            "changes lists [milliseconds since the start, text] each time the text on this surface changed; the first entry is the text at the start. \"{NO_DATA}\" is no data. min and max are in the unit shown."
-        )),
-    );
+    out.insert("reading".into(), json!(reading));
     if connection.target == super::status::Target::Game {
         out.insert("privacy".into(), json!(PRIVACY));
     }
@@ -887,12 +918,18 @@ async fn sample_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
 
 async fn events_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
     let connection = state.require_connection()?;
-    let since = args.u64("since")?.unwrap_or(0);
+    let asked = args.u64("since")?.unwrap_or(0);
     let limit = args.u64_in("limit", 50, 1, 500)? as usize;
-    let (entries, total) = connection.log.entries_since(since, limit);
-    let counters = connection.log.counters();
-    let oldest = connection.log.oldest_id();
-    let events: Vec<Value> = entries
+    let mut page = connection.log.page_since(asked, limit);
+    // An id this log never gave comes from the log of an earlier connection. After it there
+    // is nothing, and that would hide what this log does hold.
+    let not_of_this_log = asked > page.latest_id;
+    let since = if not_of_this_log { 0 } else { asked };
+    if not_of_this_log {
+        page = connection.log.page_since(since, limit);
+    }
+    let events: Vec<Value> = page
+        .entries
         .iter()
         .map(|entry| {
             let mut out = Map::new();
@@ -919,26 +956,31 @@ async fn events_tool(state: Arc<Telemetry>, args: Args) -> ToolResult {
             Value::Object(out)
         })
         .collect();
-    let last_shown = entries.last().map_or(since, |entry| entry.id);
+    let last_shown = page.entries.last().map_or(since, |entry| entry.id);
     let mut out = Map::new();
     out.insert("from".into(), json!(connection.target.as_str()));
     out.insert("events".into(), Value::Array(events));
-    out.insert("latest_id".into(), json!(counters.latest_id));
-    let mut next = if total > entries.len() {
+    out.insert("latest_id".into(), json!(page.latest_id));
+    let mut next = if page.total > page.entries.len() {
         format!(
             "{} more are waiting: call telemetry_events with since {last_shown}.",
-            total - entries.len()
+            page.total - page.entries.len()
         )
     } else {
         format!(
             "Call telemetry_events with since {} later for what comes after.",
-            counters.latest_id
+            page.latest_id
         )
     };
-    if since + 1 < oldest && counters.dropped > 0 {
+    if since.saturating_add(1) < page.oldest_id && page.dropped > 0 {
         next.push_str(&format!(
             " The log keeps the newest 500 entries: {} older ones are gone.",
-            counters.dropped
+            page.dropped
+        ));
+    }
+    if not_of_this_log {
+        next.push_str(&format!(
+            " This connection has no id {asked} yet. Ids start at 1 again with each telemetry_connect, so this answer starts with the oldest entry kept."
         ));
     }
     out.insert("next".into(), json!(next));
@@ -1114,8 +1156,9 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "Watch catalog fields for a few seconds",
                 "Use this to see how values change over time, for example while testing how \
                  often a display must update. Reads the given fields at an interval for up to 10 \
-                 seconds and returns, for each field, every change of its text with the time, \
-                 and the lowest and highest number. Needs telemetry_connect first.",
+                 seconds and returns, for each field, every change of its text with the time (the \
+                 first 60 are listed, the ones after are counted), and the lowest and highest \
+                 number. Needs telemetry_connect first.",
                 move |args| sample_tool(state.clone(), args),
             )
             .arg(
@@ -1150,7 +1193,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
             )
             .arg(ArgSpec::integer(
                 "since",
-                "Return only entries with an id above this one. Default 0: from the oldest entry kept.",
+                "Return only entries with an id above this one. Default 0: from the oldest entry kept. Ids start at 1 again with each telemetry_connect: leave it out after one.",
             ))
             .arg(ArgSpec::integer(
                 "limit",
@@ -1176,6 +1219,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::telemetry::connection::Log;
 
     #[test]
     fn limits_trip_low_at_or_below_and_high_at_or_above() {
@@ -1199,6 +1243,43 @@ mod tests {
             "`{}` far above its low limits trips none of them",
             with_low.id
         );
+    }
+
+    /// The numbers under the list of events tell the caller where to go on. When they are read
+    /// a moment after the entries, they can point past an entry that was never shown.
+    #[test]
+    fn a_page_of_events_and_its_numbers_are_of_one_moment() {
+        let log = Arc::new(Log::default());
+        let writer = std::thread::spawn({
+            let log = log.clone();
+            move || {
+                let mut frame = frames::from_json(&json!({
+                    "header": { "sequence": 0 },
+                    "events": { "events": [{ "type": "GAME_EVENT_TYPE_ACTOR_SPAWN" }] },
+                }))
+                .expect("a frame");
+                for _ in 0..20_000 {
+                    frame.header.as_mut().expect("a header").sequence += 1;
+                    log.absorb_frame(&frame);
+                }
+            }
+        });
+        let mut since = 0;
+        let mut done = false;
+        while !done {
+            // Looked at first, so that the last page is one of the full log.
+            done = writer.is_finished();
+            let page = log.page_since(since, 500);
+            assert_eq!(page.total, page.entries.len(), "the log keeps 500 at most");
+            if let Some(first) = page.entries.first() {
+                assert_eq!(first.id, page.oldest_id.max(since + 1));
+                assert_eq!(page.dropped, page.oldest_id - 1);
+            }
+            since = page.entries.last().map_or(since, |entry| entry.id);
+            assert_eq!(page.latest_id, since, "it points at the last one shown");
+        }
+        writer.join().expect("the frames were taken in");
+        assert_eq!(since, 20_000);
     }
 
     #[test]
