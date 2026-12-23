@@ -967,6 +967,9 @@ reads and writes nothing:
 - A path on a network drive (Windows), or on a file system mounted from the network, such
   as NFS or SMB (macOS, Linux). The system is asked which kind of drive or file system
   holds the folder, and no file there is opened.
+- On Windows, a path through a link, a name that stands for another folder, when the link
+  leads to one of these. The link is asked where it leads and is not followed. This was
+  tested with made-up links, not on a Windows computer.
 
 A capture is read only when it is at most 256 MiB and holds at most 200,000 frames, which
 is nearly three hours at the game's own pace.
