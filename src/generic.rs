@@ -441,7 +441,7 @@ fn push_elsewhere(next: &mut String, entries: &[&ModuleEntry], name: &str) {
     }
 }
 
-/// The sections of these documents whose own text holds `wanted` (lowercase), as
+/// The sections of these documents whose own text holds `wanted` (a [`normal_topic`]), as
 /// `document#heading`, or the document's id for text before its first heading. A section's
 /// own text ends at the next heading, so that a mention is named by its closest heading
 /// and not by every heading above it as well. At most 12.
@@ -455,15 +455,14 @@ fn sections_mentioning(documents: &[&Document], wanted: &str) -> Vec<String> {
         let lines: Vec<&str> = doc.text.lines().collect();
         // The text before the first heading, or the whole of a document without one.
         let first = headings.first().map_or(lines.len(), |heading| heading.line);
-        if lines[..first].join("\n").to_lowercase().contains(wanted) {
+        if normal_topic(&lines[..first].join("\n")).contains(wanted) {
             places.push(doc.id.clone());
         }
         for (index, heading) in headings.iter().enumerate() {
             let end = headings
                 .get(index + 1)
                 .map_or(lines.len(), |next| next.line);
-            let own_text = lines[heading.line..end].join("\n").to_lowercase();
-            if own_text.contains(wanted) {
+            if normal_topic(&lines[heading.line..end].join("\n")).contains(wanted) {
                 places.push(format!("{}#{}", doc.id, slug(&heading.text)));
             }
         }
@@ -483,6 +482,8 @@ fn doc_ids(doc: &Document) -> Vec<String> {
     ]
 }
 
+/// A topic as it is compared: in lower case, and with "licence" for "license". CIG's
+/// documents write the word both ways, so a heading or a text is compared in this form too.
 fn normal_topic(topic: &str) -> String {
     topic.trim().to_lowercase().replace("license", "licence")
 }
@@ -534,8 +535,8 @@ fn docs(registry: &Registry, args: &Args) -> ToolResult {
     let mut partial = Vec::new();
     for (entry, doc) in in_scope.iter().map(|pair| (pair.0, pair.1)) {
         for (index, heading) in doc.headings().iter().enumerate() {
-            let text = heading.text.to_lowercase();
-            let this_slug = slug(&heading.text);
+            let text = normal_topic(&heading.text);
+            let this_slug = slug(&text);
             if text == wanted_heading || this_slug == heading_slug {
                 exact.push((entry, doc, index, heading.text.clone()));
             } else if text.contains(&wanted_heading)

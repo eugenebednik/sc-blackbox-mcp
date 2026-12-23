@@ -451,6 +451,52 @@ async fn a_topic_that_names_no_single_section_says_which_ones_it_may_be() {
     harness.shut_down().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_heading_of_the_table_of_contents_can_be_asked_for() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+
+    let contents = client.ok("sdk_docs", json!({})).await;
+    let mut asked = 0;
+    for document in contents["contents"][0]["documents"]
+        .as_array()
+        .expect("documents")
+    {
+        let id = document["id"].as_str().expect("an id");
+        for heading in document["headings"].as_array().into_iter().flatten() {
+            let heading = heading.as_str().expect("a heading").trim();
+            let topic = format!("{id}#{heading}");
+            let answer = client.call("sdk_docs", json!({"topic": topic})).await;
+            // Two sections of one document may share a name: then the answer lists them.
+            assert!(
+                !answer.is_error || answer.text.contains(" sections: "),
+                "{topic}: {}",
+                answer.text
+            );
+            asked += 1;
+        }
+    }
+    assert!(asked > 20, "only {asked} headings were asked for");
+
+    // The word is written both ways in CIG's documents, and either way finds it.
+    for topic in ["readme#license", "readme#licence", "readme#License"] {
+        let section = client.text("sdk_docs", json!({"topic": topic})).await;
+        assert!(section.contains("| section \"License\" |"), "{section}");
+    }
+    // A text that no heading has is found in the text of the sections.
+    let mentioned = client
+        .err("sdk_docs", json!({"topic": "asset license"}))
+        .await;
+    assert!(
+        mentioned["error"]
+            .as_str()
+            .unwrap()
+            .contains("these sections mention it: "),
+        "{mentioned}"
+    );
+    harness.shut_down().await;
+}
+
 /// Fills every field of a message with a value that is not its default.
 fn filled(descriptor: &MessageDescriptor, depth: usize) -> DynamicMessage {
     let mut message = DynamicMessage::new(descriptor.clone());
