@@ -473,6 +473,9 @@ Called with no arguments while the fake game runs:
 }
 ```
 
+If another program listens at the address, such as a web server, `telemetry_service` is
+`false`, and the answer says to check the address.
+
 A probe of your game is a call that your game answers. Two of them are at least one second
 apart: the second one waits, and says so in `waited_ms`. In the run shown, a fake game at
 `127.0.0.1:59288` stood in for the game, and this was the second probe:
@@ -567,7 +570,9 @@ Useful right after the game came back, or after you ran `sc-blackbox-mcp setup` 
 
 After your game refused the passphrase, the server reads the passphrase again. If it is
 still the one the game refused, nothing is sent, because the same passphrase can only be
-refused again. The answer then says what you have to do. `telemetry_connect` does the same.
+refused again. The answer then says what you have to do. This holds for 30 seconds after the
+refusal. After that, a call sends the same passphrase once more, because another install of
+the game may be running by then. `telemetry_connect` does the same.
 
 | Argument | Type | What it does |
 |---|---|---|
@@ -593,13 +598,13 @@ After the fake game's passphrase was changed, which had ended the stream:
 ```
 
 After a game refused the passphrase, and the passphrase is still the same. In the run
-shown, a fake game at `127.0.0.1:58973` stood in for the game, and both passphrases were
+shown, a fake game at `127.0.0.1:51008` stood in for the game, and both passphrases were
 made up:
 
 ```json
 {
-  "error": "The game at 127.0.0.1:58973 refused the passphrase a moment ago, and the one from the environment variable SC_BLACKBOX_TELEMETRY_PASSPHRASE is still the same. It was not sent again: a retry with the same passphrase can only fail again.",
-  "next": "The passphrase comes from the environment variable SC_BLACKBOX_TELEMETRY_PASSPHRASE, which this server read when it started. Ask the person to set it to the passphrase the game shows now, or to remove it and run `sc-blackbox-mcp setup` in a terminal, and then to start this server again. Do not ask them to tell you the passphrase. If the game was started again in the meantime, or another install of it runs now, call this tool again in 29 seconds: then the same passphrase is tried once more."
+  "error": "The game at 127.0.0.1:51008 refused the passphrase a moment ago, and the one from the environment variable SC_BLACKBOX_TELEMETRY_PASSPHRASE is still the same. It was not sent again: a retry with the same passphrase can only fail again.",
+  "next": "The passphrase comes from the environment variable SC_BLACKBOX_TELEMETRY_PASSPHRASE, which this server read when it started. Ask the person to set it to the passphrase the game shows now, or to remove it and run `sc-blackbox-mcp setup` in a terminal, and then to start this server again. Do not ask them to tell you the passphrase. If the game was started again in the meantime, or another install of it runs now, call this tool again in 30 seconds: then the same passphrase is tried once more."
 }
 ```
 

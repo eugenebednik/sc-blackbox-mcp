@@ -159,6 +159,26 @@ fn code_meaning_for(code: Code, target: Target) -> (&'static str, String) {
     }
 }
 
+/// How the SDK's gRPC client begins the message of a call that broke off because the other
+/// side did not keep to HTTP/2, the protocol gRPC is built on.
+const NOT_HTTP2: &str = "h2 protocol error";
+
+/// What a failed call means, and what to do. `said` is the message of its status, or a
+/// `last_error` text with that message in it: it tells an answer that is no gRPC at all
+/// from one that did not decode, which have the same code.
+pub fn failed_call(code: Code, said: &str, target: Target) -> (&'static str, String) {
+    if code != Code::Internal || !said.contains(NOT_HTTP2) {
+        return code_meaning(code, target);
+    }
+    (
+        "Something answers at that address, but it does not keep to HTTP/2, the protocol gRPC is built on. It is probably not the telemetry service: a web server, for example, answers this way.",
+        match target {
+            Target::Mock => "Call telemetry_mock_status. If the fake game was stopped, another program uses its address now: call telemetry_disconnect, then telemetry_mock_start and telemetry_connect.".to_owned(),
+            Target::Game => "Check the address. The game listens at 127.0.0.1:2942 by default. If the address is right, try once more. If that fails in the same way, ask the person which other program uses the address.".to_owned(),
+        },
+    )
+}
+
 /// A failed gRPC call as a tool error. What the service said is scrubbed before it is
 /// cut: a text that is cut first could end in the middle of the passphrase.
 pub fn rpc_error(
@@ -167,7 +187,7 @@ pub fn rpc_error(
     target: Target,
     redactor: &Redactor,
 ) -> ToolError {
-    let (meaning, next) = code_meaning(status.code(), target);
+    let (meaning, next) = failed_call(status.code(), status.message(), target);
     let message = if status.message().is_empty() {
         String::new()
     } else {
@@ -289,8 +309,9 @@ pub fn classify_last_error(text: &str) -> LastError {
     LastError::Other
 }
 
-/// What a `last_error` means and what to do next.
-pub fn last_error_help(kind: &LastError, target: Target) -> (String, String) {
+/// What a `last_error` means and what to do next: `kind` is what [`classify_last_error`]
+/// made of `text`.
+pub fn last_error_help(kind: &LastError, text: &str, target: Target) -> (String, String) {
     match kind {
         LastError::InvalidEndpoint => (
             "The address is not usable.".to_owned(),
@@ -308,7 +329,7 @@ pub fn last_error_help(kind: &LastError, target: Target) -> (String, String) {
             malformed_next(target),
         ),
         LastError::Rpc(Some(code)) => {
-            let (meaning, next) = code_meaning(*code, target);
+            let (meaning, next) = failed_call(*code, text, target);
             (
                 format!("A call failed with gRPC status {}. {meaning}", code_name(*code)),
                 next,
@@ -480,6 +501,33 @@ mod tests {
         );
 
         assert_eq!(classify_last_error("something new"), LastError::Other);
+    }
+
+    #[test]
+    fn an_answer_that_is_no_grpc_is_not_blamed_on_the_schemas() {
+        // The message is the one a plain web server led to; the SDK's text holds it.
+        let status = tonic::Status::internal("h2 protocol error: http2 error");
+        let text = ClientError::Rpc(status.clone()).to_string();
+        let kind = classify_last_error(&text);
+        assert_eq!(kind, LastError::Rpc(Some(Code::Internal)));
+        for (target, first_step) in [
+            (Target::Mock, "Call telemetry_mock_status."),
+            (Target::Game, "Check the address."),
+        ] {
+            let (meaning, next) = last_error_help(&kind, &text, target);
+            assert!(meaning.contains("probably not the telemetry service"));
+            assert!(next.starts_with(first_step), "{next}");
+            let described = rpc_error("The call", &status, target, &Redactor::new());
+            assert!(described
+                .error
+                .contains("probably not the telemetry service"));
+            assert_eq!(described.next, next);
+        }
+
+        // Another INTERNAL is still an answer that could not be read.
+        let text = ClientError::Rpc(tonic::Status::internal("made-up failure")).to_string();
+        let (_, next) = last_error_help(&classify_last_error(&text), &text, Target::Game);
+        assert!(next.contains("schemas"), "{next}");
     }
 
     #[test]

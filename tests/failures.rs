@@ -167,6 +167,90 @@ async fn a_stream_that_goes_silent_is_reported_although_the_sdk_says_connected()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_stream_is_not_called_silent_because_the_one_before_it_ended_long_ago() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok(
+            "telemetry_mock_start",
+            json!({"frames": "sdk_sample", "sample_count": 3, "interval_ms": 20, "after_frames": "end_stream"}),
+        )
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    status_until(client, 5, "the end of the first stream", |status| {
+        status["status"] == "disconnected"
+    })
+    .await;
+
+    // The game is back, as in its main menu: it answers and sends no frames.
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"frames": "none", "after_frames": "hang"}),
+        )
+        .await;
+    client.ok("telemetry_reconnect_now", json!({})).await;
+    let open = status_until(client, 10, "an old last frame", |status| {
+        status["status"] == "connected" && status["last_frame_ms_ago"].as_u64() >= Some(2_500)
+    })
+    .await;
+    // The frames of the stream before are still counted. This stream had none, so it did
+    // not go silent.
+    assert!(open["frames_received"].as_u64() >= Some(1), "{open}");
+    assert!(open["frames_stalled"].is_null(), "{open}");
+    assert!(
+        text(&open, "next").contains("No frame has arrived yet"),
+        "{open}"
+    );
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dial_that_waits_after_a_refusal_is_not_called_a_clean_end() {
+    let mut harness = Harness::start().await;
+    let client = &mut harness.client;
+    client
+        .ok("telemetry_mock_start", json!({"passphrase": "made-up-one"}))
+        .await;
+    client.ok("telemetry_connect", json!({})).await;
+    client
+        .ok(
+            "telemetry_mock_reconfigure",
+            json!({"passphrase": "made-up-two"}),
+        )
+        .await;
+    status_until(client, 5, "the refusal after the change", |status| {
+        status["status"] == "unauthenticated"
+    })
+    .await;
+
+    // The new task waits one second before its first call. Ask for the status meanwhile.
+    let reconnecting = client
+        .start_call("telemetry_reconnect_now", json!({}))
+        .await;
+    let waiting = status_until(client, 5, "the new dial", |status| {
+        status["status"] != "unauthenticated"
+    })
+    .await;
+    assert_eq!(waiting["status"], "disconnected", "{waiting}");
+    assert!(
+        text(&waiting, "meaning").contains("has not made its first try yet"),
+        "{waiting}"
+    );
+    assert!(
+        text(&waiting, "meaning").contains("waits one second"),
+        "{waiting}"
+    );
+    assert!(
+        text(&waiting, "next").contains("again in a moment"),
+        "{waiting}"
+    );
+    let back = client.finish_call(reconnecting).await.json();
+    assert_eq!(back["status"], "connected", "{back}");
+    harness.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_failing_list_of_actions_keeps_the_session_from_opening() {
     let mut harness = Harness::start().await;
     let client = &mut harness.client;
