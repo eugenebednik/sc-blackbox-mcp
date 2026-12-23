@@ -198,6 +198,10 @@ async fn every_tool_is_listed_with_a_schema_that_every_client_accepts() {
         let schema = &tool["inputSchema"];
         assert_eq!(schema["type"], "object", "{name}: an object at the root");
         check_schema(name, "$", schema);
+        // Codex drops every description of a tool's arguments when its schema is over
+        // 5,000 bytes (its setting for the size of a tool's schema).
+        let size = schema.to_string().len();
+        assert!(size < 5_000, "{name}: the schema has {size} bytes");
         assert!(tool["annotations"]["readOnlyHint"].is_boolean());
     }
 
@@ -213,6 +217,23 @@ async fn every_tool_is_listed_with_a_schema_that_every_client_accepts() {
     assert!(!read_only("telemetry_trigger_action") && !read_only("telemetry_capture_record"));
     // A probe of a game is a call that the game answers, so it is not marked either.
     assert!(!read_only("telemetry_probe"));
+
+    // Only a tool that writes a file or triggers an action may be destructive. A client that
+    // gets no hint takes every tool that changes something for one, and asks before each
+    // call or refuses it.
+    let destructive: Vec<&str> = tools
+        .iter()
+        .filter(|tool| tool["annotations"]["destructiveHint"] != json!(false))
+        .map(|tool| tool["name"].as_str().expect("a name"))
+        .collect();
+    assert_eq!(
+        destructive,
+        [
+            "telemetry_trigger_action",
+            "telemetry_capture_record",
+            "telemetry_capture_write_sample"
+        ]
+    );
 
     // One fake game and one connection at a time: the descriptions say so.
     let description = |name: &str| {

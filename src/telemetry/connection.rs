@@ -1817,6 +1817,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "host:port on this computer to probe. Leave out for the fake game's address, or the game's address (127.0.0.1:2942) when no fake game runs.",
             ))
             // Not marked read-only: a probe of a game is a call the game answers.
+            .not_destructive()
         },
         {
             let state = state.clone();
@@ -1856,6 +1857,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "wait_ms",
                 "How long to wait for the first result before answering, from 0 to 10000 milliseconds. Default 3000.",
             ))
+            .not_destructive()
         },
         {
             let state = state.clone();
@@ -1887,6 +1889,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 "wait_ms",
                 "How long to wait for the result before answering, from 0 to 10000 milliseconds. Default 3000.",
             ))
+            .not_destructive()
         },
         {
             let state = state.clone();
@@ -1897,6 +1900,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                  the SDK's task. The fake game keeps running.",
                 move |args| disconnect_tool(state.clone(), args),
             )
+            .not_destructive()
         },
     ]
 }

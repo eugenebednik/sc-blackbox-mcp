@@ -254,6 +254,9 @@ pub struct ToolDef {
     pub args: Vec<ArgSpec>,
     /// True when the tool changes nothing (a hint for clients, never a guarantee they rely on).
     pub read_only: bool,
+    /// True when the tool can undo or replace something that the person may want to keep, or
+    /// act in a real game. A hint too: some clients ask the person before each such call.
+    pub destructive: bool,
     /// The handler.
     pub handler: Handler,
 }
@@ -276,6 +279,7 @@ impl ToolDef {
             description: description.into(),
             args: Vec::new(),
             read_only: false,
+            destructive: true,
             handler: Arc::new(move |args| Box::pin(handler(args))),
         }
     }
@@ -295,6 +299,14 @@ impl ToolDef {
     /// Marks the tool as one that changes nothing.
     pub fn read_only(mut self) -> Self {
         self.read_only = true;
+        self.destructive = false;
+        self
+    }
+
+    /// Marks the tool as one that changes only what this server holds itself: its fake game
+    /// or its connection. Never for a tool that writes a file or triggers an action.
+    pub fn not_destructive(mut self) -> Self {
+        self.destructive = false;
         self
     }
 

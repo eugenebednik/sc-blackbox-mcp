@@ -35,8 +35,9 @@ use super::frames;
 pub struct Scenario {
     /// The name used in tool arguments.
     pub name: &'static str,
-    /// What the frames show.
-    pub summary: &'static str,
+    /// What the frames show, in a few words for the argument of a tool: see `setting_args`
+    /// in `mock.rs` for why they are few.
+    pub in_short: &'static str,
     /// How many frames it has.
     pub frames: usize,
 }
@@ -45,20 +46,17 @@ pub struct Scenario {
 pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "flight",
-        summary: "A ship takes off, climbs out of the atmosphere (altitude becomes absent), \
-                  spools its quantum drive and travels; a tracked contract appears and changes.",
+        in_short: "a ship takes off, climbs until altitude is absent, and quantum travels.",
         frames: 60,
     },
     Scenario {
         name: "on_foot",
-        summary: "On foot in a station with no vehicle (the vehicle part is absent); vitals \
-                  fall, then the events downed, dead and respawn arrive.",
+        in_short: "no vehicle; downed, dead, respawn.",
         frames: 40,
     },
     Scenario {
         name: ALL_READINGS,
-        summary: "A test card, not a game: every reading of the schemas has data, every number \
-                  moves, and every state takes each of its values.",
+        in_short: "a test card: every reading has data, every state takes each value.",
         frames: 200,
     },
 ];

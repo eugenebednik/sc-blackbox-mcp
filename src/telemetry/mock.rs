@@ -224,131 +224,124 @@ fn setting_args(start: bool) -> Vec<ArgSpec> {
     frame_choices.extend(["sdk_sample", "capture", "json", "none"]);
     let scenarios: Vec<String> = scenario::SCENARIOS
         .iter()
-        .map(|listed| format!("\"{}\": {}", listed.name, listed.summary))
+        .map(|listed| format!("\"{}\": {}", listed.name, listed.in_short))
         .collect();
     let codes = code_choices();
     let statuses = status_choices();
+    // Every text is short on purpose: Codex drops all of a tool's descriptions when its
+    // schema is over 5,000 bytes. The guide "testing" and docs/tools.md say more.
     vec![
         ArgSpec::string(
             "frames",
             format!(
-                "Which frames each stream sends. {} \"sdk_sample\": the SDK's own sample frames, \
-                 which carry only a heart rate (set sample_count). \"capture\": replay a capture \
-                 file (set capture_path). \"json\": your own frames (set frames_json). \"none\": \
-                 no frames, so every stream ends at once.{}",
+                "What each stream sends. {} \"sdk_sample\": the SDK's samples, a heart rate only. \
+                 \"capture\": the file capture_path. \"json\": frames_json. \"none\": every stream \
+                 ends at once.{}",
                 scenarios.join(" "),
-                if start { " Default \"flight\"." } else { " Applies to the next stream." }
+                if start { " Default \"flight\"." } else { " For the next stream." }
             ),
         )
         .choices(&frame_choices),
         ArgSpec::integer(
             "loops",
-            "With a scenario: how many times it plays in a row before the stream reaches its \
-             last frame, from 1 to 200. Sequence numbers and the game clock keep rising. \
-             Default 20, which is one minute of the flight at 50 ms, and more than three of \
-             all_readings.",
+            "How many times a scenario plays in a row, 1 to 200. Default 20: one minute of the flight.",
         ),
         ArgSpec::integer(
             "sample_count",
-            "With frames \"sdk_sample\": how many sample frames, from 1 to 5000. Default 10.",
+            "With \"sdk_sample\": how many frames, 1 to 5000. Default 10.",
         ),
         ArgSpec::string(
             "capture_path",
-            "With frames \"capture\": the absolute path of a capture file to replay, in a folder on this computer.",
+            "With \"capture\": the absolute path of a capture file on this computer.",
         ),
         ArgSpec::string(
             "frames_json",
-            "With frames \"json\": a JSON array of frames, as text, each in the shape \
-             telemetry_frame returns (schema field names; leave a part out or set it to null \
-             for absent). At most 2000 frames.",
+            "With \"json\": a JSON array of at most 2000 frames, as text, each in the shape \
+             telemetry_frame returns. Leave a part out, or null, for absent.",
         ),
         ArgSpec::integer(
             "interval_ms",
             if start {
-                "Milliseconds between two frames, from 1 to 60000. Default 50, the real game's default."
+                "Milliseconds between two frames, 1 to 60000. Default 50, as the game."
             } else {
-                "Milliseconds between two frames, from 1 to 60000. Applies to the next stream."
+                "Milliseconds between two frames, 1 to 60000. For the next stream."
             },
         ),
         ArgSpec::string(
             "after_frames",
-            "What a stream does after its last frame. \"freeze\": send the last frame again at \
-             every interval (default). \"end_stream\": end with status OK. \"abort\": end with an \
-             error (UNAVAILABLE unless abort_code is set). \"hang\": stay open and send nothing. \
-             Applies to the next stream.",
+            "After the last frame. \"freeze\": send it again and again (default). \"end_stream\": \
+             end with OK. \"abort\": end with abort_code. \"hang\": stay open, send nothing. For \
+             the next stream.",
         )
         .choices(&["freeze", "end_stream", "abort", "hang"]),
         ArgSpec::string(
             "abort_code",
-            "With after_frames \"abort\": the gRPC status code that ends the stream. Default UNAVAILABLE.",
+            "With \"abort\": the gRPC status code. Default UNAVAILABLE.",
         )
         .choices(&codes),
-        ArgSpec::string(
-            "abort_message",
-            "With after_frames \"abort\" and abort_code: the status message.",
-        ),
+        ArgSpec::string("abort_message", "With \"abort\": the status message."),
         ArgSpec::integer_list(
             "corrupt_frames",
-            "Zero-based indices of the stream messages to corrupt on the wire, counted on each \
-             stream. The client cannot decode them. An empty list corrupts nothing.",
+            "Which messages of each stream to damage so that no client can decode them, counted \
+             from 0. An empty list: none. For the next stream.",
         ),
         ArgSpec::string(
             "passphrase",
             if start {
-                "A made-up passphrase the fake game demands. Leave out for none. Never use the real game's passphrase here."
+                "A made-up passphrase to demand. Leave out for none. Never the real game's."
             } else {
-                "A new made-up passphrase. Open streams that sent another one end with UNAUTHENTICATED before their next frame, as when the player makes a new passphrase in the game. An empty text removes the passphrase. Never use the real game's passphrase here."
+                "A new made-up passphrase: open streams that sent another one end with \
+                 UNAUTHENTICATED. An empty text removes it. Never the real game's."
             },
         ),
         ArgSpec::object_list(
             "actions",
-            "The actions the fake game lists. Default: every action that the SDK names, among \
-             them the holdable v_invoke_ping. A real game may list more.",
+            "The actions to list. Default: every action that the SDK names; a real game may list more.",
             vec![
                 ArgSpec::string("action_name", "The action's name.").required(),
-                ArgSpec::string("category", "The action's category. Default \"mock\"."),
+                ArgSpec::string("category", "Default \"mock\"."),
                 ArgSpec::boolean("holdable", "Whether hold_ms may be used. Default false."),
             ],
         ),
         ArgSpec::string(
             "list_actions",
-            "How the call that lists the actions answers. \"ok\": the list (default). \"fail\": an \
-             error on every call. \"ok_then_fail\": the list on the first list_actions_ok_calls \
-             calls, then an error, as when the game exits. \"hang\": never answers.",
+            "How the call that lists the actions answers. \"ok\" (default). \"fail\": an error. \
+             \"ok_then_fail\": an error after list_actions_ok_calls calls, as when the game exits. \
+             \"hang\": never.",
         )
         .choices(&["ok", "fail", "ok_then_fail", "hang"]),
         ArgSpec::integer(
             "list_actions_ok_calls",
-            "With list_actions \"ok_then_fail\": how many calls succeed, counted since the fake game started. Default 1.",
+            "With \"ok_then_fail\": how many calls succeed, counted since the fake game started. Default 1.",
         ),
         ArgSpec::string(
             "list_actions_code",
-            "With list_actions \"fail\" or \"ok_then_fail\": the gRPC status code of the error. Default UNAVAILABLE.",
+            "With \"fail\" or \"ok_then_fail\": the gRPC status code. Default UNAVAILABLE.",
         )
         .choices(&codes),
         ArgSpec::string(
             "list_actions_message",
-            "With list_actions \"fail\" or \"ok_then_fail\": the status message.",
+            "With \"fail\" or \"ok_then_fail\": the status message.",
         ),
         ArgSpec::string(
             "trigger_status",
-            "The status every triggered action gets, unless trigger_status_for names it. Default OK.",
+            "The status every triggered action gets. Default OK.",
         )
         .choices(&statuses),
         ArgSpec::object_list(
             "trigger_status_for",
-            "The status of single actions. It overrides trigger_status for those actions. With telemetry_mock_reconfigure, an action set earlier keeps its status until you name it again.",
+            "The status of single actions, in place of trigger_status. It stays until you name \
+             the action again.",
             vec![
                 ArgSpec::string("action_name", "The action's name.").required(),
-                ArgSpec::string("status", "The status this action gets.")
+                ArgSpec::string("status", "Its status.")
                     .choices(&statuses)
                     .required(),
             ],
         ),
         ArgSpec::string(
             "trigger_error_code",
-            "Make every triggered action fail with this gRPC status code, in place of a status. \
-             OK removes the error.",
+            "Make every triggered action fail with this gRPC status code. OK removes the error.",
         )
         .choices(&codes),
         ArgSpec::string(
@@ -1311,6 +1304,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 move |args| start(state.clone(), args),
             )
             .args(setting_args(true))
+            .not_destructive()
         },
         {
             let state = with(&state);
@@ -1324,6 +1318,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                 move |args| reconfigure(state.clone(), args),
             )
             .args(setting_args(false))
+            .not_destructive()
         },
         {
             let state = with(&state);
@@ -1362,6 +1357,7 @@ pub fn tools(state: Arc<Telemetry>) -> Vec<ToolDef> {
                  when the game goes away: open streams are cut. Returns the final counters.",
                 move |args| stop(state.clone(), args),
             )
+            .not_destructive()
         },
     ]
 }
