@@ -24,7 +24,7 @@
 //! never touch the real key store, a real game folder or the real settings file.
 
 use std::{
-    io::{self, IsTerminal, Write},
+    io::{self, BufRead, IsTerminal, Write},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -294,7 +294,7 @@ pub trait Terminal: Send {
     /// Asks for a line that is not shown while it is typed.
     fn ask_hidden(&mut self, prompt: &str) -> io::Result<Secret>;
 
-    /// Asks for a line.
+    /// Asks for a line. Input that ends without one is an error, never an empty answer.
     fn ask(&mut self, prompt: &str) -> io::Result<String>;
 
     /// Whether a person is there to type: standard input and output are a terminal.
@@ -317,14 +317,30 @@ impl Terminal for StdTerminal {
     fn ask(&mut self, prompt: &str) -> io::Result<String> {
         print!("{prompt}");
         io::stdout().flush()?;
-        let mut line = String::new();
-        io::stdin().read_line(&mut line)?;
-        Ok(line.trim().to_owned())
+        let answer = read_answer(&mut io::stdin().lock());
+        if answer.is_err() {
+            // No Enter was typed, so what is said next would stand behind the question.
+            println!();
+        }
+        answer
     }
 
     fn is_interactive(&self) -> bool {
         io::stdin().is_terminal() && io::stdout().is_terminal()
     }
+}
+
+/// Reads the line a person typed. When the input ends first (Ctrl-D, or a terminal that
+/// was closed) nobody answered: that is an error, so that it cannot pass for Enter.
+fn read_answer(input: &mut impl BufRead) -> io::Result<String> {
+    let mut line = String::new();
+    if input.read_line(&mut line)? == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "the input ended without an answer",
+        ));
+    }
+    Ok(line.trim().to_owned())
 }
 
 /// What a command needs from the outside. The program wires the real ones; tests wire
@@ -387,9 +403,10 @@ pub async fn check_game(address: &GameAddress, passphrase: Option<&Passphrase>) 
     }
 }
 
-/// What the person answered to a yes-or-no question whose default is yes.
-fn says_no(answer: &str) -> bool {
-    answer.trim().to_lowercase().starts_with('n')
+/// Whether the person agreed to a yes-or-no question whose default is yes: with Enter
+/// alone, or with yes. Any other answer is a no, because the passphrase is sent after a yes.
+fn agrees(answer: &str) -> bool {
+    answer.trim().is_empty() || says_yes(answer)
 }
 
 /// What the person answered to a yes-or-no question whose default is no.
@@ -643,7 +660,7 @@ async fn offer_the_games_own(
             return Decision::Done(false);
         }
     };
-    if says_no(&answer) {
+    if !agrees(&answer) {
         // A yes from an earlier setup ends with this no.
         let chosen_earlier = services
             .settings
@@ -697,13 +714,14 @@ async fn offer_the_games_own(
         if let Some(warning) = warning {
             terminal.say(&format!("  {warning}"));
         }
-        let answer = terminal
+        // Without an answer nothing is sent.
+        let wanted = terminal
             .ask(&format!(
                 "  Test the passphrase against {} now? [Y/n] ",
                 services.game_address
             ))
-            .unwrap_or_default();
-        if says_no(&answer) {
+            .is_ok_and(|answer| agrees(&answer));
+        if !wanted {
             terminal.say("  Skipped. `sc-blackbox-mcp doctor --game` tests it whenever you like.");
             say_what_comes_next(terminal, services);
             return Decision::Done(true);
@@ -909,13 +927,17 @@ pub async fn setup(terminal: &mut dyn Terminal, services: &Services, forget: boo
 
     terminal.say("");
     terminal.say("Step 4 of 4: test it");
-    let answer = terminal
+    if let Some(warning) = plain_text_warning(&services.game_address) {
+        terminal.say(&format!("  {warning}"));
+    }
+    // Without an answer nothing is sent.
+    let wanted = terminal
         .ask(&format!(
             "  Is the game running? Test the passphrase against {} now? [Y/n] ",
             services.game_address
         ))
-        .unwrap_or_default();
-    let tested = if says_no(&answer) {
+        .is_ok_and(|answer| agrees(&answer));
+    let tested = if !wanted {
         terminal.say("  Skipped. `sc-blackbox-mcp doctor --game` tests it whenever you like.");
         Tested::NotDone
     } else {
@@ -1833,4 +1855,31 @@ fn exit_code(result: Result<(), String>) -> u8 {
 /// The game address the commands for people use.
 pub fn default_game_address() -> GameAddress {
     parse_address(DEFAULT_GAME_ADDRESS).expect("the game's default address is host:port")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn input_that_ends_is_no_answer_and_enter_is_an_empty_one() {
+        let read = |typed: &str| read_answer(&mut typed.as_bytes());
+        assert_eq!(
+            read("").expect_err("Ctrl-D").kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+        assert_eq!(read("\n").expect("Enter"), "");
+        assert_eq!(read(" yes \r\nno\n").expect("one line"), "yes");
+        assert_eq!(read("n").expect("a line without its end"), "n");
+    }
+
+    #[test]
+    fn only_enter_and_yes_agree() {
+        for yes in ["", "  ", "y", "Y", "yes", " Yes "] {
+            assert!(agrees(yes), "{yes:?}");
+        }
+        for no in ["n", "no", "N", "q", "maybe", "later", "\u{4}"] {
+            assert!(!agrees(no), "{no:?}");
+        }
+    }
 }

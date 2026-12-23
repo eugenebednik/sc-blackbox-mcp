@@ -193,6 +193,39 @@ async fn setup_says_plainly_how_the_test_against_the_game_went() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn setup_sends_a_typed_passphrase_only_after_a_yes() {
+    // The input ends at the question (Ctrl-D), or the answer is not a yes: the passphrase
+    // stays stored, and nothing reaches the address.
+    let game = start_game(PASSPHRASE).await;
+    let answers: [&[&str]; 4] = [&[], &["q"], &["maybe"], &["later"]];
+    for answers in answers {
+        let stage = new_stage(&game.addr().to_string(), None, None);
+        let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], answers);
+        assert!(cli::setup(&mut terminal, &stage.services, false).await);
+        let printed = terminal.printed();
+        assert!(printed.contains("Skipped."), "{answers:?}: {printed}");
+        assert_eq!(stage.store.stored().as_deref(), Some(PASSPHRASE));
+        let counters = game.counters();
+        assert!(
+            counters.list_actions_calls.is_empty() && counters.rejected_calls == 0,
+            "{answers:?} sent something to the address"
+        );
+    }
+
+    // The game is on another computer: before the question, setup says that the
+    // connection is not encrypted.
+    let stage = new_stage("192.0.2.10:2942", None, None);
+    let mut terminal = ScriptedTerminal::new(&[PASSPHRASE], &["n"]);
+    assert!(cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    let warning = printed
+        .find("192.0.2.10:2942 is not this computer. The connection is not encrypted")
+        .unwrap_or_else(|| panic!("no warning:\n{printed}"));
+    let question = printed.find("Test the passphrase").expect("the question");
+    assert!(warning < question, "{printed}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn setup_needs_a_person_at_a_terminal_and_forget_removes_the_passphrase() {
     // Started by a program, not by a person: it asks for nothing and stores nothing.
     let stage = stage_without_game();

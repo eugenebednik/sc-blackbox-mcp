@@ -610,6 +610,11 @@ Step 4 of 4: test it
 In that test a stand-in took the key store's place: nothing was written to a real key
 store while this page was written.
 
+At the question about the test, only Enter, `y` or `yes` sends the passphrase to the
+address in the question. With any other answer nothing is sent, and also when you give no
+answer and press Ctrl-D (on Windows, Ctrl-Z and Enter). If the address is not on this
+computer, setup first says that the connection is not encrypted.
+
 Two things can go wrong at the test:
 
 - `Nothing answers at 127.0.0.1:2942: the game is not running, or its telemetry service is

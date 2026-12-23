@@ -621,6 +621,56 @@ async fn setup_asks_before_it_sends_the_games_passphrase_to_an_address_that_was_
     listener.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_an_answer_the_games_passphrase_goes_nowhere() {
+    let listener = start_game(IN_PROFILE).await;
+    let address = listener.addr().to_string();
+    let made_up = MadeUpGame::with_passphrase("LIVE", IN_PROFILE);
+    let reached = || {
+        let counters = listener.counters();
+        counters.list_actions_calls.len() + counters.rejected_calls
+    };
+
+    // The input ends at the first question: setup stops and changes nothing.
+    let mut stage = new_stage(&address, made_up.running_places());
+    let mut terminal = ScriptedTerminal::new(&[], &[]);
+    assert!(!cli::setup(&mut terminal, &stage.services, false).await);
+    let printed = terminal.printed();
+    assert!(
+        printed.contains("Your answer could not be read: no more input. Nothing was changed."),
+        "{printed}"
+    );
+    assert_eq!(stage.settings(), Settings::default());
+    assert_eq!(reached(), 0);
+
+    // An answer that is not a yes is a no: the person types the passphrase or stops.
+    let mut terminal = ScriptedTerminal::new(&[""], &["q"]);
+    assert!(!cli::setup(&mut terminal, &stage.services, false).await);
+    assert!(terminal.printed().contains("No: then you type it"));
+    assert_eq!(stage.settings(), Settings::default());
+    assert_eq!(reached(), 0);
+
+    // The input ends at the question about the test, or the answer is not a yes: the
+    // choice is kept, and nothing is sent.
+    stage.services.game_address_named = true;
+    let answers: [&[&str]; 3] = [&["y"], &["y", "maybe"], &["y", "q"]];
+    for answers in answers {
+        let mut terminal = ScriptedTerminal::new(&[], answers);
+        assert!(cli::setup(&mut terminal, &stage.services, false).await);
+        in_order(
+            &terminal.printed(),
+            &[
+                &format!("Test the passphrase against {address} now? [Y/n]"),
+                "Skipped.",
+                "Done. What to do next:",
+            ],
+        );
+        assert!(stage.settings().passphrase_from_game);
+        assert_eq!(reached(), 0, "{answers:?} sent something to the address");
+    }
+    listener.shutdown().await;
+}
+
 #[test]
 fn the_command_line_takes_the_games_folder_for_setup_only() {
     let folder = r"D:\Games\StarCitizen\LIVE";
