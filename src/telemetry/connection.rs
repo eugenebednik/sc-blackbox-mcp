@@ -232,9 +232,9 @@ impl Log {
         let repeated = match (&inner.last_frame, sequence) {
             (Some(last), Some(sequence)) => match frames::sequence(last) {
                 Some(last_sequence) => {
-                    if sequence > last_sequence + 1 {
-                        inner.frames_missed += sequence - last_sequence - 1;
-                    }
+                    // The number comes from the other side, so it can be any number.
+                    let gap = sequence.saturating_sub(last_sequence).saturating_sub(1);
+                    inner.frames_missed = inner.frames_missed.saturating_add(gap);
                     sequence == last_sequence
                 }
                 None => false,
@@ -1995,6 +1995,20 @@ mod tests {
         log.absorb_frame(&frame(11, &[]));
         log.absorb_frame(&frame(15, &[]));
         assert_eq!(log.counters().frames_missed, 3);
+    }
+
+    #[test]
+    fn the_highest_sequence_number_stops_nothing() {
+        let log = Log::default();
+        log.absorb_frame(&frame(u64::MAX - 3, &[]));
+        log.absorb_frame(&frame(u64::MAX, &[]));
+        log.absorb_frame(&frame(u64::MAX, &[]));
+        // A sequence that starts anew is no gap.
+        log.absorb_frame(&frame(1, &[]));
+        let counters = log.counters();
+        assert_eq!(counters.frames_received, 4);
+        assert_eq!(counters.repeated_frames, 1);
+        assert_eq!(counters.frames_missed, 2);
     }
 
     #[test]
