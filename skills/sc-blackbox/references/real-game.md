@@ -7,8 +7,9 @@ order: 55
 
 The other guides were written against the fake game. This one says what a real game did.
 
-**Where it comes from.** An app built with this SDK (release sc-5.0.4) ran against a real game
-on 2026-12-24. Its player sat at the PC and asked for the presses. Two small fighters were
+**Where it comes from.** An app built with SC Blackbox, on the SDK's release sc-5.0.4, ran
+against a real game on 2026-12-24. The app connected to the game itself, not through this
+server. Its player sat at the PC and asked for the presses. Two small fighters were
 flown, one of them landed and started from cold too, and one quantum travel was made.
 Nobody tried a large ship, a ground vehicle, a turret, mining, salvage, refuelling, combat, a
 passenger seat or a cutscene.
@@ -32,7 +33,8 @@ itself: one press by the player sends one action (guide `actions`).
 ## Switches: `enabled` and `active`
 
 Twelve flight settings are an `Availability`, with `enabled` ("installed and can be toggled")
-and `active`. In a flying ship they arrived like this:
+and `active`. In a flying ship eleven of them arrived like this. Nobody looked at the twelfth,
+`ifcs_proximity_assist_landing`.
 
 | Settings | On | Off |
 |---|---|---|
@@ -74,8 +76,9 @@ What an app does with this:
   press to the player.
 - **`MAP_INACTIVE` needs a reason.** "Not available right now. Some buttons only work on foot,
   others only in your ship."
-- **A hold is one call.** Quantum travel took a press of 1.5 seconds: `hold_ms: 1500` on
-  `v_toggle_qdrive_engagement`.
+- **Quantum travel took one plain press**: `v_toggle_qdrive_engagement` without `hold_ms`. CIG's
+  published list does not mark it as holdable. An app can ask the player to hold its own button
+  before it sends the press, as a guard against a slip.
 
 ## Power
 
@@ -96,7 +99,10 @@ What an app does with this:
 ## Shields
 
 - NAV mode switches the shields off: generators and emitters read false, and the level fell
-  from 100 % to 0 in about 4 seconds. The weapons' power stays as it was.
+  from 100 % to 0 in about 4 seconds.
+- The weapons do not fire in NAV mode either, and here no reading says so: `power.weapons` stays
+  as it was. Take it from the master mode, and say: "Shields and weapons do not work in NAV
+  mode."
 - Back in SCM they come on by themselves, and the level climbs. It took between 2 and 17 seconds.
 - After their power was switched on in SCM, the level waited 8 seconds at 0, then rose about
   5 % a second. A level of 0 with the generators on is a shield that recharges.
@@ -123,15 +129,16 @@ One travel of 24.18 million km (24.18 Gm), 161 seconds:
 | Moment | What was sent |
 |---|---|
 | In NAV, aimed at the target | `IDLE`, `spool_ratio` 1, `calibration_ratio` 1. No destination, no time, no distance. |
-| The press is held for 1.5 seconds | `ALIGNING`, with the destination |
+| The press | `ALIGNING`, with the destination |
 | 1 to 2 seconds later | `TRAVELING`, with `eta_seconds` and `remaining_distance_m` |
 | On the way | **`speed` kept the last value from before the travel**, 191 m/s. In an earlier session it was 0. |
 | Arrival | `IDLE`, `COOLDOWN` 0.6 seconds later, `speed` 0. The new place came 3 seconds after that, and `quantum_fuel` fell in one step. |
 
 - **Measure the speed yourself**: how much `remaining_distance_m` fell, divided by the time it
   took, over about one second. `header.game_time_unix_ms` is the clock for it. Until you have
-  half a second of way, show a word such as "QUANTUM". The SDK's catalog and the example
-  `examples/phone-dashboard` show `speed` as it is sent.
+  half a second of way, show "—" or a word such as "QUANTUM". The SDK's catalog shows `speed` as
+  it is sent. The example `phone-dashboard` measures it: `QuantumSpeed` in its file
+  `src/dashboard-model.ts`.
 - This ship took about 11 seconds to reach 0.52 of the speed of light, went on at 0.52 to
   0.57, and slowed down for about 11 seconds. **A ship can carry another drive with another
   speed and other ramps.** Write none of these numbers into an app.
