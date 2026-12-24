@@ -10,6 +10,13 @@
  * tests compare each of them with what the SDK's own formatter shows for the same frame.
  *
  * A value the game did not send has no entry. The page shows "—" for it, never zero.
+ *
+ * Three readings mean something else than their name says, as a real game showed (the guide
+ * `real-game` of sc-blackbox-mcp). Here the page does not follow the catalog:
+ *
+ * - `speed` keeps an old value during quantum travel. {@link QuantumSpeed} measures it instead.
+ * - `hydrogen_fuel` is 0 while the engines are off. That is no empty tank: no value, no warning.
+ * - The thrusters' warning light is lit during a normal quantum travel: it is left out there.
  */
 
 import {
@@ -73,6 +80,8 @@ export type Model = {
 export type ModelInput = {
   status: ConnectionStatus;
   frame: Frame | null;
+  /** The speed that {@link QuantumSpeed} measured, in metres per second. Null when there is none yet. */
+  quantumSpeed: number | null;
   /** How long the frames have not changed while the game is in play, in milliseconds. */
   unchangedForMs: number;
   /** Whether the last connection had reached "connected" before it ended. */
@@ -83,6 +92,51 @@ export type ModelInput = {
   /** Whether the program can ask for a new passphrase in its own terminal. */
   canAsk: boolean;
 };
+
+/** The speed is measured over about this much of the game's time. */
+const MEASURED_OVER_MS = 1_000;
+/** Less than this gives no speed yet: the first number would jump about. */
+const MEASURED_AT_LEAST_MS = 500;
+
+/**
+ * The ship's speed during quantum travel. The game's `speed` keeps the last value from before
+ * the travel, so this measures how fast the distance left falls. Give it every frame.
+ */
+export class QuantumSpeed {
+  #samples: { at: number; left: number }[] = [];
+
+  add(frame: Frame): void {
+    const travel = frame.vehicle?.state?.quantum_travel;
+    const at = Number(frame.header?.game_time_unix_ms ?? Number.NaN);
+    const left = travel?.remaining_distance_m;
+    if (travel?.state !== 'QUANTUM_TRAVEL_STATE_TRAVELING' || left == null || !Number.isFinite(at)) {
+      this.#samples = [];
+      return;
+    }
+    const last = this.#samples.at(-1);
+    if (last !== undefined && at === last.at) {
+      return; // the same frame again
+    }
+    if (last !== undefined && (at < last.at || left > last.left)) {
+      this.#samples = []; // another travel, or the game was started again
+    }
+    this.#samples.push({ at, left });
+    // The first sample stays as long as the second is not old enough to take its place.
+    while (this.#samples.length > 2 && at - (this.#samples[1]?.at ?? at) >= MEASURED_OVER_MS) {
+      this.#samples.shift();
+    }
+  }
+
+  /** In metres per second, or null while there is too little to measure. */
+  get value(): number | null {
+    const first = this.#samples[0];
+    const last = this.#samples.at(-1);
+    if (first === undefined || last === undefined || last.at - first.at < MEASURED_AT_LEAST_MS) {
+      return null;
+    }
+    return ((first.left - last.left) / (last.at - first.at)) * 1_000;
+  }
+}
 
 const WHERE_IN_OPTIONS = 'Options > Comms, FOIP, VR & Head Tracking';
 
@@ -158,7 +212,7 @@ export function buildModel(input: ModelInput): Model {
   }
 
   model.view = 'instruments';
-  readVehicle(vehicle, model);
+  readVehicle(vehicle, model, input.quantumSpeed);
   if (input.unchangedForMs >= STALE_AFTER_MS) {
     model.notice = {
       kind: 'old_data',
@@ -197,7 +251,11 @@ function readPlace(frame: Frame, model: Model): void {
   model.fields.armistice_zone = location.armistice_zone ? 'ARMISTICE' : 'OPEN';
 }
 
-function readVehicle(vehicle: NonNullable<NonNullable<Frame['vehicle']>['state']>, model: Model): void {
+function readVehicle(
+  vehicle: NonNullable<NonNullable<Frame['vehicle']>['state']>,
+  model: Model,
+  quantumSpeed: number | null,
+): void {
   const { fields, compact, ratios, levels, on } = model;
   const ratio = (id: string, value: number | null | undefined): void => {
     if (value != null) {
@@ -207,12 +265,20 @@ function readVehicle(vehicle: NonNullable<NonNullable<Frame['vehicle']>['state']
   };
 
   fields.veh_name = nameWord(vehicle.name);
+  const travelState = vehicle.quantum_travel?.state;
+  const traveling = travelState === 'QUANTUM_TRAVEL_STATE_TRAVELING';
 
   const instruments = vehicle.flight?.instruments;
   if (instruments != null) {
-    fields.speed = speed(instruments.speed);
-    compact.speed = speedCompact(instruments.speed);
-    ratio('h2_fuel', instruments.hydrogen_fuel);
+    const shownSpeed = traveling ? quantumSpeed : instruments.speed;
+    if (shownSpeed !== null) {
+      fields.speed = speed(shownSpeed);
+      compact.speed = speedCompact(shownSpeed);
+    }
+    // Zero with the engines off is no reading of the tank.
+    if (instruments.hydrogen_fuel !== 0 || vehicle.power?.engines !== false) {
+      ratio('h2_fuel', instruments.hydrogen_fuel);
+    }
     // Absent when the vehicle has no quantum fuel: no entry, so the page shows no data.
     ratio('qt_fuel', instruments.quantum_fuel);
     for (const id of ['h2_fuel', 'qt_fuel']) {
@@ -284,9 +350,10 @@ function readVehicle(vehicle: NonNullable<NonNullable<Frame['vehicle']>['state']
   }
 
   if (vehicle.annunciators != null) {
+    const underWay = traveling || travelState === 'QUANTUM_TRAVEL_STATE_ALIGNING';
     for (const name of ANNUNCIATORS) {
       const state = vehicle.annunciators[name];
-      if (state !== undefined) {
+      if (state !== undefined && !(name === 'thr' && underWay)) {
         fields[`ann_${name}`] = enumWord(state, 'ANNUNCIATOR_STATE_');
       }
     }

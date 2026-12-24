@@ -4,7 +4,7 @@ description: Build, test or fix an app or tool that reads Star Citizen's game te
 license: MIT (LICENSE in this folder). CIG's files in references/sdk are under CIG's own licence, references/sdk/LICENSE.
 compatibility: Needs the program sc-blackbox-mcp on this computer, connected to your agent as a local MCP server (stdio). references/install.md says how to get it. Building and testing an app also needs a shell on that same computer; without one, see "When you cannot run programs on the person's computer".
 metadata:
-  version: "0.4.0"
+  version: "0.5.0"
   sdk-release: "sc-5.0.4"
 ---
 # SC Blackbox
@@ -125,7 +125,8 @@ Work in this order.
    "Hand-over" in `references/building-apps.md`.
 10. **Only then, the real game**, with the person at their PC. They switch on Game
     Telemetry in the game, run `sc-blackbox-mcp setup` if you need the server's own tools
-    against the game, and start the app. The app finds the passphrase itself.
+    against the game, and start the app. The app finds the passphrase itself. Read
+    `references/real-game.md` first: it ends with an order for this first try.
 
 If the person asks for something the licence forbids, say which sentence forbids it and
 offer what is allowed instead. `references/building-apps.md` quotes the sentences.
@@ -256,6 +257,7 @@ Read a file when its line applies. Where a file says "the guide `frames`", that 
 | `references/frames.md` | You read values from a frame: what is absent, what "no data" means, events. |
 | `references/fields.md` | You show a value: its unit, its text and its limits, the way CIG's own tools show it. |
 | `references/actions.md` | The app sends an action: one press, one call, and each answer the game can give. |
+| `references/real-game.md` | You design a lamp, a gauge, a button or a warning, and again before step 10: what a real game sent and answered, where it differs from what the names suggest. |
 | `references/testing.md` | You test the app: every way the fake game can be made to fail, and what to do when the app cannot reach it. |
 | `references/other-languages.md` | The client is not written in Rust. |
 | `references/other-devices.md` | The app shows telemetry on a phone, tablet or second computer. Read it first. |

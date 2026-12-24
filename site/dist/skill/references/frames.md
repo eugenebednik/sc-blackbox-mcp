@@ -128,6 +128,12 @@ in:
 { "id": 6, "kind": "game_event", "type": "GAME_EVENT_TYPE_ACTOR_DEAD", "frame_sequence": 1032, ... },
 ```
 
+## Values that mean something else than their name says
+
+In a real game some readings need care: `speed` during quantum travel, `enabled` of a switch
+that is off, `hydrogen_fuel` with the engines off, `radar_altitude` in space. The guide
+`real-game` says what was sent and what an app does about it.
+
 ## The header
 
 - `sequence` rises by 1 for each frame the game builds and "never resets while the game

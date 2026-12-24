@@ -365,7 +365,7 @@ The command writes into `FOLDER/sc-blackbox` and nowhere else. From a run with t
 
 ```
 Wrote the skill sc-blackbox to skills/sc-blackbox
-  New: 68 files.
+  New: 69 files.
   The skill starts at skills/sc-blackbox/SKILL.md
 An assistant finds the skill when that folder is inside its skills folder. Start a new session in the assistant so that it reads it.
 ```

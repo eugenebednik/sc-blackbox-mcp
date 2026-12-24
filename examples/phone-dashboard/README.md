@@ -225,7 +225,7 @@ When there are no instruments to show, the page says why, and what to do.
 |---|---|---|
 | The instruments | You sit in a ship. | [upright](screenshots/03-flight.png), [on its side](screenshots/04-flight-on-its-side.png), [on a monitor](screenshots/20-second-monitor.png) |
 | A value in amber or red, with "low" or "very low" | A fuel is at or below 50% or 20%. Those are the limits of the SDK's field catalog. | [picture](screenshots/08-warnings.png) |
-| A dash | The game did not send that value: no altitude away from a planet, no quantum fuel in a ship without a quantum drive. Never zero. | [picture](screenshots/10-small-craft-landed.png) |
+| A dash | The game did not send that value: no altitude away from a planet, no quantum fuel in a ship without a quantum drive. Never zero. The speed is a dash for the first half second of a quantum travel, and hydrogen fuel while the engines are off. | [picture](screenshots/10-small-craft-landed.png) |
 | You are not in a vehicle | You are on foot. | [picture](screenshots/11-not-in-a-vehicle.png) |
 | The game is in its main menu | The game says so in what it sends. | no picture |
 | The game is loading | The game says so in what it sends. | no picture |
@@ -249,6 +249,16 @@ passphrase.
 The texts of the values are made by the display rules of the SDK's field catalog, so they
 read as in CIG's own tools: speed in km/h as on the game's HUD, fuel and shields in
 percent.
+
+Three readings mean something else than their name says, as an app saw in a real game on
+24 December 2026. The page allows for them:
+
+- **The speed in quantum travel.** The game keeps sending the last speed from before the
+  travel. The program measures the speed instead: how fast the distance left falls.
+- **Hydrogen fuel with the engines off.** The game sends zero. The page shows a dash and
+  gives no warning.
+- **The thrusters' warning light in quantum travel.** It is lit in a healthy ship, so the page
+  leaves it out while the ship aligns or travels.
 
 ## What is sent where
 
@@ -369,7 +379,8 @@ without a window, at 390 by 844 upright and on its side, and at 1920 by 1080 as 
 monitor. They make the fake game fail (the stream ends, the game breaks off, nothing
 listens, the passphrase is refused, the frames stop changing) and check that the page says
 so. They compare each text of a value with what the SDK's own formatter shows for the same
-frame. They draw the pictures in `screenshots/`.
+frame, but for the readings that the page treats in its own way ("What the page tells you").
+They draw the pictures in `screenshots/`.
 
 ```
 npm install
@@ -379,9 +390,9 @@ npm test
 The last lines of the answer:
 
 ```
-ℹ tests 42
+ℹ tests 46
 ℹ suites 2
-ℹ pass 42
+ℹ pass 46
 ℹ fail 0
 ```
 

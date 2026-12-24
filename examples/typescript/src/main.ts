@@ -144,10 +144,13 @@ function frameLine(frame: Frame): string {
   const vehicle = frame.vehicle?.state;
   const instruments = vehicle?.flight?.instruments;
   const place = frame.actor?.state?.location?.hierarchy.at(-1)?.display_name;
+  // In quantum travel a real game keeps sending the last speed from before it, so there is no
+  // speed to show. The example phone-dashboard measures it from the distance left.
+  const traveling = vehicle?.quantum_travel?.state === 'QUANTUM_TRAVEL_STATE_TRAVELING';
   const parts = [
     `frame ${frame.header?.sequence ?? 'no data'}`,
     // The schema carries metres per second; the game's own HUD shows km/h.
-    `speed ${show(instruments == null ? null : instruments.speed * 3.6, 1, ' km/h')}`,
+    `speed ${show(instruments == null || traveling ? null : instruments.speed * 3.6, 1, ' km/h')}`,
     `altitude ${show(instruments?.altitude, 0, ' m')}`,
     `hydrogen fuel ${show(instruments == null ? null : instruments.hydrogen_fuel * 100, 0, ' %')}`,
     `quantum drive ${vehicle?.quantum_travel?.state ?? 'no data'}`,

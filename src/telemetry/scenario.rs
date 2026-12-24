@@ -198,11 +198,9 @@ fn flight_frame(index: usize) -> Value {
         12..=15 => "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING",
         _ => "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
     };
-    let speed = if index < 50 {
-        ramp(index, 10, 40, 0.0, 220.0)
-    } else {
-        ramp(index, 50, 54, 220.0, 1_050.0)
-    };
+    // In quantum travel the instruments keep the last speed from before it, as a real game
+    // did. A client measures the ship's speed from the distance left: 150,000 km/s here.
+    let speed = ramp(index, 10, 40, 0.0, 220.0);
     // Sea-level altitude is sent only near the planet: from frame 35 it is absent.
     let altitude = if index < 35 {
         json!(round(ramp(index, 10, 35, 190.0, 61_500.0), 1))
@@ -232,7 +230,7 @@ fn flight_frame(index: usize) -> Value {
         },
         "eta_seconds": if traveling { json!(round(ramp(index, 50, 59, 95.0, 94.55), 2)) } else { Value::Null },
         "remaining_distance_m": if traveling {
-            json!(round(ramp(index, 50, 59, 4.2e10, 4.18e10), 0))
+            json!(round(ramp(index, 50, 59, 1.425e10, 1.418_25e10), 0))
         } else {
             Value::Null
         },
@@ -827,6 +825,31 @@ mod tests {
                 .collect();
             assert!(sequences.windows(2).all(|pair| pair[1] == pair[0] + 1));
         }
+    }
+
+    /// What the guide `real-game` says of quantum travel, so that a client that measures the
+    /// speed by the distance left can be tried with the flight.
+    #[test]
+    fn the_flight_travels_as_the_guide_says() {
+        let frames = scenario("flight");
+        let of = |index: usize| {
+            let vehicle = frames[index].vehicle.as_ref().expect("a ship");
+            let state = vehicle.state.as_ref().expect("its state");
+            let travel = state.quantum_travel.as_ref().expect("a quantum drive");
+            let flight = state.flight.as_ref().expect("its flight");
+            let speed = flight.instruments.as_ref().expect("instruments").speed;
+            (speed, travel.remaining_distance_m, travel.eta_seconds)
+        };
+        assert_eq!(of(49).1, None, "no distance before the travel");
+        let ((before, ..), (at_the_end, ..)) = (of(49), of(59));
+        assert_eq!(at_the_end, before, "the instruments keep the last speed");
+        let ((_, far, long), (_, near, short)) = (of(50), of(59));
+        let way = far.expect("a distance") - near.expect("a distance");
+        let time = f64::from(long.expect("a time") - short.expect("a time"));
+        let speed = way / time;
+        assert!((1.4e8..1.6e8).contains(&speed), "{speed} m/s");
+        let left = near.expect("a distance") / f64::from(short.expect("a time"));
+        assert!((1.4e8..1.6e8).contains(&left), "{left} m/s for the rest");
     }
 
     #[test]

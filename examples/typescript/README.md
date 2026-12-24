@@ -92,7 +92,7 @@ frame 1019 | speed 237.6 km/h | altitude 22262 m | hydrogen fuel 96 % | quantum 
 frame 1039 | speed 765.7 km/h | altitude no data | hydrogen fuel 95 % | quantum drive QUANTUM_TRAVEL_STATE_IDLE | at Mock Spaceport
 contract: "Mock Delivery", Collect 0/3 boxes at Mock Depot (0 of 2 done)
 contract: "Mock Delivery", Deliver 3/3 boxes to Mock Outpost (1 of 2 done)
-frame 1059 | speed 3780.0 km/h | altitude no data | hydrogen fuel 93 % | quantum drive QUANTUM_TRAVEL_STATE_TRAVELING | at Mock Spaceport
+frame 1059 | speed no data | altitude no data | hydrogen fuel 93 % | quantum drive QUANTUM_TRAVEL_STATE_TRAVELING | at Mock Spaceport
 contract: none tracked
 event: GAME_EVENT_TYPE_ACTOR_SPAWN (frame 1060)
 event: GAME_EVENT_TYPE_ACTOR_ENTER_SEAT (frame 1062)
@@ -104,7 +104,8 @@ It worked if you see `status: connected` and lines that begin with `frame`. A fr
 message of the stream: the game sends about twenty each second.
 
 `altitude no data` is right: that frame carries no altitude, and the example says so
-instead of printing zero.
+instead of printing zero. `speed no data` during quantum travel is right too: a real game
+keeps sending the last speed from before the travel, so the example does not show it.
 
 **3. See a refused passphrase.** Type the same line with a wrong passphrase:
 

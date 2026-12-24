@@ -70,7 +70,7 @@ schema files inside it, so you need neither the network nor this project's repos
 
   ```
   Wrote the skill sc-blackbox to sc-files/sc-blackbox
-    New: 68 files.
+    New: 69 files.
     The skill starts at sc-files/sc-blackbox/SKILL.md
   An assistant finds the skill when that folder is inside its skills folder. Start a new session in the assistant so that it reads it.
   ```

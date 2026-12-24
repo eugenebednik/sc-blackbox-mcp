@@ -10,7 +10,8 @@ In Rust, the SDK's task does everything on this page: `stream::spawn` in the cra
 `telemetry_client_constants` returns them, read from the SDK's code. The file names below
 are in `crates/sc-telemetry-client/src/` of the SDK, release sc-5.0.4.
 
-Everything here was seen against the fake game. Nothing was tried with a real game.
+Everything here was seen against the fake game. The guide `real-game` says what a real game
+did when its passphrase or its setting for other devices was changed.
 
 ## Where the service is
 
