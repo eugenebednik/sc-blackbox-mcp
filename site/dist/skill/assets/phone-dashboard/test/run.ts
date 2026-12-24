@@ -27,7 +27,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildModel } from '../src/dashboard-model.ts';
+import { QuantumSpeed, buildModel } from '../src/dashboard-model.ts';
 import type { Model, ModelInput } from '../src/dashboard-model.ts';
 import { altitude, distance, duration, enumWord, fixed, percent, speed, speedCompact } from '../src/format.ts';
 import { chooseHost, homeAddresses, isHomeAddress } from '../src/home-network.ts';
@@ -99,10 +99,18 @@ function ship(changes: Json = {}): Json {
 
 const CRUISE = ship();
 
+/**
+ * On the way in quantum travel, as a real game sends it: `speed` still holds the value from
+ * before the travel, and the thrusters' warning light is lit.
+ */
 const QUANTUM = ship({
+  annunciators: {
+    pwr: NOMINAL, wpn: NOMINAL, thr: 'ANNUNCIATOR_STATE_MAJOR_ON', shld: NOMINAL, cool: NOMINAL,
+    qdrv: NOMINAL, radr: NOMINAL, prox: NOMINAL, hit: NOMINAL, misl: NOMINAL,
+  },
   flight: {
     state: { is_landed: false, gear: 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED' },
-    instruments: { speed: 61_100_000, hydrogen_fuel: 0.79, quantum_fuel: 0.58 },
+    instruments: { speed: 212.4, hydrogen_fuel: 0.79, quantum_fuel: 0.58 },
   },
   quantum_travel: {
     state: 'QUANTUM_TRAVEL_STATE_TRAVELING',
@@ -174,6 +182,23 @@ function frames(vehicle: Json | null, count: number, changes: Json = {}): string
 /** A fake game that sends this ship for a minute, a new frame every 100 ms. */
 function steady(vehicle: Json | null, changes: Json = {}): Json {
   return { frames: 'json', frames_json: frames(vehicle, 600, changes), interval_ms: 100, passphrase: MADE_UP };
+}
+
+/** `count` frames of a quantum travel at 61,100 km/s, one for each tenth of a second. */
+function travelFrames(count: number): Json[] {
+  const list = JSON.parse(frames(QUANTUM, count)) as { vehicle: { state: { quantum_travel: Json } } }[];
+  list.forEach((frame, index) => {
+    frame.vehicle.state.quantum_travel = {
+      ...(QUANTUM.quantum_travel as Json),
+      remaining_distance_m: 41_800_000_000 - index * 6_110_000,
+    };
+  });
+  return list;
+}
+
+/** A fake game that sends a minute of that travel. */
+function travelling(): Json {
+  return { frames: 'json', frames_json: JSON.stringify(travelFrames(600)), interval_ms: 100, passphrase: MADE_UP };
 }
 
 /** A fake game that sends one frame again and again. */
@@ -456,6 +481,7 @@ function input(changes: Partial<ModelInput>): ModelInput {
   return {
     status: { state: 'connected' },
     frame: null,
+    quantumSpeed: null,
     unchangedForMs: 0,
     wasConnected: false,
     target: 'game',
@@ -528,6 +554,74 @@ describe('the parts, without a game', () => {
     assert.equal(level(0.5), 'warning');
     assert.equal(level(0.21), 'warning');
     assert.equal(level(0.2), 'danger');
+  });
+
+  test('in quantum travel the speed is measured from the distance left, not taken from the game', () => {
+    const measure = new QuantumSpeed();
+    const sent = travelFrames(30) as unknown as Frame[];
+    const shown = sent.map((frame) => {
+      measure.add(frame);
+      measure.add(frame); // the same frame twice changes nothing
+      return measure.value;
+    });
+    assert.deepEqual(shown.slice(0, 5), [null, null, null, null, null], 'under half a second there is no speed');
+    for (const value of shown.slice(5)) {
+      assert.ok(value !== null && Math.abs(value - 61_100_000) < 1, `${value} m/s`);
+    }
+    const frame = sent.at(-1) as Frame;
+    const under = buildModel(input({ frame, quantumSpeed: measure.value }));
+    assert.equal(under.compact.speed, '220M');
+    const tooEarly = buildModel(input({ frame }));
+    assert.equal(tooEarly.fields.speed, undefined, 'nothing measured: a dash, not the old speed');
+    assert.equal(tooEarly.compact.speed, undefined);
+
+    // Back at the start of the way: another travel, so what was measured counts no more.
+    measure.add({ ...sent[0], header: { sequence: '99', game_time_unix_ms: '1700000009000' } } as Frame);
+    assert.equal(measure.value, null, 'another travel starts anew');
+    for (const one of sent) {
+      measure.add(one);
+    }
+    assert.notEqual(measure.value, null);
+    measure.add(JSON.parse(frames(CRUISE, 1))[0] as Frame);
+    assert.equal(measure.value, null, 'no travel, nothing measured');
+    const cruise = buildModel(input({ frame: JSON.parse(frames(CRUISE, 1))[0] as Frame, quantumSpeed: 5 }));
+    assert.equal(cruise.fields.speed, '764.6 km/h', 'outside quantum travel the speed is what the game sends');
+  });
+
+  test('the speed follows a ship that slows down, over the last second', () => {
+    const measure = new QuantumSpeed();
+    const sent = travelFrames(40) as unknown as Frame[];
+    let left = 41_800_000_000;
+    sent.forEach((frame, index) => {
+      left -= index < 20 ? 6_110_000 : 1_000_000;
+      const travel = frame.vehicle?.state?.quantum_travel;
+      assert.ok(travel);
+      travel.remaining_distance_m = left;
+      measure.add(frame);
+    });
+    assert.ok(measure.value !== null && Math.abs(measure.value - 10_000_000) < 1, `${measure.value} m/s`);
+  });
+
+  test('no hydrogen with the engines off is no empty tank', () => {
+    const fuel = (hydrogen: number, engines: boolean): Model => {
+      const power = { powerplants: true, engines };
+      const state = { name: 'x', class_name: 'x', power, flight: { instruments: { speed: 0, hydrogen_fuel: hydrogen } } };
+      return buildModel(input({ frame: { vehicle: { state } } as unknown as Frame }));
+    };
+    assert.equal(fuel(0, false).fields.h2_fuel, undefined);
+    assert.equal(fuel(0, false).levels.h2_fuel, undefined, 'and no warning');
+    assert.equal(fuel(0, true).levels.h2_fuel, 'danger', 'with the engines on, zero is zero');
+    assert.equal(fuel(0.12, false).levels.h2_fuel, 'danger', 'a reading that was sent counts, engines or not');
+  });
+
+  test("the thrusters' warning light is left out while the ship aligns or travels", () => {
+    const light = (state: string): string | undefined => {
+      const vehicle = { ...QUANTUM, quantum_travel: { state, spool_ratio: 1, calibration_ratio: 1 } };
+      return buildModel(input({ frame: JSON.parse(frames(vehicle, 1))[0] as Frame })).fields.ann_thr;
+    };
+    assert.equal(light('QUANTUM_TRAVEL_STATE_ALIGNING'), undefined);
+    assert.equal(light('QUANTUM_TRAVEL_STATE_TRAVELING'), undefined);
+    assert.equal(light('QUANTUM_TRAVEL_STATE_IDLE'), 'MAJOR ON');
   });
 
   test('every state of the connection has its own words and says what to do', () => {
@@ -1034,7 +1128,7 @@ describe('the program and the page, against the fake game of sc-blackbox-mcp', (
       return Object.fromEntries(Object.entries(read.fields).map(([id, field]) => [id, field.no_data === true ? undefined : field.text]));
     };
     /** Starts a fake game that ends on one frame, and compares the two readings of that frame. `isIt` knows the frame. */
-    const compare = async (settings: Json, isIt: (texts: Texts) => boolean): Promise<Model> => {
+    const compare = async (settings: Json, isIt: (texts: Texts) => boolean, apart: string[] = []): Promise<Model> => {
       await game(settings);
       // sc-blackbox-mcp keeps one connection of its own; the one to the last fake game goes first.
       await blackbox.call('telemetry_disconnect', {}).catch(() => undefined);
@@ -1058,9 +1152,13 @@ describe('the program and the page, against the fake game of sc-blackbox-mcp', (
       }, 20_000);
       for (const id of SHOWN) {
         assert.ok(id in catalog, `the catalog knows ${id}`);
-        assert.equal(model.fields[id], catalog[id], id);
+        if (!apart.includes(id)) {
+          assert.equal(model.fields[id], catalog[id], id);
+        }
       }
-      assert.equal(model.compact.speed, (await catalogTexts('key')).speed, 'the large speed number');
+      if (!apart.includes('speed')) {
+        assert.equal(model.compact.speed, (await catalogTexts('key')).speed, 'the large speed number');
+      }
       return model;
     };
 
@@ -1068,7 +1166,10 @@ describe('the program and the page, against the fake game of sc-blackbox-mcp', (
     const flight = await compare(
       { frames: 'flight', loops: 1, interval_ms: 5, passphrase: MADE_UP },
       (texts) => texts.qt_state === 'TRAVELING',
+      // The two readings that the page does not take from the catalog during quantum travel.
+      ['speed', 'ann_thr'],
     );
+    assert.equal(flight.fields.speed, undefined, 'under half a second of travel: no speed yet');
     assert.equal(flight.fields.qt_eta, '1:35');
     assert.equal(flight.fields.alt, undefined, 'no altitude away from a planet');
 
@@ -1263,12 +1364,14 @@ describe('the program and the page, against the fake game of sc-blackbox-mcp', (
     await fitsOnAPhone('aligning');
     await picture(page(), '05-quantum-aligning.png');
 
-    await game(steady(QUANTUM));
-    const travelling = await page().sees('Traveling');
-    assert.match(travelling, /220M\s+km\/h/);
-    assert.match(travelling, /until arrival\s+1:35/);
-    assert.match(travelling, /to go\s+41\.80 Gm/);
-    assert.match(travelling, /Altitude\s+—/, 'no altitude away from a planet: a dash, not zero');
+    await game(travelling());
+    const onTheWay = await page().sees('220M');
+    assert.match(onTheWay, /Traveling/);
+    assert.match(onTheWay, /220M\s+km\/h/);
+    assert.match(onTheWay, /until arrival\s+1:35/);
+    assert.match(onTheWay, /to go\s+41\.\d\d Gm/);
+    assert.match(onTheWay, /Altitude\s+—/, 'no altitude away from a planet: a dash, not zero');
+    assert.match(onTheWay, /Warnings\s+None/, "the thrusters' light is no warning here");
     await fitsOnAPhone('travelling');
     await picture(page(), '06-quantum-travelling.png');
     await pictureOnItsSide('Traveling', '07-quantum-travelling-on-its-side.png');

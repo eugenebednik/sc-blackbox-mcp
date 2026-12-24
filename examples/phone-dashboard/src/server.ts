@@ -18,7 +18,7 @@ import { parseArgs } from 'node:util';
 
 import qrcode from 'qrcode-terminal';
 
-import { buildModel, inPlay } from './dashboard-model.ts';
+import { QuantumSpeed, buildModel, inPlay } from './dashboard-model.ts';
 import type { Model, PassphraseSource } from './dashboard-model.ts';
 import { askHidden, canAsk } from './hidden-input.ts';
 import { chooseHost } from './home-network.ts';
@@ -379,6 +379,7 @@ async function run(options: Options): Promise<void> {
   // The game.
   let lastSequence: string | null = null;
   let lastChangeAt = Date.now();
+  const quantumSpeed = new QuantumSpeed();
   let sessionConnected = false;
   let wasConnected = false;
   let lastSaid = '';
@@ -398,6 +399,7 @@ async function run(options: Options): Promise<void> {
           lastChangeAt = Date.now();
         }
         lastSequence = sequence;
+        quantumSpeed.add(frame);
       },
     },
   });
@@ -406,6 +408,7 @@ async function run(options: Options): Promise<void> {
     buildModel({
       status: client.status,
       frame: client.frame,
+      quantumSpeed: quantumSpeed.value,
       unchangedForMs: Date.now() - lastChangeAt,
       wasConnected,
       target: fake ? 'fake_game' : 'game',

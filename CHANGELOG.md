@@ -12,6 +12,9 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 If your agent has the skill, `sc-blackbox-mcp update` brings it up to date with the program.
 
+If you built an app from the example `phone-dashboard`, take over the changes in its files
+`src/dashboard-model.ts` and `src/server.ts`: see "Fixed".
+
 ### Added
 
 - A new guide, [What the real game sends](guides/telemetry/real-game.md): what a real game sent
@@ -29,6 +32,15 @@ If your agent has the skill, `sc-blackbox-mcp update` brings it up to date with 
   to measure it.
 - The guides on actions, frames, the connection and testing point to the new guide where the
   real game differs from the fake one.
+
+### Fixed
+
+- The example `phone-dashboard` shows the ship's real speed during quantum travel: it measures
+  how fast the distance left falls. Before, it showed `speed` as the game sends it, which stays
+  at the last value from before the travel. The example `typescript` prints `no data` there.
+- The example `phone-dashboard` no longer warns of an empty tank while the engines are off, when
+  the game sends zero for hydrogen fuel, nor of the thrusters while the ship aligns for quantum
+  travel or travels, when their light is lit in a healthy ship.
 
 ## [0.4.0] - 2026-12-23
 

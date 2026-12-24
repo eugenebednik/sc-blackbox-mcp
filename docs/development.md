@@ -128,7 +128,7 @@ npm test
 ```
 
 The last line of each run names the numbers. Here they were `pass 29` and `fail 0` for
-`examples/typescript`, and `pass 42` and `fail 0` for `examples/phone-dashboard`.
+`examples/typescript`, and `pass 46` and `fail 0` for `examples/phone-dashboard`.
 
 ## Check the documents
 
@@ -228,7 +228,7 @@ node site/build.mjs
 ```
 
 ```
-Built site/dist: 107 files, 943 kB. Nothing had changed.
+Built site/dist: 108 files, 964 kB. Nothing had changed.
   index.html  44 kB. Read as text it has 28,314 characters.
   install.md  29 kB, the same text as Markdown.
   agents/     17 pages, one for each agent.
