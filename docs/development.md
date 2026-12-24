@@ -232,7 +232,7 @@ Built site/dist: 107 files, 943 kB. Nothing had changed.
   index.html  44 kB. Read as text it has 28,314 characters.
   install.md  29 kB, the same text as Markdown.
   agents/     17 pages, one for each agent.
-  skill/      the 68 files of the skill as they are, and 15 lists of them.
+  skill/      the 69 files of the skill as they are, and 15 lists of them.
 ```
 
 That run changed nothing. After a change to a document, the first line counts the files

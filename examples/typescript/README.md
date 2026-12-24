@@ -92,7 +92,7 @@ frame 1019 | speed 237.6 km/h | altitude 22262 m | hydrogen fuel 96 % | quantum 
 frame 1039 | speed 765.7 km/h | altitude no data | hydrogen fuel 95 % | quantum drive QUANTUM_TRAVEL_STATE_IDLE | at Mock Spaceport
 contract: "Mock Delivery", Collect 0/3 boxes at Mock Depot (0 of 2 done)
 contract: "Mock Delivery", Deliver 3/3 boxes to Mock Outpost (1 of 2 done)
-frame 1059 | speed 3780.0 km/h | altitude no data | hydrogen fuel 93 % | quantum drive QUANTUM_TRAVEL_STATE_TRAVELING | at Mock Spaceport
+frame 1059 | speed 792.0 km/h | altitude no data | hydrogen fuel 93 % | quantum drive QUANTUM_TRAVEL_STATE_TRAVELING | at Mock Spaceport
 contract: none tracked
 event: GAME_EVENT_TYPE_ACTOR_SPAWN (frame 1060)
 event: GAME_EVENT_TYPE_ACTOR_ENTER_SEAT (frame 1062)

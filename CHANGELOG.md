@@ -8,6 +8,28 @@ numbers keep to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
+If your agent has the skill, `sc-blackbox-mcp update` brings it up to date with the program.
+
+### Added
+
+- A new guide, [What the real game sends](guides/telemetry/real-game.md): what a real game sent
+  and answered on 24 December 2026 with two ships, and what an app does about it. It covers
+  switches, power, shields, warning lamps, quantum travel, the loss of the ship, a changed
+  passphrase, which actions change a reading and which do not, and an order for the first try
+  with the real game. `sdk_guide` gives it by the name `real-game`, and it is in the skill.
+
+### Changed
+
+- The flight of the fake game travels as a real ship did: during quantum travel its `speed`
+  keeps the last value from before the travel, and the distance left falls at half the speed of
+  light, in step with the time left. Before, `speed` rose to 1,050 m/s there. An app that shows
+  `speed` as it is during quantum travel is wrong in the real game too: the new guide says how
+  to measure it.
+- The guides on actions, frames, the connection and testing point to the new guide where the
+  real game differs from the fake one.
+
 ## [0.4.0] - 2026-12-23
 
 If you use the example apps' `telemetry-client.ts` in an app of your own, copy it again: see
@@ -352,7 +374,8 @@ The first release.
   the list of the Rust crates the program is built from (an SBOM), and the coverage of
   the tests.
 
-[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/eugenebednik/sc-blackbox-mcp/compare/v0.3.2...v0.3.3

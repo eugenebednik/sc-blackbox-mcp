@@ -241,6 +241,8 @@ MockServer::builder().frames(<1200 frames>).interval(Duration::from_millis(50)).
 - It has no one-second refusal after wrong passphrases. To see how a client takes that
   status, end the stream with it: `after_frames: "abort"` and `abort_code:
   "RESOURCE_EXHAUSTED"`.
-- How a real game behaves in its main menu, while loading, or under load was not seen
-  here. Try the app once with the real game before you call it finished, and say so if you
-  could not.
+- It changes no reading when an action was sent, and it loses no reading when the power goes.
+  What a real game did there is in the guide `real-game`, which ends with an order for the
+  first try.
+- How a real game behaves while loading, or under load, was not seen. Try the app once with
+  the real game before you call it finished, and say so if you could not.

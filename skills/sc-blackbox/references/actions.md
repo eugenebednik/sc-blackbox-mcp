@@ -11,7 +11,8 @@ game to press it with the call `TriggerGameAction`.
 This server sends an action to a real game only when the person started it with
 `--live-actions` and then confirms that one action in a window on their own screen. You
 cannot confirm it. Against the fake game an action is sent at once and nothing real
-happens. Everything on this page was seen against the fake game only.
+happens. This page was written against the fake game. What a real game answered, and which
+actions change no reading, is in the guide `real-game`: read it before you design a button.
 
 ## The rule that comes first
 
@@ -124,6 +125,10 @@ After `OK`, do not flip the button's lamp yourself. Read the field the action ch
 show what the game reports. The field catalog names that field for many actions (guide
 `fields`, "Fields that an action changes"); it is the `changes_catalog_fields` in the
 answer above.
+
+When no reading changed after about 4 seconds, say so, and leave the next press to the
+player. A control that has no reading stays a plain button: write "No status from the game",
+not "off".
 
 ## Actions that are hard to undo
 
