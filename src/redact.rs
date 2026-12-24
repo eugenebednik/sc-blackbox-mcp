@@ -271,7 +271,12 @@ mod tests {
             let text = format!("{}Bearer {secret} was refused", "x".repeat(lead));
             let cut = redactor.scrub_then_clip(&text, 30);
             for length in 4..=secret.len() {
-                assert!(!cut.contains(&secret[..length]), "{lead}: {cut}");
+                // The message says where, and never shows the text: a part of a secret would
+                // be in it, also of a made-up one.
+                assert!(
+                    !cut.contains(&secret[..length]),
+                    "with {lead} letters before it, {length} letters of the secret are left"
+                );
             }
         }
     }
