@@ -6,7 +6,7 @@
 # OSS-Fuzz's builder for Rust has a nightly Rust and cargo-fuzz. It is pinned to one
 # digest, so every build starts from the same image. The tag in front says which line of
 # images the digest comes from.
-FROM gcr.io/oss-fuzz-base/base-builder-rust:v1@sha256:3ed8bf79986e2c6b008d871c387303c9f9a01d21f92a559dc5e4ce17ea5a2ef8
+FROM gcr.io/oss-fuzz-base/base-builder-rust:v1@sha256:b8b9f2da8f7e1a987ab1360e952c0a15caf63e028aa5603a6c335acce298a406
 
 # unzip unpacks protoc, below.
 RUN apt-get update && apt-get install -y --no-install-recommends unzip
