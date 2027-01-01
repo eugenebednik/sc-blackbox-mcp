@@ -41,13 +41,13 @@ clap = { version = "4", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 keyring = "4"
-rpassword = "7"
+rpassword = "8"
 zeroize = "1"
 # For the game's own copy of the passphrase (src/game_profile.rs): the game keeps it in an
 # XML file of its profile, and the running game's program file says where that profile is.
 # Both are read only. sysinfo stays at 0.38: 0.39 and later need Rust 1.95, newer than the
 # rust-version above.
-quick-xml = "0.42"
+quick-xml = "0.43"
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 # For `sc-blackbox-mcp update` (src/update.rs): the checksum of a release archive, and the
 # gzip and deflate of the archives, in Rust alone (miniz_oxide). The download itself goes
